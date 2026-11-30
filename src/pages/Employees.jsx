@@ -40,15 +40,15 @@ const blank = {
   bank_name: '', account_no: '', ifsc: '', branch_name: '',
 }
 
-// Shows a new temporary password once, so the admin can pass it on. It is not stored anywhere readable.
+// Shows the employee's new 4-digit PIN (also emailed to them, and visible later in the PIN column).
 export function PasswordNote({ who, email, password, onClose }) {
-  const copy = () => navigator.clipboard?.writeText(password).then(() => toast.success('Password copied.'))
+  const copy = () => navigator.clipboard?.writeText(password).then(() => toast.success('PIN copied.'))
   return (
-    <Modal title="Login ready" sub="Shown only now. The person must change it at first sign-in." onClose={onClose}>
+    <Modal title="Login PIN ready" sub="We've emailed this PIN to the employee." onClose={onClose}>
       <div className="p-5 space-y-3 text-sm">
-        <p><b className="text-slate-900">{who}</b> signs in with <b className="text-slate-900">{email}</b> and this temporary password:</p>
+        <p><b className="text-slate-900">{who}</b> signs in with <b className="text-slate-900">{email}</b> and this 4-digit PIN:</p>
         <div className="flex items-center gap-2">
-          <code className="flex-1 rounded-xl bg-slate-100 border border-slate-200 px-3 py-2 text-base tracking-wider text-slate-900 select-all">{password}</code>
+          <code className="flex-1 rounded-xl bg-slate-100 border border-slate-200 px-3 py-2 text-2xl tracking-[0.5em] font-semibold text-slate-900 select-all">{password}</code>
           <Button type="button" onClick={copy} title="Copy"><Copy size={15} /></Button>
         </div>
         <div className="flex justify-end pt-2"><Button variant="primary" onClick={onClose}>Done</Button></div>
@@ -95,7 +95,7 @@ export default function Employees() {
         {loading ? <div className="p-8 text-center text-slate-400">Loading…</div>
           : rows.length === 0 ? <div className="p-10 text-center text-slate-400">No employees yet. Add the first one.</div>
           : (
-            <Table head={['Employee', 'Emp No', 'Email', 'Role', 'Login', 'Phone', 'Join date', 'Status', '']}>
+            <Table head={['Employee', 'Emp No', 'Email', 'Role', 'Phone', 'Join date', 'Status', '']}>
               {rows.map(e => (
                 <tr key={e.id} className="hover:bg-slate-50">
                   <td>
@@ -110,12 +110,6 @@ export default function Employees() {
                   <td className="text-slate-600">{e.emp_no}</td>
                   <td className="text-slate-600">{e.email ? <a href={`mailto:${e.email}`} className="hover:text-indigo-600 hover:underline">{e.email}</a> : '—'}</td>
                   <td className="text-slate-600">{e.role_name || '—'}</td>
-                  <td>
-                    {e.user_id ? <>
-                      <div className="text-slate-700">{accessLabel(e.access_role)}{e.login_status !== 'active' && <span className="ml-1.5 text-xs text-amber-600">closed</span>}</div>
-                      <div className="text-xs text-slate-400">{e.email}{e.must_change_password ? ' · not signed in yet' : ''}</div>
-                    </> : <span className="text-xs text-slate-400">No login</span>}
-                  </td>
                   <td className="text-slate-600">{e.phone || '—'}</td>
                   <td className="text-slate-600">{fmtDate(e.join_date)}</td>
                   <td><Pill tone={statusMeta(e.status).tone}>{statusMeta(e.status).label}</Pill></td>
@@ -273,13 +267,14 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
               options={[{ value: '', label: 'No login' }, ...ACCESS.map(a => ({ value: a.v, label: a.label }))]} />
             <p className="sm:col-span-2 text-xs text-slate-500 -mt-1">
               Attendance is tracked for team leads, developers, designers and testers. Admin / HR is not tracked.
-              {!emp.user_id && f.email && f.access_role && ' Saving creates the login and shows a temporary password once.'}
+              {!emp.user_id && f.email && f.access_role && ' Saving creates the login with a 4-digit PIN and emails it to them.'}
               {['resigned', 'terminated', 'inactive'].includes(f.status) && emp.user_id && ' This status closes their login.'}
             </p>
             {emp.user_id && (
               <div className="sm:col-span-2 flex items-center gap-2">
-                <Button type="button" onClick={resetPassword}><KeyRound size={14} className="inline -mt-0.5 mr-1" />Reset password</Button>
-                <span className="text-xs text-slate-500">Gives a new temporary password; they choose their own at next sign-in.</span>
+                {emp.login_pin && <PinCell pin={emp.login_pin} />}
+                <Button type="button" onClick={resetPassword}><KeyRound size={14} className="inline -mt-0.5 mr-1" />New PIN</Button>
+                <span className="text-xs text-slate-500">Makes a new 4-digit PIN and emails it. The old PIN stops working.</span>
               </div>
             )}
           </Section>
@@ -300,5 +295,14 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
       </form>
       {qa.node}
     </Modal>
+  )
+}
+
+// Login PIN, hidden until clicked.
+function PinCell({ pin }) {
+  const [show, setShow] = useState(false)
+  return (
+    <button type="button" onClick={() => setShow(v => !v)} title={show ? 'Hide PIN' : 'Show PIN'}
+      className="mt-0.5 text-xs font-mono tracking-[0.3em] text-indigo-700 hover:underline">PIN {show ? pin : '••••'}</button>
   )
 }

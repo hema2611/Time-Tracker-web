@@ -6,7 +6,7 @@ import { toast } from '../lib/toast.js'
 import { useAuth } from '../auth.jsx'
 import { Card, Button, Input, Textarea, Table, Modal, ConfirmDialog, Dropdown, MultiSelect, DatePicker, Avatar } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
-import { STATUSES, STATUS, TYPES, PRIORITIES, REPORTERS, TypeTag, PriorityTag, StatusTag, dur, clock, fmtDT } from '../lib/tickets.jsx'
+import { STATUSES, STATUS, TYPES, PRIORITIES, REPORTERS, TypeTag, PriorityTag, StatusTag, DueTag, dueInfo, dur, clock, fmtDT } from '../lib/tickets.jsx'
 import { AttachPicker, sendForm, fileIcon } from './Tickets.jsx'
 
 const opts = obj => Object.entries(obj).map(([value, x]) => ({ value, label: typeof x === 'string' ? x : x.label }))
@@ -28,6 +28,13 @@ export default function TicketDetail() {
   const [busy, setBusy] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [asking, setAsking] = useState(null) // 'start' | 'pause' | 'resume'
+  const [other, setOther] = useState(null) // timer running on another ticket
+  // Before start/resume, look for a timer already running on another ticket.
+  const ask = async action => {
+    let o = null
+    if (action !== 'pause') { try { o = (await api('/tickets/timers/mine')).timers.find(x => x.state === 'running' && x.id !== t.id) || null } catch {} }
+    setOther(o); setAsking(action)
+  }
   const [logging, setLogging] = useState(false)
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(null)
@@ -45,16 +52,29 @@ export default function TicketDetail() {
   const session = d.my_timer.session_seconds + live
   const total = d.total_seconds + live
 
-  const timer = async (action, note) => {
+  const timer = async (action, note, sw) => {
     setBusy(true)
-    try { await api(`/tickets/${t.id}/timer`, { method: 'POST', body: { action, ...(note && { note }) } }); await load(); return true }
+    try { await api(`/tickets/${t.id}/timer`, { method: 'POST', body: { action, ...(note && { note }), ...(sw && { switch: true }) } }); await load(); return true }
     catch (e) { toast.error(e.message); return false }
     finally { setBusy(false) }
   }
-  const setStatus = async status => {
-    try { await api(`/tickets/${t.id}/status`, { method: 'POST', body: { status } }); toast.success(`Moved to ${STATUS[status].label}.`); load() }
-    catch (e) { toast.error(e.message) }
+  const setStatus = status => {
+    if (status === t.status) return
+    const from = STATUS[t.status].label, to = STATUS[status].label
+    const timerOn = d.my_timer.state !== 'idle' || (d.time_logs || []).some(l => !l.ended_at)
+    setConfirming({
+      title: status === 'completed' ? `Mark ${t.ticket_no} as completed?` : `Move ${t.ticket_no} to ${to}?`,
+      message: `This ticket is currently ${from}.${status === 'completed' ? ' Completing it closes the work on this ticket and no new timer can be started until it is reopened.' : ''}${timerOn ? ' The running timer will be stopped and the time saved to the log.' : ''}`,
+      confirmLabel: status === 'completed' ? 'Yes, mark completed' : `Yes, move to ${to}`, tone: 'warn',
+      onConfirm: async () => {
+        try {
+          const out = await api(`/tickets/${t.id}/status`, { method: 'POST', body: { status } })
+          toast.success(`Moved to ${to}.${out.stopped_timers ? ' The running timer was stopped and the time saved.' : ''}`); load()
+        } catch (e) { toast.error(e.message) }
+      },
+    })
   }
+  const closed = t.status === 'completed'
   const removeTicket = () => setConfirming({
     title: `Delete ${t.ticket_no}?`, message: 'The ticket, its time logs, comments and attachments will be removed permanently.', confirmLabel: 'Delete ticket',
     onConfirm: async () => { try { await api(`/tickets/${t.id}`, { method: 'DELETE' }); toast.success(`${t.ticket_no} deleted.`); nav('/tickets') } catch (e) { toast.error(e.message) } },
@@ -77,7 +97,7 @@ export default function TicketDetail() {
       <div className="grid lg:grid-cols-[1fr_320px] gap-4 items-start">
         <div className="space-y-4 min-w-0">
           {/* Header */}
-          <Card className="p-5">
+          <Card className={`p-5 ${dueInfo(t)?.overdue ? 'border-red-400 ring-1 ring-red-200' : ''}`}>
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -95,7 +115,7 @@ export default function TicketDetail() {
               <Field k="Reported by">{REPORTERS[t.reported_by]}{t.reporter_name ? ` · ${t.reporter_name}` : ''}</Field>
               <Field k="Priority"><PriorityTag priority={t.priority} /></Field>
               <Field k="Raised">{fmtDT(t.created_at)}{t.created_by_name ? ` by ${t.created_by_name}` : ''}</Field>
-              <Field k="Due">{t.due_date ? fmtDate(t.due_date) : '—'}</Field>
+              <Field k="Due"><span className="inline-flex items-center gap-2 flex-wrap"><span className={dueInfo(t)?.overdue ? 'text-red-700 font-medium' : ''}>{t.due_date ? fmtDate(t.due_date) : '—'}</span><DueTag t={t} /></span></Field>
               {t.completed_at && <Field k="Completed">{fmtDT(t.completed_at)}</Field>}
             </dl>
             {(d.can.edit || d.can.delete) && (
@@ -116,7 +136,7 @@ export default function TicketDetail() {
                 </button>
               ))}
             </div>
-            <div className="p-5">
+            <div className="p-5 max-h-[60vh] overflow-y-auto">
               {tab === 'details' && <Details d={d} reload={load} me={user} />}
               {tab === 'time' && <TimeLogs d={d} live={live} me={user} />}
               {tab === 'comments' && <Comments d={d} reload={load} />}
@@ -130,11 +150,12 @@ export default function TicketDetail() {
           <Card className="p-5">
             <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Your timer</div>
             <div className={`mt-2 font-mono text-4xl font-semibold tabular-nums ${running ? 'text-green-700' : d.my_timer.state === 'paused' ? 'text-amber-700' : 'text-slate-800'}`}>{clock(session)}</div>
-            <div className="text-xs text-slate-500 mt-1">{running ? 'Running' : d.my_timer.state === 'paused' ? 'Paused, resume when you are back' : 'Not started'}</div>
+            <div className="text-xs text-slate-500 mt-1">{running ? 'Running' : d.my_timer.state === 'paused' ? 'Paused, resume when you are back' : closed ? 'Completed' : 'Not started'}</div>
             <div className="mt-4 flex flex-wrap gap-2">
-              {d.my_timer.state === 'idle' && <Button variant="primary" disabled={busy} onClick={() => setAsking('start')}><Play size={15} className="inline -mt-0.5 mr-1" />Start timer</Button>}
-              {running && <Button disabled={busy} onClick={() => setAsking('pause')}><Pause size={15} className="inline -mt-0.5 mr-1" />Pause</Button>}
-              {d.my_timer.state === 'paused' && <Button variant="primary" disabled={busy} onClick={() => setAsking('resume')}><Play size={15} className="inline -mt-0.5 mr-1" />Resume</Button>}
+              {closed && d.my_timer.state === 'idle' && <p className="w-full text-sm text-slate-500">This ticket is completed. Move it back to another status to start a timer.</p>}
+              {!closed && d.my_timer.state === 'idle' && <Button variant="primary" disabled={busy} onClick={() => ask('start')}><Play size={15} className="inline -mt-0.5 mr-1" />Start timer</Button>}
+              {running && <Button disabled={busy} onClick={() => ask('pause')}><Pause size={15} className="inline -mt-0.5 mr-1" />Pause</Button>}
+              {d.my_timer.state === 'paused' && <Button variant="primary" disabled={busy} onClick={() => ask('resume')}><Play size={15} className="inline -mt-0.5 mr-1" />Resume</Button>}
               {d.my_timer.state !== 'idle' && <Button variant="danger" disabled={busy} onClick={() => setStopping(true)}><Square size={14} className="inline -mt-0.5 mr-1" />Stop</Button>}
               <Button variant="ghost" onClick={() => setLogging(true)}><PlusCircle size={15} className="inline -mt-0.5 mr-1" />Log time</Button>
             </div>
@@ -172,8 +193,8 @@ export default function TicketDetail() {
         </div>
       </div>
 
-      {asking && <TimerConfirm action={asking} ticket={t} session={session} onClose={() => setAsking(null)}
-        onConfirm={async () => { if (await timer(asking)) { toast.success(asking === 'pause' ? 'Timer paused.' : asking === 'resume' ? 'Timer resumed.' : 'Timer started.'); setAsking(null) } }} />}
+      {asking && <TimerConfirm action={asking} ticket={t} session={session} other={other} onClose={() => setAsking(null)}
+        onConfirm={async () => { if (await timer(asking, null, !!other)) { toast.success(other ? `${other.ticket_no} timer stopped and time saved. Timer ${asking === 'resume' ? 'resumed' : 'started'} on ${t.ticket_no}.` : asking === 'pause' ? 'Timer paused.' : asking === 'resume' ? 'Timer resumed.' : 'Timer started.'); setAsking(null) } }} />}
       {stopping && <StopDialog onClose={() => setStopping(false)} onStop={async note => { if (await timer('stop', note)) { setStopping(false); toast.success('Timer stopped and time saved.') } }} session={session} />}
       {logging && <LogTimeDialog ticket={t} onClose={() => setLogging(false)} onDone={() => { setLogging(false); load() }} />}
       {editing && <EditTicket d={d} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load() }} />}
@@ -354,7 +375,7 @@ const ASK = {
   pause: { title: 'Pause the timer?', text: 'The time stops counting until you resume. This session is kept.', btn: 'Pause', busy: 'Pausing…', icon: Pause, variant: 'default', cls: 'bg-amber-100 text-amber-700' },
   resume: { title: 'Resume the timer?', text: 'Your time continues from where you paused.', btn: 'Resume', busy: 'Resuming…', icon: Play, variant: 'primary', cls: 'bg-indigo-100 text-indigo-700' },
 }
-function TimerConfirm({ action, ticket, session, onClose, onConfirm }) {
+function TimerConfirm({ action, ticket, session, other, onClose, onConfirm }) {
   const a = ASK[action]
   const [busy, setBusy] = useState(false)
   const go = async () => { setBusy(true); await onConfirm(); setBusy(false) }
@@ -363,10 +384,15 @@ function TimerConfirm({ action, ticket, session, onClose, onConfirm }) {
       <div className="p-5 space-y-4 text-center">
         <span className={`w-12 h-12 mx-auto rounded-full grid place-items-center ${a.cls}`}><a.icon size={22} /></span>
         <p className="text-sm text-slate-600">{a.text}</p>
+        {other && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800 text-left">
+            Your timer is already running on <b>{other.ticket_no}</b>{other.title ? ` (${other.title})` : ''}. {action === 'resume' ? 'Resuming' : 'Starting'} here will <b>stop that timer</b> (its time is saved) and {action === 'resume' ? 'resume' : 'start'} this one.
+          </div>
+        )}
         {action !== 'start' && <p className="font-mono text-2xl font-semibold tabular-nums text-slate-800">{clock(session)}</p>}
         <div className="flex gap-2 justify-center">
           <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant={a.variant} onClick={go} disabled={busy} autoFocus>{busy ? a.busy : a.btn}</Button>
+          <Button variant={a.variant} onClick={go} disabled={busy} autoFocus>{busy ? a.busy : other ? `Stop ${other.ticket_no} & ${action === 'resume' ? 'resume' : 'start'} here` : a.btn}</Button>
         </div>
       </div>
     </Modal>

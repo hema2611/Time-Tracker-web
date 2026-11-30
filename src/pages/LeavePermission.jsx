@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarPlus, Clock, X, Check, ChevronLeft, ChevronRight, CalendarOff, Hourglass, CircleCheck, CircleAlert, Ban } from 'lucide-react'
+import { CalendarPlus, Clock, X, Check, ChevronLeft, ChevronRight, CalendarOff, Hourglass, CircleCheck, CircleAlert, Ban, Settings2, Pencil, Trash2, Plus } from 'lucide-react'
 import { api, fmtDate } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
 import { toast } from '../lib/toast.js'
@@ -34,6 +34,7 @@ export default function LeavePermission() {
   const [applying, setApplying] = useState(null) // 'leave' | 'permission'
   const [confirming, setConfirming] = useState(null)
   const [deciding, setDeciding] = useState(null)
+  const [configuring, setConfiguring] = useState(false)
 
   useEffect(() => { api('/permissions/me').then(p => setPerms(p.modules?.leave || {})).catch(() => {}) }, [])
 
@@ -93,6 +94,16 @@ export default function LeavePermission() {
           <p className="text-xs text-slate-500 mt-2">
             {summary ? <>You have taken <b className="text-slate-700">{plural(used, 'day')}</b> this year{summary.pending ? <> ({summary.pending} still awaiting approval)</> : null}.</> : 'Loading…'}
           </p>
+          {(summary?.types?.length > 0 || perms.edit) && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {(summary?.types || []).map(t => (
+                <span key={t.id} className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium ${t.remaining <= 0 ? 'bg-red-50 text-red-700' : 'bg-indigo-50 text-indigo-700'}`}>
+                  {t.name} <b className="tabular-nums">{t.remaining}/{t.quota}</b>
+                </span>
+              ))}
+              {perms.edit && <button type="button" onClick={() => setConfiguring(true)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"><Settings2 size={13} />Leave types</button>}
+            </div>
+          )}
         </Card>
         <Card className="p-4 flex items-center gap-3">
           <span className="w-10 h-10 rounded-xl grid place-items-center bg-green-100 text-green-700 shrink-0"><CircleCheck size={19} /></span>
@@ -155,6 +166,7 @@ export default function LeavePermission() {
                       <div className="flex items-center gap-2">
                         <span className={`text-[11px] font-semibold uppercase tracking-wide rounded px-1.5 py-0.5 ${x.type === 'leave' ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-100 text-amber-700'}`}>{x.type}</span>
                         <span className="font-medium text-slate-800 truncate">{x.subject}</span>
+                        {x.leave_type_name && <span className="text-[11px] font-medium rounded px-1.5 py-0.5 bg-slate-100 text-slate-600 whitespace-nowrap">{x.leave_type_name}</span>}
                       </div>
                       <div className="text-xs text-slate-500 mt-1 line-clamp-2" title={x.reason}>{x.reason}</div>
                     </td>
@@ -174,7 +186,7 @@ export default function LeavePermission() {
                     <td className="whitespace-nowrap text-slate-700">{x.type === 'leave' ? plural(x.days, 'day') : fmtMinutes(x.minutes)}</td>
                     <td className="whitespace-nowrap">
                       {x.balance_after == null ? <span className="text-slate-400">—</span>
-                        : <span className={`font-medium tabular-nums ${x.balance_after <= 3 ? 'text-amber-700' : 'text-slate-700'}`}>{x.balance_after} of {quota} left</span>}
+                        : <span className={`font-medium tabular-nums ${x.balance_after <= 3 ? 'text-amber-700' : 'text-slate-700'}`}>{x.balance_after} of {x.balance_of ?? quota} left</span>}
                     </td>
                     <td>
                       <Pill tone={s.tone}><s.icon size={12} className="inline -mt-0.5 mr-1" />{s.label}</Pill>
@@ -203,6 +215,7 @@ export default function LeavePermission() {
       {applying === 'permission' && <ApplyPermission onClose={() => setApplying(null)} onSaved={() => { setApplying(null); reload() }} />}
       {deciding && <DecisionDialog {...deciding} onClose={() => setDeciding(null)} onDone={() => { setDeciding(null); reload() }} />}
       {confirming && <ConfirmDialog {...confirming} tone="warn" onClose={() => setConfirming(null)} />}
+      {configuring && <LeaveTypes onClose={() => setConfiguring(false)} onChanged={loadSummary} />}
     </div>
   )
 }
@@ -210,7 +223,9 @@ export default function LeavePermission() {
 /* ---------- Apply leave ---------- */
 
 function ApplyLeave({ summary, onClose, onSaved }) {
-  const [f, setF] = useState({ from_date: '', to_date: '', subject: '', reason: '' })
+  const types = (summary?.types || []).filter(t => t.quota > 0 || t.used > 0)
+  const [f, setF] = useState({ leave_type_id: types.length === 1 ? String(types[0].id) : '', from_date: '', to_date: '', subject: '', reason: '' })
+  const picked = types.find(t => String(t.id) === String(f.leave_type_id))
   const [errors, setErrors] = useState({})
   const [preview, setPreview] = useState(null) // { days, weekends, holidays, used, quota, remaining, remainingAfter } | { error }
   const [checking, setChecking] = useState(false)
@@ -221,23 +236,24 @@ function ApplyLeave({ summary, onClose, onSaved }) {
 
   // Ask the server how many working days the range uses and what balance remains.
   useEffect(() => {
-    if (!f.from_date || !f.to_date) { setPreview(null); return }
+    if (!f.leave_type_id || !f.from_date || !f.to_date) { setPreview(null); return }
     const id = ++seq.current
     setChecking(true)
     const t = setTimeout(() => {
-      api('/leaves/preview', { method: 'POST', body: { from_date: f.from_date, to_date: f.to_date } })
+      api('/leaves/preview', { method: 'POST', body: { from_date: f.from_date, to_date: f.to_date, leave_type_id: Number(f.leave_type_id) } })
         .then(p => { if (id === seq.current) setPreview(p) })
         .catch(e => { if (id === seq.current) setPreview({ error: e.message }) })
         .finally(() => { if (id === seq.current) setChecking(false) })
     }, 200)
     return () => clearTimeout(t)
-  }, [f.from_date, f.to_date])
+  }, [f.leave_type_id, f.from_date, f.to_date])
 
   const over = preview && !preview.error && preview.remainingAfter < 0
 
   const submit = async e => {
     e.preventDefault()
     const errs = {}
+    if (!f.leave_type_id) errs.leave_type_id = 'Pick a leave type.'
     if (!f.from_date) errs.from_date = 'Pick the first day of leave.'
     else if (f.from_date < todayISO()) errs.from_date = 'Leave cannot start in the past. Pick today or later.'
     if (!f.to_date) errs.to_date = 'Pick the last day of leave.'
@@ -248,8 +264,8 @@ function ApplyLeave({ summary, onClose, onSaved }) {
     if (preview?.error || over) { toast.error(preview?.error || 'Not enough leave balance.'); return }
     setBusy(true)
     try {
-      const out = await api('/leaves', { method: 'POST', body: { type: 'leave', ...f } })
-      toast.success(`Leave applied for ${plural(out.days, 'day')}. ${out.remaining} of ${out.quota} days left this year.`)
+      const out = await api('/leaves', { method: 'POST', body: { type: 'leave', ...f, leave_type_id: Number(f.leave_type_id) } })
+      toast.success(`${picked?.name || 'Leave'} applied for ${plural(out.days, 'day')}. ${out.remaining} of ${out.quota} days left this year.`)
       onSaved()
     } catch (x) { setBusy(false); toast.error(x.message) }
   }
@@ -262,6 +278,15 @@ function ApplyLeave({ summary, onClose, onSaved }) {
             <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm">
               <CalendarOff size={17} className="text-indigo-600 shrink-0" />
               <span className="text-slate-600">You have taken <b className="text-slate-800">{plural(summary.used, 'day')}</b> this year. <b className="text-slate-800">{summary.remaining} of {summary.quota}</b> left.</span>
+            </div>
+          )}
+          <Dropdown label="Leave type" required value={f.leave_type_id} error={errors.leave_type_id} placeholder={types.length ? 'Select a leave type' : 'No leave types set up yet'}
+            onChange={v => { set('leave_type_id', v) }}
+            options={types.map(t => ({ value: String(t.id), label: `${t.name} · ${t.remaining} of ${t.quota} left` }))} />
+          {picked && (
+            <div className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm ${picked.remaining <= 0 ? 'border-red-200 bg-red-50' : 'border-indigo-200 bg-indigo-50'}`}>
+              <span className={`text-2xl font-semibold tabular-nums ${picked.remaining <= 0 ? 'text-red-700' : 'text-indigo-700'}`}>{picked.remaining}</span>
+              <span className="text-slate-600">of <b className="text-slate-800">{picked.quota}</b> {picked.name} days left this year{picked.pending ? <> ({picked.pending} awaiting approval)</> : null}.</span>
             </div>
           )}
           <div className="grid sm:grid-cols-2 gap-4">
@@ -289,8 +314,8 @@ function ApplyLeave({ summary, onClose, onSaved }) {
                 </div>
                 <p className={`mt-2 ${over ? 'text-red-700 font-medium' : 'text-slate-600'}`}>
                   {over
-                    ? `Not enough balance: you have ${preview.remaining} of ${preview.quota} days left in ${preview.year}, and this leave needs ${preview.days}.`
-                    : `After this leave you will have ${preview.remainingAfter} of ${preview.quota} days left in ${preview.year}.`}
+                    ? `Not enough ${preview.leave_type} balance: you have ${preview.remaining} of ${preview.quota} days left in ${preview.year}, and this leave needs ${preview.days}.`
+                    : `After this leave you will have ${preview.remainingAfter} of ${preview.quota} ${preview.leave_type} days left in ${preview.year}.`}
                 </p>
               </div>
             ) : <div className="text-sm text-slate-400 px-1">Counting working days…</div>
@@ -417,6 +442,73 @@ function DecisionDialog({ x, status, onClose, onDone }) {
           <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Keep as is</Button>
           <Button type="button" variant={approve ? 'success' : 'danger'} onClick={go} disabled={busy}>{busy ? 'Saving…' : cancelling ? `Cancel ${x.type}` : verb}</Button>
         </div>
+      </div>
+    </Modal>
+  )
+}
+
+/* ---------- Leave types (configuration, edit access) ---------- */
+
+function LeaveTypes({ onClose, onChanged }) {
+  const [rows, setRows] = useState(null)
+  const [f, setF] = useState({ id: null, name: '', days_per_year: '', status: 'active' })
+  const [errors, setErrors] = useState({})
+  const [busy, setBusy] = useState(false)
+  const load = () => api('/leaves/types?all=1').then(d => setRows(d.types)).catch(e => toast.error(e.message))
+  useEffect(() => { load() }, [])
+  const set = (k, v) => { setF(s => ({ ...s, [k]: v })); setErrors(e => (e[k] ? { ...e, [k]: undefined } : e)) }
+  const total = (rows || []).filter(t => t.status === 'active').reduce((n, t) => n + Number(t.days_per_year), 0)
+  const reset = () => { setF({ id: null, name: '', days_per_year: '', status: 'active' }); setErrors({}) }
+
+  const save = async e => {
+    e.preventDefault()
+    const errs = {}
+    if (!f.name.trim()) errs.name = 'Name is required.'
+    if (String(f.days_per_year).trim() === '') errs.days_per_year = 'Enter the days per year.'
+    else if (!/^\d+$/.test(String(f.days_per_year)) || Number(f.days_per_year) > 366) errs.days_per_year = 'Use a whole number from 0 to 366.'
+    if (Object.keys(errs).length) { setErrors(errs); return }
+    setBusy(true)
+    const body = { name: f.name.trim(), days_per_year: Number(f.days_per_year), status: f.status }
+    try {
+      if (f.id) await api(`/leaves/types/${f.id}`, { method: 'PUT', body })
+      else await api('/leaves/types', { method: 'POST', body })
+      toast.success(`${body.name} saved.`); reset(); load(); onChanged()
+    } catch (x) { toast.error(x.message) } finally { setBusy(false) }
+  }
+  const remove = async t => {
+    try { await api(`/leaves/types/${t.id}`, { method: 'DELETE' }); toast.success(`${t.name} removed.`); load(); onChanged() }
+    catch (x) { toast.error(x.message) }
+  }
+
+  return (
+    <Modal title="Leave types" sub={`Days each person gets per year. Total: ${total} days.`} onClose={onClose} size="max-w-lg">
+      <div className="p-5 space-y-4">
+        <div className="rounded-xl border border-slate-200 divide-y divide-slate-200">
+          {rows === null ? <div className="p-4 text-center text-slate-400 text-sm">Loading…</div>
+            : !rows.length ? <div className="p-4 text-center text-slate-400 text-sm">No leave types yet. Add the first one below.</div>
+            : rows.map(t => (
+              <div key={t.id} className={`flex items-center gap-3 px-3.5 py-2.5 ${t.status !== 'active' ? 'opacity-60' : ''}`}>
+                <span className="font-medium text-slate-800 flex-1 truncate">{t.name}</span>
+                {t.status !== 'active' && <Pill tone="neutral">Inactive</Pill>}
+                <span className="text-sm tabular-nums text-slate-700"><b>{t.days_per_year}</b> days</span>
+                <button type="button" onClick={() => { setF({ id: t.id, name: t.name, days_per_year: String(t.days_per_year), status: t.status }); setErrors({}) }} className="text-slate-400 hover:text-indigo-600 p-1" title="Edit"><Pencil size={15} /></button>
+                <button type="button" onClick={() => remove(t)} className="text-slate-400 hover:text-red-600 p-1" title="Delete"><Trash2 size={15} /></button>
+              </div>
+            ))}
+        </div>
+
+        <form onSubmit={save} noValidate className="rounded-xl border border-slate-200 p-3.5 space-y-3">
+          <div className="text-sm font-semibold text-slate-800">{f.id ? 'Edit leave type' : 'Add leave type'}</div>
+          <div className="grid grid-cols-[1fr_120px] gap-3">
+            <Input label="Name" req value={f.name} error={errors.name} onChange={e => set('name', e.target.value)} maxLength={80} placeholder="e.g. Casual Leave" />
+            <Input label="Days / year" req inputMode="numeric" value={f.days_per_year} error={errors.days_per_year} onChange={e => set('days_per_year', e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="12" />
+          </div>
+          {f.id && <Dropdown label="Status" value={f.status} onChange={v => set('status', v)} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive (hidden when applying)' }]} />}
+          <div className="flex justify-end gap-2">
+            {f.id && <Button type="button" variant="ghost" onClick={reset}>Cancel edit</Button>}
+            <Button type="submit" variant="primary" disabled={busy}><Plus size={15} className="inline -mt-0.5 mr-1" />{busy ? 'Saving…' : f.id ? 'Save' : 'Add'}</Button>
+          </div>
+        </form>
       </div>
     </Modal>
   )
