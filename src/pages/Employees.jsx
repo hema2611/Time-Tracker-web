@@ -97,7 +97,7 @@ export default function Employees() {
           : (
             <Table head={['Employee', 'Emp No', 'Email', 'Role', 'Login', 'Phone', 'Join date', 'Status', '']}>
               {rows.map(e => (
-                <tr key={e.id} className="hover:bg-slate-50">
+                <tr key={e.id} className="hover:bg-slate-50 align-middle [&>td]:whitespace-nowrap">
                   <td>
                     <div className="flex items-center gap-3">
                       <Avatar photo={e.photo} name={e.name} />
@@ -113,7 +113,7 @@ export default function Employees() {
                   <td>
                     {e.user_id ? <>
                       <div className="text-slate-700">{accessLabel(e.access_role)}{e.login_status !== 'active' && <span className="ml-1.5 text-xs text-amber-600">closed</span>}</div>
-                      <div className="text-xs text-slate-400">{e.email}{e.must_change_password ? ' · not signed in yet' : ''}</div>
+                      {e.must_change_password ? <div className="text-xs text-slate-400">Not signed in yet</div> : null}
                     </> : <span className="text-xs text-slate-400">No login</span>}
                   </td>
                   <td className="text-slate-600">{e.phone || '—'}</td>

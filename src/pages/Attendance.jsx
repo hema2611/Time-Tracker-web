@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
-import { RefreshCw, Monitor, Download, ShieldAlert, Sparkles, Puzzle, MapPin } from 'lucide-react'
+import { RefreshCw, Monitor, Download, ShieldAlert, Sparkles, Puzzle, MapPin, Smartphone, LogIn, LogOut, Bell, BellOff } from 'lucide-react'
 import { api } from '../lib/api.js'
+import { pushState, turnOnPush, sendTestPush } from '../lib/push.js'
 import { useAuth } from '../auth.jsx'
 import { Card, Pill, PageHeader, Table, Button, Chip, StatusDot, Avatar, KpiCard, Drawer, ProgressRing, Skeleton, EmptyState } from '../components/ui.jsx'
 
@@ -12,6 +13,8 @@ const KIND = {
   idle: { bar: 'bg-idle', tone: 'idle', label: 'Idle' },
   break: { bar: 'bg-brk', tone: 'brk', label: 'Break' },
   offline: { bar: 'bg-off', tone: 'off', label: 'Offline' },
+  // Phone check-in before the PC came on (or after it went off, until phone check-out). Not work, not a break.
+  checked_in: { bar: 'stripe-checkin', tone: 'none', label: 'Checked in, not at desk' },
 }
 
 const time = s => s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '–'
@@ -23,6 +26,16 @@ const placeLine = p => !p ? '' : [p.place ? (p.label ? `${p.place} · ${p.label}
 const MapLink = ({ p }) => p?.lat !== undefined
   ? <a className="underline" href={`https://www.google.com/maps?q=${p.lat},${p.lon}`} target="_blank" rel="noreferrer" title={`Accuracy about ${p.acc} m`}>map</a> : null
 const Place = ({ p }) => (!p ? null : <span>{placeLine(p) || 'Location not available'}{p.lat !== undefined && <> · <MapLink p={p} /></>}</span>)
+// The agent's pieces plus the phone check-in gaps on either side, for the timeline.
+const withManual = d => {
+  const m = d.manual, out = [...d.pieces]
+  if (m?.in && m.beforeDeskMinutes > 0) {
+    const end = d.firstIn || new Date(Date.parse(m.in.at) + m.beforeDeskMinutes * 60000).toISOString()
+    out.unshift({ kind: 'checked_in', start: m.in.at, end })
+  }
+  if (m?.out && m.afterDeskMinutes > 0 && d.lastOut) out.push({ kind: 'checked_in', start: d.lastOut, end: m.out.at })
+  return out
+}
 const hm = m => m == null ? '–' : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
 
 // One day as a 38px bar: segments by status colour, hover for details, "Last seen" marker, axis fitted to the day.
@@ -321,7 +334,7 @@ const LIVE = { working: ['ok', 'Working'], idle: ['idle', 'Idle'], on_break: ['b
 // One person in the team list: who, in → out, progress to 9 h, and anything to check.
 function TeamRow({ p, isToday, active, onOpen }) {
   const target = p.officeDayMinutes || 540
-  const st = !p.hasAgent ? ['none', 'No agent yet'] : !p.firstIn ? ['none', 'Not started'] : isToday && p.status ? LIVE[p.status] : ['ok', 'Worked']
+  const st = !p.firstIn && p.manual?.in ? ['idle', 'Checked in (phone)'] : !p.hasAgent ? ['none', 'No agent yet'] : !p.firstIn ? ['none', 'Not started'] : isToday && p.status ? LIVE[p.status] : ['ok', 'Worked']
   return (
     <li>
       <button type="button" onClick={onOpen}
@@ -334,8 +347,11 @@ function TeamRow({ p, isToday, active, onOpen }) {
           </div>
         </div>
         <div className="min-w-0">
-          <div className="font-mono font-light text-[13px] text-fg whitespace-nowrap">{p.firstIn ? <>{time(p.firstIn)} → {isToday && p.stillWorking ? 'now' : time(p.lastOut)}</> : 'Not started'}</div>
+          <div className="font-mono font-light text-[13px] text-fg whitespace-nowrap">{p.official?.start ? <>{time(p.official.start)} → {isToday && p.stillWorking ? 'now' : time(p.official.end)}</> : 'Not started'}</div>
           {p.location?.in?.place && <div className="text-xs text-fg-3 truncate">{p.location.in.label || p.location.in.place}</div>}
+          {p.manual?.in && <div className="text-xs text-fg-3 truncate flex items-center gap-1" title={p.manual.notAtDeskMinutes ? `Checked in, not at desk ${hm(p.manual.notAtDeskMinutes)}` : undefined}>
+            <Smartphone size={11} strokeWidth={1.5} />Phone {time(p.manual.in.at)}{p.manual.out ? ` → ${time(p.manual.out.at)}` : ''}
+            {p.manual.notAtDeskMinutes > 0 && <span className="text-amber-700"> · {hm(p.manual.notAtDeskMinutes)} not at desk</span>}</div>}
         </div>
         <div className="min-w-0">
           {p.firstIn ? <>
@@ -355,6 +371,95 @@ function TeamRow({ p, isToday, active, onOpen }) {
   )
 }
 
+// Phone check-in / check-out next to the PC's in → out, with the gap between them.
+function ManualLine({ m }) {
+  if (!m?.in) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm text-fg-2">
+      <Chip title={placeLine(m.in) || undefined}><Smartphone size={12} strokeWidth={1.5} />Phone check-in {time(m.in.at)}
+        {m.in.place && <> · {m.in.label || m.in.place}</>}{m.in.lat !== undefined && <> · <MapLink p={m.in} /></>}</Chip>
+      {m.out && <Chip><Smartphone size={12} strokeWidth={1.5} />Check-out {time(m.out.at)}</Chip>}
+      {m.notAtDeskMinutes > 0 && (
+        <Chip tone="warn" title="Time checked in on the phone while the PC was not in use. Not counted as work or as a break.">
+          <span className="w-2.5 h-2.5 rounded-full stripe-checkin" />Checked in, not at desk {hm(m.notAtDeskMinutes)}
+        </Chip>
+      )}
+    </div>
+  )
+}
+
+// Push reminders on this device: turn on once, then "Send test" checks it end to end.
+function Reminders() {
+  const [st, setSt] = useState(null)
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { pushState().then(setSt) }, [])
+  if (!st) return null
+  // Say why, instead of hiding: usually the page is not on HTTPS (or not in the Chrome test flag).
+  if (st === 'unsupported') {
+    const why = !window.isSecureContext ? 'this address is not secure (needs HTTPS or the Chrome test flag)'
+      : !('serviceWorker' in navigator) ? 'no app worker in this browser' : !('PushManager' in window) ? 'no push in this browser' : 'no notifications in this browser'
+    return <p className="mt-2 inline-flex items-center gap-1 text-xs text-fg-3"><BellOff size={13} />Reminders not available here: {why}.</p>
+  }
+  const run = async f => {
+    setBusy(true); setMsg('')
+    try { await f() } catch (e) { setMsg(e.message) } finally { setBusy(false); setSt(await pushState()) }
+  }
+  const link = 'inline-flex items-center gap-1 text-xs font-medium text-violet hover:underline disabled:opacity-50'
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+      {st === 'on' ? <>
+        <span className="inline-flex items-center gap-1 text-xs text-ok"><Bell size={13} />Reminders on</span>
+        <button type="button" className={link} disabled={busy} onClick={() => run(async () => { await sendTestPush(); setMsg('Test sent. It should appear in a few seconds.') })}>Send test</button>
+      </> : st === 'blocked'
+        ? <span className="inline-flex items-center gap-1 text-xs text-amber-700"><BellOff size={13} />Notifications blocked. Allow them in the browser's site settings.</span>
+        : <button type="button" className={link} disabled={busy} onClick={() => run(turnOnPush)}><Bell size={13} />{busy ? 'Turning on…' : 'Turn on reminders'}</button>}
+      {msg && <span className="text-xs text-fg-3 basis-full">{msg}</span>}
+    </div>
+  )
+}
+
+// Today's phone check-in / check-out for the signed-in person. Location is asked for, but optional.
+function CheckInCard({ onDone }) {
+  const [st, setSt] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const load = () => api('/attendance/checkin').then(setSt).catch(e => setErr(e.message))
+  useEffect(() => { load() }, [])
+  if (!st?.tracked) return null
+  const where = () => new Promise(res => {
+    if (!navigator.geolocation) return res({})
+    navigator.geolocation.getCurrentPosition(
+      p => res({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }),
+      () => res({}), { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 })
+  })
+  const go = async kind => {
+    setBusy(true); setErr('')
+    try {
+      await api('/attendance/checkin', { method: 'POST', body: { kind, ...(await where()) } })
+      await load(); onDone?.()
+    } catch (e) { setErr(e.message) } finally { setBusy(false) }
+  }
+  const kind = !st.in ? 'in' : 'out'
+  return (
+    <Card className="p-5 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="min-w-0">
+        <div className="text-sm font-medium text-fg flex items-center gap-2"><Smartphone size={16} strokeWidth={1.5} />Check in from any device</div>
+        <p className="text-xs text-fg-3 mt-1">
+          {!st.in ? 'Not checked in yet today. Your PC time still comes from the desktop agent.'
+            : <>Checked in at <b className="text-fg">{time(st.in)}</b>{st.out ? <> · checked out at <b className="text-fg">{time(st.out)}</b> (check out again to update)</> : ''}</>}
+        </p>
+        {err && <p className="text-xs text-off mt-1" role="alert">{err}</p>}
+        <Reminders />
+      </div>
+      <Button variant={kind === 'in' ? 'primary' : 'ghost'} onClick={() => go(kind)} disabled={busy} className="w-full sm:w-auto shrink-0">
+        {kind === 'in' ? <LogIn size={16} className="inline -mt-0.5 mr-1.5" /> : <LogOut size={16} className="inline -mt-0.5 mr-1.5" />}
+        {busy ? 'Saving…' : kind === 'in' ? 'Check in' : 'Check out'}
+      </Button>
+    </Card>
+  )
+}
+
 // One person's day: ring, in → out, one legend, timeline, time away, devices.
 function DayDetail({ data, lead, isToday }) {
   const d = data.day
@@ -366,7 +471,8 @@ function DayDetail({ data, lead, isToday }) {
       <div className="flex flex-col sm:flex-row sm:items-center gap-6 my-5">
         <DayRing d={d} />
         <div className="min-w-0 space-y-3">
-          <div className="font-display font-light text-[28px] text-fg">{time(d.firstIn)} → {isToday && d.stillWorking ? 'now' : time(d.lastOut)}</div>
+          <div className="font-display font-light text-[28px] text-fg">{d.official?.start ? <>{time(d.official.start)} → {isToday && d.stillWorking ? 'now' : time(d.official.end)}</> : <span className="text-fg-3">Not started</span>}</div>
+          <ManualLine m={d.manual} />
           {d.location?.in && (
             <Chip title={placeLine(d.location.in)}>
               <MapPin size={12} strokeWidth={1.5} />{d.location.in.place ? (d.location.in.label ? `${d.location.in.place} · ${d.location.in.label}` : d.location.in.place) : (d.location.in.wifi ? `Wi-Fi ${d.location.in.wifi}` : 'Location unknown')}
@@ -387,7 +493,7 @@ function DayDetail({ data, lead, isToday }) {
           </details>
         )}
       </div>
-      <div className="mt-7"><DayBar pieces={d.pieces} lastSeen={isToday ? d.lastOut : null} /></div>
+      <div className="mt-7"><DayBar pieces={withManual(d)} lastSeen={isToday ? d.lastOut : null} /></div>
       <Unproductive d={d} />
       {d.pieces.some(away) && (
         <Card className="mt-5 overflow-hidden">
@@ -507,6 +613,8 @@ function DayView({ tabs }) {
       {data && (
         <>
           {team && <Kpis people={team.people} isToday={isToday} />}
+
+          {!untracked && isToday && who === user.id && <CheckInCard onDone={load} />}
 
           {/* Your own day (tracked roles) stays on the page. */}
           {!untracked && mine && (

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket } from 'lucide-react'
+import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket } from 'lucide-react'
 import { useAuth } from '../auth.jsx'
 import { ThemeToggle } from '../lib/theme.jsx'
 import { api } from '../lib/api.js'
@@ -220,18 +220,69 @@ export default function Layout() {
         </div>
       </aside>
 
-      {/* Top bar (phones) */}
-      <header className="md:hidden sticky top-0 z-30 bg-surface border-b border-line px-4 py-3">
-        <div className="flex items-center justify-between"><Brand /><div className="flex items-center"><ThemeToggle /><button type="button" onClick={logout} aria-label="Sign out" className="p-2 rounded-lg text-fg-2"><LogOut size={17} /></button></div></div>
-        <nav className="flex gap-1.5 mt-3 overflow-x-auto [scrollbar-width:none]" aria-label="Main">
-          {groups.flatMap(g => g.items).map(({ to, label }) => (
-            <NavLink key={to} to={to}
-              className={({ isActive }) => `px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap ${isActive ? 'bg-violet-tint text-violet-strong' : 'text-fg-2 hover:bg-surface-2'}`}>{label}</NavLink>
-          ))}
-        </nav>
+      {/* Phones: slim top bar + bottom tab bar (the 4 main pages) + "More" sheet with everything else. */}
+      <header className="md:hidden sticky top-0 z-30 bg-surface/95 backdrop-blur border-b border-line px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]">
+        <div className="flex items-center justify-between">
+          <Brand compact />
+          <div className="flex items-center gap-1"><ThemeToggle />
+            <div className="w-8 h-8 rounded-full bg-violet-tint text-violet-strong grid place-items-center text-sm font-semibold" aria-label={user.name}>{initial}</div>
+          </div>
+        </div>
       </header>
+      <MobileTabs groups={groups} pathname={pathname} user={user} logout={logout} />
 
-      <main className="flex-1 min-w-0 w-full max-w-[1180px] px-4 md:px-8 py-7 fade-up"><Outlet /></main>
+      <main className="flex-1 min-w-0 w-full max-w-[1180px] px-4 md:px-8 pt-5 md:pt-7 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-7 fade-up"><Outlet /></main>
     </div>
+  )
+}
+
+// Bottom tab bar on phones: the pages people open every day, thumb-reachable. Everything else is under More.
+const TAB_ORDER = ['/attendance', '/leave', '/tickets', '/work-allotment', '/reimbursements', '/employees']
+function MobileTabs({ groups, pathname, user, logout }) {
+  const [more, setMore] = useState(false)
+  useEffect(() => { setMore(false) }, [pathname])
+  const all = groups.flatMap(g => g.items)
+  const tabs = TAB_ORDER.map(t => all.find(i => i.to === t)).filter(Boolean).slice(0, 4)
+  const rest = groups.map(g => ({ ...g, items: g.items.filter(i => !tabs.includes(i)) })).filter(g => g.items.length)
+  const short = { 'Leave & Permission': 'Leave', 'Ticketing System': 'Tickets', 'Work Allotment': 'Work', 'Reimbursements': 'Claims' }
+  const moreActive = rest.some(g => g.items.some(i => pathname.startsWith(i.to)))
+  const tab = 'flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[56px] text-[11px] font-medium transition'
+  return (
+    <>
+      <nav aria-label="Main" className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur border-t border-line flex pb-[env(safe-area-inset-bottom)]">
+        {tabs.map(({ to, label, icon: Icon }) => (
+          <NavLink key={to} to={to} className={({ isActive }) => `${tab} ${isActive ? 'text-violet-strong' : 'text-fg-3'}`}>
+            {({ isActive }) => <>
+              <span className={`grid place-items-center w-12 h-7 rounded-full transition ${isActive ? 'bg-violet-tint' : ''}`}><Icon size={19} /></span>
+              {short[label] || label}
+            </>}
+          </NavLink>
+        ))}
+        <button type="button" onClick={() => setMore(m => !m)} aria-expanded={more} className={`${tab} ${more || moreActive ? 'text-violet-strong' : 'text-fg-3'}`}>
+          <span className={`grid place-items-center w-12 h-7 rounded-full ${more || moreActive ? 'bg-violet-tint' : ''}`}>{more ? <X size={19} /> : <Menu size={19} />}</span>
+          More
+        </button>
+      </nav>
+
+      {more && <div className="md:hidden fixed inset-0 z-30 bg-black/50" onClick={() => setMore(false)} aria-hidden="true" />}
+      <div role="dialog" aria-label="More pages" aria-hidden={!more}
+        className={`md:hidden fixed inset-x-0 bottom-0 z-[35] rounded-t-2xl border-t border-line bg-surface shadow-pop pb-[calc(4.5rem+env(safe-area-inset-bottom))] max-h-[80vh] overflow-y-auto transition-transform duration-200 ease-out ${more ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`}>
+        <div className="mx-auto mt-2.5 mb-1 h-1 w-10 rounded-full bg-line" />
+        <div className="px-4 py-3 flex items-center gap-3 border-b border-line">
+          <div className="min-w-0 flex-1"><div className="text-sm font-medium text-fg truncate">{user.name}</div><div className="text-xs text-fg-3 truncate">{user.email}</div></div>
+          <button type="button" onClick={logout} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm text-fg-2 hover:bg-violet-tint"><LogOut size={16} />Sign out</button>
+        </div>
+        {rest.map(g => (
+          <div key={g.key} className="px-3 pt-3">
+            <div className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-fg-3">{g.label}</div>
+            {g.items.map(({ to, label, icon: Icon }) => (
+              <NavLink key={to} to={to} className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-3 text-[15px] ${isActive ? 'bg-violet-tint text-violet-strong' : 'text-fg'}`}>
+                <Icon size={19} className="shrink-0 text-fg-2" />{label}
+              </NavLink>
+            ))}
+          </div>
+        ))}
+      </div>
+    </>
   )
 }

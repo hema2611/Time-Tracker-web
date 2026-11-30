@@ -14,3 +14,19 @@ button:disabled { cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
 }
+
+/* "Checked in, not at desk": phone check-in while the PC is not in use. Striped so it never reads as idle or break. */
+.stripe-checkin {
+  background-color: color-mix(in srgb, var(--color-idle) 18%, transparent);
+  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-idle) 70%, transparent) 0 4px, transparent 4px 8px);
+}
+
+/* Phone check-in hero: our violet, with soft magenta and blue glows (same in dark and light). */
+.hero-glow {
+  background:
+    radial-gradient(120% 70% at 0% 0%, #60A5FA 0%, transparent 55%),
+    radial-gradient(90% 70% at 100% 30%, #E879F9 0%, transparent 60%),
+    linear-gradient(160deg, #7C3AED 0%, #6D28D9 45%, #A855F7 100%);
+}
+/* Frosted tiles on the hero. */
+.glass { background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.28); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }

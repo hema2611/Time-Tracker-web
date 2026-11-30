@@ -1,6 +1,8 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './auth.jsx'
 import Layout from './components/Layout.jsx'
+import MobileApp from './mobile/MobileApp.jsx'
+import { useIsPhone } from './mobile/useIsPhone.js'
 import Toaster from './components/Toaster.jsx'
 import { Login, ChangePassword, ResetPassword } from './pages/Login.jsx'
 import Employees from './pages/Employees.jsx'
@@ -18,6 +20,7 @@ import TicketDetail from './pages/TicketDetail.jsx'
 
 export default function App() {
   const { user, loading, offline, retry } = useAuth()
+  const phone = useIsPhone()
   if (loading) return <div className="min-h-screen grid place-items-center text-slate-400">Loading…</div>
   if (offline) return (
     <div className="min-h-screen grid place-items-center p-6 text-center">
@@ -34,6 +37,9 @@ export default function App() {
   if (user.mustChangePassword) return <ChangePassword />
   const admin = user.role === 'admin'
   const home = admin ? '/employees' : user.role === 'client' ? '/projects' : '/attendance'
+
+  // Phones get the mobile app (own screens and tabs). Clients keep the normal pages.
+  if (phone && user.role !== 'client') return <><Toaster /><MobileApp /></>
 
   return (
     <>
