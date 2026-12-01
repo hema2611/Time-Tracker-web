@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, Pencil, Trash2, Upload, KeyRound, Copy } from 'lucide-react'
+import { Plus, Pencil, Trash2, Upload, Copy } from 'lucide-react'
 import { api, apiUpload, fmtDate } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
 import { Card, Pill, Button, PageHeader, Input, Table, Modal, ConfirmDialog, Dropdown, DatePicker, Avatar } from '../components/ui.jsx'
@@ -158,8 +158,6 @@ function validateEmployee(f) {
   if (!f.role_id) e.role_id = 'Select a role.'
   if (!f.join_date) e.join_date = 'Join date is required.'
   if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) e.email = 'Enter a valid email.'
-  if (f.email && !f.access_role) e.access_role = 'Select an access role for the login.'
-  if (f.access_role && !f.email) e.email = 'Enter the email they will sign in with.'
   return e
 }
 
@@ -208,13 +206,6 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
     }
   }
 
-  const resetPassword = async () => {
-    try {
-      const { tempPassword } = await api(`/employees/${emp.id}/reset-password`, { method: 'POST' })
-      onNote({ who: f.name, email: f.email, password: tempPassword })
-    } catch (x) { toast.error(x.message) }
-  }
-
   return (
     <Modal title={emp.id ? 'Edit employee' : 'Add employee'} sub="Fill in the details. Banking information is optional." onClose={onClose} size="max-w-3xl">
       <form onSubmit={submit} noValidate className="flex flex-col max-h-[80vh]">
@@ -237,7 +228,8 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
             <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3.5 flex-1 w-full">
               <Input label="Employee no" req value={f.emp_no} error={errors.emp_no} onChange={e => set('emp_no', e.target.value)} placeholder="EMP001" />
               <Input label="Full name" req value={f.name} error={errors.name} onChange={e => set('name', e.target.value)} placeholder="Full name" />
-              <Input label="Email" req type="email" autoComplete="off" value={f.email} error={errors.email} onChange={e => set('email', e.target.value.trim())} placeholder="name@imaginet.in" className="sm:col-span-2" />
+              <Input label="Email" req type="email" autoComplete="off" value={f.email} error={errors.email} onChange={e => set('email', e.target.value.trim())} placeholder="name@imaginet.in" className="sm:col-span-2"
+                hint={emp.id ? undefined : 'They sign in with this email and a 4-digit PIN, emailed to them when you save.'} />
             </div>
           </div>
 
@@ -260,26 +252,7 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
             <DatePicker label="Last date" value={f.last_date} onChange={v => set('last_date', v)} hint="Optional — for resigned / terminated employees" />
           </Section>
 
-          <Section step="3" title="Login & Access">
-            <Input label="Email (sign-in)" type="email" value={f.email} error={errors.email} onChange={e => set('email', e.target.value.trim())} placeholder="name@imaginetventures.com"
-              hint="Leave empty if this person does not sign in." />
-            <Dropdown label="Access role" value={f.access_role} error={errors.access_role} onChange={v => set('access_role', v)} placeholder="No login"
-              options={[{ value: '', label: 'No login' }, ...ACCESS.map(a => ({ value: a.v, label: a.label }))]} />
-            <p className="sm:col-span-2 text-xs text-slate-500 -mt-1">
-              Attendance is tracked for team leads, developers, designers and testers. Admin / HR is not tracked.
-              {!emp.user_id && f.email && f.access_role && ' Saving creates the login with a 4-digit PIN and emails it to them.'}
-              {['resigned', 'terminated', 'inactive'].includes(f.status) && emp.user_id && ' This status closes their login.'}
-            </p>
-            {emp.user_id && (
-              <div className="sm:col-span-2 flex items-center gap-2">
-                {emp.login_pin && <PinCell pin={emp.login_pin} />}
-                <Button type="button" onClick={resetPassword}><KeyRound size={14} className="inline -mt-0.5 mr-1" />New PIN</Button>
-                <span className="text-xs text-slate-500">Makes a new 4-digit PIN and emails it. The old PIN stops working.</span>
-              </div>
-            )}
-          </Section>
-
-          <Section step="4" title="Banking Information (optional)">
+          <Section step="3" title="Banking Information (optional)">
             <Input label="Bank name" value={f.bank_name} onChange={e => set('bank_name', e.target.value)} placeholder="e.g. HDFC Bank" />
             <Input label="Account no" value={f.account_no} onChange={e => set('account_no', e.target.value)} placeholder="Account number" />
             <Input label="IFSC code" value={f.ifsc} onChange={e => set('ifsc', e.target.value.toUpperCase())} placeholder="e.g. HDFC0001234" />
@@ -295,14 +268,5 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
       </form>
       {qa.node}
     </Modal>
-  )
-}
-
-// Login PIN, hidden until clicked.
-function PinCell({ pin }) {
-  const [show, setShow] = useState(false)
-  return (
-    <button type="button" onClick={() => setShow(v => !v)} title={show ? 'Hide PIN' : 'Show PIN'}
-      className="mt-0.5 text-xs font-mono tracking-[0.3em] text-indigo-700 hover:underline">PIN {show ? pin : '••••'}</button>
   )
 }

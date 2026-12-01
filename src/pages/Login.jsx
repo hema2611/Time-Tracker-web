@@ -7,21 +7,23 @@ import { ThemeToggle } from '../lib/theme.jsx'
 import { Button, Input, Skeleton } from '../components/ui.jsx'
 
 // 4 separate PIN boxes: typing moves forward, Backspace moves back, pasting "1234" fills all.
+// Plain text boxes (dots via CSS), not password fields, so the browser never auto-fills an old saved password into them.
+// The digits are kept in a ref, so fast typing never loses one.
 function PinBoxes({ value, onChange, error }) {
   const refs = useRef([])
-  const digits = [0, 1, 2, 3].map(i => value[i] || '')
-  const put = (i, d) => {
-    const next = digits.slice(); next[i] = d
-    onChange(next.join('').slice(0, 4))
-  }
+  const cur = useRef(['', '', '', ''])
+  // Cleared after a wrong PIN: start again from the first box.
+  useEffect(() => { if (!value) { cur.current = ['', '', '', '']; refs.current[0]?.focus() } }, [value])
+  const digits = cur.current
+  const emit = () => onChange(cur.current.join(''))
+  const put = (i, d) => { cur.current = cur.current.map((x, j) => (j === i ? d : x)); emit() }
   const onInput = (i, e) => {
     const typed = e.target.value.replace(/\D/g, '')
     if (!typed) return put(i, '')
-    if (typed.length > 1) { // paste or autofill
-      const all = (digits.slice(0, i).join('') + typed).slice(0, 4)
-      onChange(all); refs.current[Math.min(all.length, 3)]?.focus(); return
+    if (typed.length > 1 && typed.length <= 4 && e.nativeEvent?.inputType === 'insertFromPaste') { // pasted the whole PIN
+      cur.current = [0, 1, 2, 3].map(j => typed[j] || ''); emit(); refs.current[Math.min(typed.length, 3)]?.focus(); return
     }
-    put(i, typed.slice(-1))
+    put(i, typed.slice(-1)) // typing over a box keeps only the new digit
     if (i < 3) refs.current[i + 1]?.focus()
   }
   const onKey = (i, e) => {
@@ -35,7 +37,8 @@ function PinBoxes({ value, onChange, error }) {
       <div className="flex gap-3" role="group" aria-label="4-digit PIN">
         {digits.map((d, i) => (
           <input key={i} ref={el => (refs.current[i] = el)} value={d} onChange={e => onInput(i, e)} onKeyDown={e => onKey(i, e)} onFocus={e => e.target.select()}
-            type="password" inputMode="numeric" autoComplete={i === 0 ? 'one-time-code' : 'off'} aria-label={`PIN digit ${i + 1}`} required
+            type="text" inputMode="numeric" pattern="[0-9]*" maxLength={4} autoComplete="off" name={`pin-${i}`} data-lpignore="true" data-1p-ignore
+            style={{ WebkitTextSecurity: 'disc' }} aria-label={`PIN digit ${i + 1}`} autoFocus={i === 0}
             className={`w-14 h-14 text-center text-2xl font-semibold rounded-xl border bg-surface text-fg focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-500 ${error ? 'border-red-400' : 'border-slate-200'}`} />
         ))}
       </div>
@@ -73,13 +76,18 @@ export function Login() {
   const [f, setF] = useState({ email: '', password: '' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const submit = async e => {
-    e.preventDefault()
-    if (!/^\d{4}$/.test(f.password)) return setErr('Enter your 4-digit PIN.')
-    setBusy(true); setErr('')
-    try { await login(f.email, f.password) } catch (x) { setErr(x.status === 401 ? 'Email or PIN is incorrect.' : x.message) }
-    setBusy(false)
+  // PIN only: the PIN tells the server who you are, and your role decides what you see.
+  const sending = useRef(false) // one sign-in request at a time
+  const signIn = async pin => {
+    if (!/^\d{4}$/.test(pin)) return setErr('Enter your 4-digit PIN.')
+    if (sending.current) return
+    sending.current = true; setBusy(true); setErr('')
+    try { await login(null, pin) } catch (x) { setErr(x.message); setF(s => ({ ...s, password: '' })) }
+    sending.current = false; setBusy(false)
   }
+  const submit = e => { e.preventDefault(); signIn(f.password) }
+  // Signs in as soon as the 4th digit is typed.
+  const typePin = v => { setF(s => ({ ...s, password: v })); setErr(''); if (/^\d{4}$/.test(v)) signIn(v) }
   const askReset = async e => {
     e.preventDefault(); setBusy(true); setErr('')
     try { await api('/auth/forgot', { method: 'POST', body: { email: f.email } }); setMode('sent') } catch (x) { setErr(x.message) }
@@ -105,10 +113,9 @@ export function Login() {
   )
 
   return (
-    <Shell title="Welcome back" sub="Sign in to continue.">
-      <form onSubmit={submit} className="space-y-3.5">
-        <Input label="Email" type="email" autoComplete="username" required placeholder="name@imaginetventures.com" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} />
-        <PinBoxes value={f.password} error={err} onChange={v => setF({ ...f, password: v })} />
+    <Shell title="Welcome back" sub="Enter your 4-digit PIN to sign in.">
+      <form onSubmit={submit} className="space-y-3.5" autoComplete="off">
+        <PinBoxes value={f.password} error={err} onChange={typePin} />
         <div className="flex justify-end text-xs -mt-1 mb-1">
           <button type="button" className="text-violet hover:underline" onClick={() => { setMode('forgot'); setErr('') }}>Forgot PIN?</button>
         </div>

@@ -16,7 +16,7 @@ export default function WorkAllotment() {
   const [team, setTeam] = useState('')
   const [date, setDate] = useState(todayISO())
   const [rows, setRows] = useState([])
-  const [group, setGroup] = useState(() => localStorage.getItem('allot.group') || 'employee')
+  const [group, setGroup] = useState(() => (localStorage.getItem('allot.group') === 'project' ? 'project' : 'employee'))
   useEffect(() => { localStorage.setItem('allot.group', group) }, [group])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(null)
@@ -32,6 +32,39 @@ export default function WorkAllotment() {
   }
   useEffect(() => { load() }, [date, team, scope, manager])
 
+  const edit = a => setEditing({ id: a.id, team: a.team, items: a.items.map(i => ({ key: String(i.id), project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works.length ? i.works : [''] })) })
+  // Employee view: take one person off one project. Last person on the project drops the project; last project removes the allotment.
+  const removeFrom = (a, item, person) => {
+    const items = a.items.map(i => (i.id === item.id ? { ...i, employees: i.employees.filter(e => e.id !== person.id) } : i)).filter(i => i.employees.length)
+    setConfirming({
+      title: `Remove ${person.name} from ${item.project_name}?`,
+      message: items.length ? `Their work on ${item.project_name} in this allotment is removed. Everyone else stays as is.` : 'They are the only person on this allotment, so the whole allotment is removed.',
+      confirmLabel: 'Remove',
+      onConfirm: async () => {
+        try {
+          if (!items.length) await api(`/work-allotments/${a.id}`, { method: 'DELETE' })
+          else await api(`/work-allotments/${a.id}`, { method: 'PUT', body: { team: a.team, items: items.map(i => ({ project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works })) } })
+          toast.success(`${person.name} removed from ${item.project_name}.`); load()
+        } catch (e) { toast.error(e.message) }
+      },
+    })
+  }
+  // Project view: take one project (with everyone on it) out of an allotment.
+  const removeItem = (a, item) => {
+    const items = a.items.filter(i => i.id !== item.id)
+    setConfirming({
+      title: `Remove ${item.project_name} from this allotment?`,
+      message: items.length ? `The works on ${item.project_name} for ${item.employees.map(e => e.name).join(', ')} are removed.` : 'It is the only project in this allotment, so the whole allotment is removed.',
+      confirmLabel: 'Remove',
+      onConfirm: async () => {
+        try {
+          if (!items.length) await api(`/work-allotments/${a.id}`, { method: 'DELETE' })
+          else await api(`/work-allotments/${a.id}`, { method: 'PUT', body: { team: a.team, items: items.map(i => ({ project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works })) } })
+          toast.success(`${item.project_name} removed.`); load()
+        } catch (e) { toast.error(e.message) }
+      },
+    })
+  }
   const remove = a => setConfirming({
     title: 'Remove this allotment?',
     message: `The ${teams[a.team]} allotment with ${a.items.length} project${a.items.length === 1 ? '' : 's'} will be removed for everyone on it.`,
@@ -61,7 +94,7 @@ export default function WorkAllotment() {
         <Dropdown className="w-60" value={team} onChange={setTeam} placeholder="All teams"
           options={[{ value: '', label: 'All teams' }, ...Object.entries(teams).map(([v, label]) => ({ value: v, label }))]} />
         <div className="ml-auto inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
-          {[{ v: 'employee', label: 'By employee' }, { v: 'allotment', label: 'By allotment' }].map(t => (
+          {[{ v: 'employee', label: 'By employee' }, { v: 'project', label: 'By project' }].map(t => (
             <button key={t.v} onClick={() => setGroup(t.v)} aria-pressed={group === t.v}
               className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${group === t.v ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}`}>{t.label}</button>
           ))}
@@ -75,7 +108,8 @@ export default function WorkAllotment() {
             <p className="text-slate-500">{date === todayISO() ? (manager && scope === 'all' ? 'No work allotted today.' : 'No work allotted to you today.') : `No allotments on ${fmtDate(date)}.`}</p>
             {perms.create && date === todayISO() && <p className="text-sm text-slate-400 mt-1">Use <b>Allot work</b> above.</p>}
           </Card>
-        ) : group === 'employee' ? <ByEmployee rows={rows} teams={teams} /> : (
+        ) : group === 'employee' ? <ByEmployee rows={rows} teams={teams} onEdit={edit} onRemove={removeFrom} />
+        : group === 'project' ? <ByProject rows={rows} teams={teams} onEdit={edit} onRemove={removeItem} /> : (
           <div className="space-y-4">
             {rows.map(a => {
               const Icon = TEAM_ICON[a.team] || Briefcase
@@ -233,11 +267,11 @@ function AllotForm({ item, teams, onClose, onSaved }) {
 }
 
 /* ---------- Employee-wise view: every employee with all the work given to them ---------- */
-function ByEmployee({ rows, teams }) {
+function ByEmployee({ rows, teams, onEdit, onRemove }) {
   const people = new Map()
   for (const a of rows) for (const i of a.items) for (const e of i.employees) {
     if (!people.has(e.id)) people.set(e.id, { ...e, jobs: [] })
-    people.get(e.id).jobs.push({ key: `${a.id}-${i.id}`, team: a.team, by: a.created_by_name, project: i.project_name, client: i.client_name, works: i.works })
+    people.get(e.id).jobs.push({ a, i, key: `${a.id}-${i.id}`, team: a.team, by: a.created_by_name, project: i.project_name, client: i.client_name, works: i.works })
   }
   const list = [...people.values()].sort((x, y) => x.name.localeCompare(y.name))
   return (
@@ -264,11 +298,68 @@ function ByEmployee({ rows, teams }) {
                         {j.client && <div className="text-xs text-slate-500">{j.client}</div>}
                       </div>
                       <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 text-indigo-700 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap"><Icon size={12} />{teams[j.team]}</span>
+                      {j.a.can_edit ? <>
+                        <button onClick={() => onEdit(j.a)} className="text-slate-400 hover:text-indigo-600 p-1 -mt-0.5" title="Edit this allotment"><Pencil size={15} /></button>
+                        <button onClick={() => onRemove(j.a, j.i, p)} className="text-slate-400 hover:text-red-600 p-1 -mt-0.5" title={`Remove ${p.name} from this project`}><Trash2 size={15} /></button>
+                      </> : !j.a.is_today && <span className="text-xs text-slate-400" title="Past allotments cannot be changed">Locked</span>}
                     </div>
                     <ul className="mt-2 space-y-1">
                       {j.works.map((w, k) => <li key={k} className="flex gap-2 text-sm text-slate-700"><ListChecks size={15} className="text-indigo-600 shrink-0 mt-0.5" /><span className="whitespace-pre-line">{w}</span></li>)}
                     </ul>
                     {j.by && <div className="mt-1.5 text-xs text-slate-400">Allotted by {j.by}</div>}
+                  </div>
+                )
+              })}
+            </div>
+          </Card>
+        )
+      })}
+    </div>
+  )
+}
+
+/* ---------- Project-wise view: every project with who works on what ---------- */
+function ByProject({ rows, teams, onEdit, onRemove }) {
+  const projects = new Map()
+  for (const a of rows) for (const i of a.items) {
+    if (!projects.has(i.project_id)) projects.set(i.project_id, { id: i.project_id, name: i.project_name, client: i.client_name, jobs: [] })
+    projects.get(i.project_id).jobs.push({ a, i })
+  }
+  const list = [...projects.values()].sort((x, y) => x.name.localeCompare(y.name))
+  return (
+    <div className="grid lg:grid-cols-2 gap-4 items-start">
+      {list.map(p => {
+        const people = new Set(p.jobs.flatMap(j => j.i.employees.map(e => e.id))).size
+        return (
+          <Card key={p.id} className="p-0 overflow-hidden">
+            <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200">
+              <span className="w-9 h-9 rounded-xl grid place-items-center bg-indigo-50 text-indigo-600 shrink-0"><Briefcase size={17} /></span>
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold text-slate-800 truncate">{p.name}</div>
+                <div className="text-xs text-slate-500">{p.client ? `${p.client} · ` : ''}{people} employee{people === 1 ? '' : 's'}</div>
+              </div>
+            </div>
+            <div className="divide-y divide-slate-200">
+              {p.jobs.map(({ a, i }) => {
+                const Icon = TEAM_ICON[a.team] || Briefcase
+                return (
+                  <div key={`${a.id}-${i.id}`} className="px-4 py-3">
+                    <div className="flex items-start gap-2">
+                      <div className="flex flex-wrap gap-1.5 flex-1 min-w-0">
+                        {i.employees.map(e => (
+                          <span key={e.id} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 pl-0.5 pr-2.5 py-0.5 text-sm text-slate-700"><Avatar photo={e.photo} name={e.name} size={22} />{e.name}</span>
+                        ))}
+                      </div>
+                      <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 text-indigo-700 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap"><Icon size={12} />{teams[a.team]}</span>
+                      {a.can_edit ? <>
+                        <button onClick={() => onEdit(a)} className="text-slate-400 hover:text-indigo-600 p-1 -mt-0.5" title="Edit this allotment"><Pencil size={15} /></button>
+                        <button onClick={() => onRemove(a, i)} className="text-slate-400 hover:text-red-600 p-1 -mt-0.5" title="Remove this project from the allotment"><Trash2 size={15} /></button>
+                      </> : !a.is_today && <span className="text-xs text-slate-400" title="Past allotments cannot be changed">Locked</span>}
+                    </div>
+                    <ul className="mt-2 space-y-1">
+                      {i.works.map((w, k) => <li key={k} className="flex gap-2 text-sm text-slate-700"><ListChecks size={15} className="text-indigo-600 shrink-0 mt-0.5" /><span className="whitespace-pre-line">{w}</span></li>)}
+                    </ul>
+                    {a.created_by_name && <div className="mt-1.5 text-xs text-slate-400">Allotted by {a.created_by_name}</div>}
                   </div>
                 )
               })}
