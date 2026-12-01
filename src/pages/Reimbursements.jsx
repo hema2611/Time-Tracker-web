@@ -78,7 +78,7 @@ export default function Reimbursements() {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 mb-4">
-        {perms.edit && (
+        {user?.role === 'admin' && (
           <div className="inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
             {[{ v: 'mine', label: 'My claims' }, { v: 'team', label: 'Team claims' }].map(t => (
               <button key={t.v} onClick={() => setScope(t.v)} aria-pressed={scope === t.v}

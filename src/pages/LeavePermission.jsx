@@ -44,12 +44,13 @@ export default function LeavePermission() {
     const q = new URLSearchParams({ scope, year, ...(type && { type }), ...(status && { status }) })
     return api(`/leaves?${q}`).then(d => setRows(d.requests)).catch(e => toast.error(e.message)).finally(() => setLoading(false))
   }
-  const loadTeamPending = () => perms.edit && api(`/leaves?scope=team&status=pending&year=${year}`).then(d => setTeamPending(d.requests.length)).catch(() => {})
+  const admin = user?.role === 'admin' // only admins see the team's requests
+  const loadTeamPending = () => admin && api(`/leaves?scope=team&status=pending&year=${year}`).then(d => setTeamPending(d.requests.length)).catch(() => {})
   const reload = () => { loadSummary(); loadRows(); loadTeamPending() }
 
   useEffect(() => { loadSummary() }, [year])
   useEffect(() => { loadRows() }, [scope, year, type, status])
-  useEffect(() => { loadTeamPending() }, [perms.edit, year])
+  useEffect(() => { loadTeamPending() }, [admin, year])
 
   const cancel = x => setConfirming({
     title: `Cancel this ${x.type}?`,
@@ -120,7 +121,7 @@ export default function LeavePermission() {
 
       {/* Scope tabs + filters */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
-        {perms.edit && (
+        {admin && (
           <div className="inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
             {[{ v: 'mine', label: 'My requests' }, { v: 'team', label: 'Team requests' }].map(t => (
               <button key={t.v} onClick={() => setScope(t.v)} aria-pressed={scope === t.v}

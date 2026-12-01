@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
-import { Plus, Pencil, Trash2, X, Briefcase, Globe, Smartphone, ListChecks } from 'lucide-react'
-import { api, fmtDate } from '../lib/api.js'
+import { useEffect, useMemo, useState } from 'react'
+import { useAuth } from '../auth.jsx'
+import { Link } from 'react-router-dom'
+import { Plus, Pencil, Trash2, X, Briefcase, Globe, Smartphone, ListChecks, Play, Pause, Square, Timer, Ticket, ClipboardCheck, Send } from 'lucide-react'
+import { api, fmtDate, toDate } from '../lib/api.js'
+import { dur, clock } from '../lib/tickets.jsx'
 import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Input, Modal, ConfirmDialog, Dropdown, MultiSelect, Avatar, DatePicker } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
@@ -16,18 +19,21 @@ export default function WorkAllotment() {
   const [team, setTeam] = useState('')
   const [date, setDate] = useState(todayISO())
   const [rows, setRows] = useState([])
-  const [group, setGroup] = useState(() => (localStorage.getItem('allot.group') === 'project' ? 'project' : 'employee'))
-  useEffect(() => { localStorage.setItem('allot.group', group) }, [group])
+  const [groupPick, setGroup] = useState(() => (localStorage.getItem('allot.group') === 'project' ? 'project' : 'employee'))
+  useEffect(() => { localStorage.setItem('allot.group', groupPick) }, [groupPick])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(null)
   const [confirming, setConfirming] = useState(null)
 
   useEffect(() => { api('/permissions/me').then(p => setPerms(p.modules?.work_allotment || {})).catch(() => {}) }, [])
-  const manager = perms.create || perms.edit
+  const { user } = useAuth()
+  // Only admins see other people's work; everyone else sees their own, project by project.
+  const manager = user?.role === 'admin'
 
+  const group = manager ? groupPick : 'project'
   const load = () => {
     setLoading(true)
-    const q = new URLSearchParams({ ...(date && { date }), ...(team && { team }), ...(manager && scope === 'mine' && { scope: 'mine' }) })
+    const q = new URLSearchParams({ ...(date && { date }), ...(manager && team && { team }), ...(manager && scope === 'mine' && { scope: 'mine' }) })
     return api(`/work-allotments?${q}`).then(d => { setRows(d.allotments); setTeams(d.teams) }).catch(e => toast.error(e.message)).finally(() => setLoading(false))
   }
   useEffect(() => { load() }, [date, team, scope, manager])
@@ -67,7 +73,7 @@ export default function WorkAllotment() {
   }
   const remove = a => setConfirming({
     title: 'Remove this allotment?',
-    message: `The ${teams[a.team]} allotment with ${a.items.length} project${a.items.length === 1 ? '' : 's'} will be removed for everyone on it.`,
+    message: `The ${teams[a.team]} allotment with ${a.items.length} project${a.items.length === 1 ? '' : 's'} will be removed for everyone on it, together with the time recorded on it and any EODs. Running timers stop.`,
     confirmLabel: 'Remove',
     onConfirm: async () => {
       try { await api(`/work-allotments/${a.id}`, { method: 'DELETE' }); toast.success('Allotment removed.'); load() }
@@ -83,7 +89,7 @@ export default function WorkAllotment() {
       <div className="flex flex-wrap items-center gap-3 mb-4">
         {manager && (
           <div className="inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
-            {[{ v: 'all', label: perms.edit ? 'All allotments' : 'Assigned by me & mine' }, { v: 'mine', label: 'My work' }].map(t => (
+            {[{ v: 'all', label: 'All allotments' }, { v: 'mine', label: 'My work' }].map(t => (
               <button key={t.v} onClick={() => setScope(t.v)} aria-pressed={scope === t.v}
                 className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${scope === t.v ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}`}>{t.label}</button>
             ))}
@@ -91,14 +97,14 @@ export default function WorkAllotment() {
         )}
         <DatePicker className="w-52" value={date} onChange={v => setDate(v || todayISO())} />
         {date !== todayISO() && <button onClick={() => setDate(todayISO())} className="text-sm font-medium text-indigo-600 hover:underline">Back to today</button>}
-        <Dropdown className="w-60" value={team} onChange={setTeam} placeholder="All teams"
-          options={[{ value: '', label: 'All teams' }, ...Object.entries(teams).map(([v, label]) => ({ value: v, label }))]} />
-        <div className="ml-auto inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
+        {manager && <Dropdown className="w-60" value={team} onChange={setTeam} placeholder="All teams"
+          options={[{ value: '', label: 'All teams' }, ...Object.entries(teams).map(([v, label]) => ({ value: v, label }))]} />}
+        {manager && <div className="ml-auto inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
           {[{ v: 'employee', label: 'By employee' }, { v: 'project', label: 'By project' }].map(t => (
             <button key={t.v} onClick={() => setGroup(t.v)} aria-pressed={group === t.v}
               className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${group === t.v ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}`}>{t.label}</button>
           ))}
-        </div>
+        </div>}
       </div>
 
       {loading ? <Card className="p-8 text-center text-slate-400">Loading…</Card>
@@ -109,7 +115,7 @@ export default function WorkAllotment() {
             {perms.create && date === todayISO() && <p className="text-sm text-slate-400 mt-1">Use <b>Allot work</b> above.</p>}
           </Card>
         ) : group === 'employee' ? <ByEmployee rows={rows} teams={teams} onEdit={edit} onRemove={removeFrom} />
-        : group === 'project' ? <ByProject rows={rows} teams={teams} onEdit={edit} onRemove={removeItem} /> : (
+        : group === 'project' ? <ByProject rows={rows} teams={teams} onEdit={edit} onRemove={removeItem} me={user} onChanged={load} /> : (
           <div className="space-y-4">
             {rows.map(a => {
               const Icon = TEAM_ICON[a.team] || Briefcase
@@ -319,7 +325,7 @@ function ByEmployee({ rows, teams, onEdit, onRemove }) {
 }
 
 /* ---------- Project-wise view: every project with who works on what ---------- */
-function ByProject({ rows, teams, onEdit, onRemove }) {
+function ByProject({ rows, teams, onEdit, onRemove, me, onChanged }) {
   const projects = new Map()
   for (const a of rows) for (const i of a.items) {
     if (!projects.has(i.project_id)) projects.set(i.project_id, { id: i.project_id, name: i.project_name, client: i.client_name, jobs: [] })
@@ -360,6 +366,9 @@ function ByProject({ rows, teams, onEdit, onRemove }) {
                       {i.works.map((w, k) => <li key={k} className="flex gap-2 text-sm text-slate-700"><ListChecks size={15} className="text-indigo-600 shrink-0 mt-0.5" /><span className="whitespace-pre-line">{w}</span></li>)}
                     </ul>
                     {a.created_by_name && <div className="mt-1.5 text-xs text-slate-400">Allotted by {a.created_by_name}</div>}
+                    <div className="mt-3 space-y-3">
+                      {i.employees.map(e => <ProjectWork key={e.id} a={a} i={i} e={e} mine={e.user_id === me?.id} showName={i.employees.length > 1 || e.user_id !== me?.id} onChanged={onChanged} />)}
+                    </div>
                   </div>
                 )
               })}
@@ -368,5 +377,126 @@ function ByProject({ rows, teams, onEdit, onRemove }) {
         )
       })}
     </div>
+  )
+}
+
+/* ---------- One person's work on one allotted project: timer, timeline (project + tickets), EOD ---------- */
+
+const hm = v => (v ? toDate(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '')
+const ASK = {
+  start: { title: 'Start the timer?', text: 'Time on this project starts counting now. If you start a ticket, this pauses by itself and resumes when the ticket is paused or stopped.', btn: 'Start' },
+  pause: { title: 'Pause the timer?', text: 'Time stops counting until you resume.', btn: 'Pause' },
+  resume: { title: 'Resume the timer?', text: 'Time on this project starts counting again.', btn: 'Resume' },
+  stop: { title: 'Stop the timer?', text: 'The time is saved to today’s timeline. You can start again later today.', btn: 'Stop' },
+}
+
+function ProjectWork({ a, i, e, mine, showName, onChanged }) {
+  const [asking, setAsking] = useState(null)
+  const [eodOpen, setEodOpen] = useState(false)
+  const [, tick] = useState(0)
+  const running = e.timer?.state === 'running'
+  const anyLive = (e.timeline || []).some(x => !x.ended_at)
+  useEffect(() => { if (!anyLive) return; const t = setInterval(() => tick(n => n + 1), 1000); return () => clearInterval(t) }, [anyLive])
+  const fetchedAt = useMemo(() => Date.now(), [e]) // live seconds count from when this data arrived
+  const live = x => x.seconds + (x.ended_at ? 0 : Math.floor((Date.now() - fetchedAt) / 1000))
+  const project = (e.timeline || []).filter(x => x.kind === 'project').reduce((n, x) => n + live(x), 0)
+  const tickets = (e.timeline || []).filter(x => x.kind === 'ticket').reduce((n, x) => n + live(x), 0)
+  const state = e.timer?.state || 'idle'
+
+  const act = async action => {
+    try { await api(`/work-allotments/${a.id}/projects/${i.project_id}/timer`, { method: 'POST', body: { action } }); toast.success(`Timer ${{ start: 'started', pause: 'paused', resume: 'resumed', stop: 'stopped' }[action]}.`); onChanged() }
+    catch (x) { toast.error(x.message) }
+  }
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {showName && <span className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-800"><Avatar photo={e.photo} name={e.name} size={22} />{e.name}</span>}
+        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${running ? 'bg-green-50 text-green-700' : state === 'paused' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600'}`}>
+          {running && <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />}
+          {running ? 'Running' : state === 'paused' ? (e.timer.auto_paused ? 'Paused for a ticket' : 'Paused') : 'Not running'}
+        </span>
+        <span className="font-mono text-lg font-semibold tabular-nums text-slate-800 ml-auto">{clock(project + tickets)}</span>
+      </div>
+      <div className="mt-1 text-xs text-slate-500">Project {dur(project) || '0m'} · Tickets {dur(tickets) || '0m'}</div>
+      {state === 'paused' && e.timer.auto_paused && <p className="mt-1 text-xs text-amber-700">Paused while you work on a ticket. It resumes by itself when the ticket is paused or stopped.</p>}
+
+      {mine && (
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {state === 'idle' && a.is_today && !e.eod && <Button variant="primary" onClick={() => setAsking('start')}><Play size={14} className="inline -mt-0.5 mr-1" />Start the task</Button>}
+          {running && <Button onClick={() => setAsking('pause')}><Pause size={14} className="inline -mt-0.5 mr-1" />Pause</Button>}
+          {state === 'paused' && a.is_today && !e.eod && <Button variant="primary" onClick={() => setAsking('resume')}><Play size={14} className="inline -mt-0.5 mr-1" />Resume</Button>}
+          {state !== 'idle' && <Button variant="danger" onClick={() => setAsking('stop')}><Square size={13} className="inline -mt-0.5 mr-1" />Stop</Button>}
+          {e.eod && <span className="text-xs text-slate-500 self-center">EOD submitted. This task is closed for today.</span>}
+          {!e.eod && <Button variant="ghost" onClick={() => setEodOpen(true)}><ClipboardCheck size={14} className="inline -mt-0.5 mr-1" />Submit EOD</Button>}
+        </div>
+      )}
+
+      {/* Timeline: project time and ticket time on this project, today */}
+      <div className="mt-3">
+        <div className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1.5">Timeline</div>
+        {!(e.timeline || []).length ? <p className="text-sm text-slate-400">No time yet.</p> : (
+          <ul className="space-y-1 max-h-48 overflow-y-auto pr-1">
+            {e.timeline.map((x, k) => (
+              <li key={k} className="flex items-center gap-2 text-sm">
+                {x.kind === 'ticket'
+                  ? <Link to={`/tickets/${x.ticket_id}`} className="inline-flex items-center gap-1 rounded-md bg-violet-tint text-violet-strong px-1.5 py-0.5 text-[11px] font-semibold hover:underline" title={x.title}><Ticket size={11} />{x.ticket_no}</Link>
+                  : <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 text-slate-600 px-1.5 py-0.5 text-[11px] font-semibold"><Timer size={11} />Project</span>}
+                <span className="text-slate-600 tabular-nums">{hm(x.started_at)} – {x.ended_at ? hm(x.ended_at) : <span className="text-green-700">now</span>}</span>
+                <span className="ml-auto tabular-nums text-slate-700">{dur(live(x)) || '<1m'}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* EOD: read-only once submitted */}
+      {e.eod && (
+        <div className="mt-3 rounded-lg border border-green-200 bg-green-50/60 p-2.5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-green-700"><ClipboardCheck size={13} />EOD submitted · {hm(e.eod.submitted_at)}</div>
+          <ul className="mt-1.5 space-y-1 list-disc pl-5 text-sm text-slate-700">{e.eod.points.map((t, k) => <li key={k} className="whitespace-pre-line">{t}</li>)}</ul>
+        </div>
+      )}
+      {!e.eod && !mine && <p className="mt-2 text-xs text-slate-400">EOD not submitted yet.</p>}
+
+      {asking && <ConfirmDialog title={ASK[asking].title} message={`${i.project_name}: ${ASK[asking].text}`} confirmLabel={ASK[asking].btn} tone="warn"
+        onConfirm={() => act(asking)} onClose={() => setAsking(null)} />}
+      {eodOpen && <EodDialog a={a} i={i} onClose={() => setEodOpen(false)} onDone={() => { setEodOpen(false); onChanged() }} />}
+    </div>
+  )
+}
+
+function EodDialog({ a, i, onClose, onDone }) {
+  const [points, setPoints] = useState([''])
+  const [err, setErr] = useState('')
+  const [confirm, setConfirm] = useState(false)
+  const filled = points.map(x => x.trim()).filter(Boolean)
+  const setAt = (k, v) => setPoints(ps => ps.map((x, j) => (j === k ? v : x)))
+  const submit = async () => {
+    try { await api(`/work-allotments/${a.id}/projects/${i.project_id}/eod`, { method: 'POST', body: { points: filled } }); toast.success('EOD submitted.'); onDone() }
+    catch (x) { toast.error(x.message) }
+  }
+  return (
+    <Modal title="End of day" sub={`${i.project_name} · what you did today`} onClose={onClose} size="max-w-lg">
+      <div className="p-5 space-y-3">
+        {points.map((x, k) => (
+          <div key={k} className="flex items-start gap-2">
+            <span className="mt-2.5 text-sm text-slate-400 tabular-nums w-5 text-right">{k + 1}.</span>
+            <textarea rows={2} value={x} autoFocus={k === points.length - 1} maxLength={1000} onChange={ev => { setAt(k, ev.target.value); setErr('') }} placeholder="e.g. Finished the approval mail template"
+              className="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+            <button type="button" onClick={() => setPoints(ps => (ps.length > 1 ? ps.filter((_, j) => j !== k) : ['']))} className="mt-2 p-1 text-slate-400 hover:text-red-600" title="Remove point"><X size={15} /></button>
+          </div>
+        ))}
+        <button type="button" onClick={() => setPoints(ps => [...ps, ''])} className="text-sm font-medium text-indigo-600 hover:underline inline-flex items-center gap-1"><Plus size={14} />Add point</button>
+        {err && <p className="text-xs text-red-600">{err}</p>}
+        <p className="text-xs text-slate-500">Once submitted, the EOD cannot be changed, and the task is closed for today (a running timer stops).</p>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="primary" onClick={() => (filled.length ? setConfirm(true) : setErr('Add at least one point.'))}><Send size={14} className="inline -mt-0.5 mr-1" />Submit EOD</Button>
+        </div>
+      </div>
+      {confirm && <ConfirmDialog title="Submit EOD?" message={`${filled.length} point${filled.length === 1 ? '' : 's'} for ${i.project_name}. You won't be able to change it or start this task again today.`} confirmLabel="Submit" tone="warn"
+        onConfirm={submit} onClose={() => setConfirm(false)} />}
+    </Modal>
   )
 }

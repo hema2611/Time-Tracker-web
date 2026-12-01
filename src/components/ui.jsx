@@ -468,7 +468,7 @@ export const Card = ({ className = '', children }) => (
 // A centred dialog used by both masters for create / edit.
 export const Modal = ({ title, sub, onClose, children, size = 'max-w-lg' }) => (
   <div className="fixed inset-0 z-50 grid place-items-start md:place-items-center overflow-y-auto bg-black/55 backdrop-blur-[2px] p-3 md:p-6" onMouseDown={onClose}>
-    <div className={`glass border border-slate-200 rounded-2xl shadow-2xl w-full ${size} rise mt-6 md:mt-0`} onMouseDown={e => e.stopPropagation()}>
+    <div className={`bg-surface border border-slate-200 rounded-2xl shadow-2xl w-full ${size} rise mt-6 md:mt-0`} onMouseDown={e => e.stopPropagation()}>
       <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-slate-200">
         <div>
           <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
@@ -523,7 +523,7 @@ export const ConfirmDialog = ({ title = 'Are you sure?', message, confirmLabel =
   const Icon = tone === 'danger' ? Trash2 : AlertTriangle
   return (
     <div className="fixed inset-0 z-[90] grid place-items-center bg-black/55 backdrop-blur-[2px] p-4" onMouseDown={onClose}>
-      <div className="glass border border-slate-200 rounded-2xl shadow-2xl w-full max-w-sm rise p-6 text-center" onMouseDown={e => e.stopPropagation()}>
+      <div className="bg-surface border border-slate-200 rounded-2xl shadow-2xl w-full max-w-sm rise p-6 text-center" onMouseDown={e => e.stopPropagation()}>
         <div className={`w-12 h-12 mx-auto rounded-full grid place-items-center ${tone === 'danger' ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-600'}`}>
           <Icon size={22} />
         </div>

@@ -35,6 +35,11 @@
   --color-idle: var(--t-idle);
   --color-brk: var(--t-brk);
   --color-off: var(--t-off);
+  /* Holiday calendar kinds (bg-cal-holiday, bg-cal-holiday-tint, text-cal-holiday-text, …) */
+  --color-cal-holiday: var(--t-cal-holiday);   --color-cal-holiday-tint: var(--t-cal-holiday-tint);   --color-cal-holiday-text: var(--t-cal-holiday-text);
+  --color-cal-event: var(--t-cal-event);       --color-cal-event-tint: var(--t-cal-event-tint);       --color-cal-event-text: var(--t-cal-event-text);
+  --color-cal-birthday: var(--t-cal-birthday); --color-cal-birthday-tint: var(--t-cal-birthday-tint); --color-cal-birthday-text: var(--t-cal-birthday-text);
+  --color-cal-anniv: var(--t-cal-anniv);       --color-cal-anniv-tint: var(--t-cal-anniv-tint);       --color-cal-anniv-text: var(--t-cal-anniv-text);
 
   /* Brand scale from the logo — the only purples allowed */
   --color-brand-950: #1A0833;
@@ -151,6 +156,11 @@
   --t-shadow-card: 0 1px 2px rgb(0 0 0 / 0.6), 0 8px 24px rgb(0 0 0 / 0.5);
   --t-shadow-btn: 0 6px 18px rgb(88 49 126 / 0.45);
   --t-scroll: #2A2235;
+  /* Holiday calendar kinds: dot / tint (cell + chip fill) / text */
+  --t-cal-holiday: #F5B83D;  --t-cal-holiday-tint: rgb(245 184 61 / 0.16);  --t-cal-holiday-text: #FAD27A;
+  --t-cal-event: #B98FD7;    --t-cal-event-tint: rgb(185 143 215 / 0.18);   --t-cal-event-text: #D1ADE9;
+  --t-cal-birthday: #F472B6; --t-cal-birthday-tint: rgb(244 114 182 / 0.16); --t-cal-birthday-text: #F9A8D4;
+  --t-cal-anniv: #34D399;    --t-cal-anniv-tint: rgb(52 211 153 / 0.15);    --t-cal-anniv-text: #6EE7B7;
 }
 
 /* ---------- Light: pure white ---------- */
@@ -181,6 +191,10 @@
   --t-shadow-card: 0 1px 2px rgb(68 34 104 / 0.06), 0 8px 24px rgb(68 34 104 / 0.08);
   --t-shadow-btn: 0 6px 18px rgb(88 49 126 / 0.35);
   --t-scroll: #DCCDEB;
+  --t-cal-holiday: #E0A019;  --t-cal-holiday-tint: #FFF5DD; --t-cal-holiday-text: #8A5A00;
+  --t-cal-event: #7B519D;    --t-cal-event-tint: #F4EDFA;   --t-cal-event-text: #58317E;
+  --t-cal-birthday: #D9468F; --t-cal-birthday-tint: #FDEDF5; --t-cal-birthday-text: #A3245F;
+  --t-cal-anniv: #0E9F6E;    --t-cal-anniv-tint: #E6F6EF;   --t-cal-anniv-text: #046C4E;
 }
 
 body {

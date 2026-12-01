@@ -12,10 +12,11 @@ const LEFT = ['resigned', 'terminated']
 
 // One colour per kind, used for dots, chips, cell tints and kanban columns.
 const KINDS = {
-  holiday: { label: 'Holidays', one: 'Holiday', icon: CalendarDays, dot: 'bg-amber-600', chip: 'bg-amber-100 text-amber-700', soft: 'bg-amber-50', ring: 'ring-amber-300' },
-  birthday: { label: 'Birthdays', one: 'Birthday', icon: Cake, dot: 'bg-rose-500', chip: 'bg-rose-50 text-rose-500', soft: 'bg-rose-50', ring: 'ring-rose-300' },
-  anniversary: { label: 'Work Anniversaries', one: 'Work anniversary', icon: Award, dot: 'bg-green-600', chip: 'bg-green-100 text-green-700', soft: 'bg-green-50', ring: 'ring-green-200' },
-  event: { label: 'Events', one: 'Event', icon: PartyPopper, dot: 'bg-indigo-500', chip: 'bg-indigo-100 text-indigo-700', soft: 'bg-indigo-50', ring: 'ring-indigo-200' },
+  // Colours from theme.css (--t-cal-*), light and dark.
+  holiday: { label: 'Holidays', one: 'Holiday', icon: CalendarDays, dot: 'bg-cal-holiday', chip: 'bg-cal-holiday-tint text-cal-holiday-text', soft: 'bg-cal-holiday-tint', ring: 'ring-cal-holiday', bar: 'border-l-cal-holiday' },
+  birthday: { label: 'Birthdays', one: 'Birthday', icon: Cake, dot: 'bg-cal-birthday', chip: 'bg-cal-birthday-tint text-cal-birthday-text', soft: 'bg-cal-birthday-tint', ring: 'ring-cal-birthday', bar: 'border-l-cal-birthday' },
+  anniversary: { label: 'Work Anniversaries', one: 'Work anniversary', icon: Award, dot: 'bg-cal-anniv', chip: 'bg-cal-anniv-tint text-cal-anniv-text', soft: 'bg-cal-anniv-tint', ring: 'ring-cal-anniv', bar: 'border-l-cal-anniv' },
+  event: { label: 'Events', one: 'Event', icon: PartyPopper, dot: 'bg-cal-event', chip: 'bg-cal-event-tint text-cal-event-text', soft: 'bg-cal-event-tint', ring: 'ring-cal-event', bar: 'border-l-cal-event' },
 }
 const ORDER = ['holiday', 'event', 'birthday', 'anniversary']
 
@@ -83,7 +84,7 @@ function buildItems(year, holidays, employees, events = []) {
   }
   for (const e of employees) {
     if (LEFT.includes(e.status)) continue
-    if (e.date_of_birth) out.push({ kind: 'birthday', key: `b${e.id}`, date: inYear(e.date_of_birth, year), title: e.name, sub: e.role_name || 'No role', photo: e.photo })
+    if (e.birthday) out.push({ kind: 'birthday', key: `b${e.id}`, date: inYear(`0000-${e.birthday}`, year), title: e.name, sub: e.role_name || 'No role', photo: e.photo })
     if (e.join_date) {
       const years = year - Number(e.join_date.slice(0, 4))
       if (years >= 1) out.push({ kind: 'anniversary', key: `a${e.id}`, date: inYear(e.join_date, year), title: e.name, sub: `${years} year${years > 1 ? 's' : ''} · ${e.role_name || 'No role'}`, photo: e.photo, years })
@@ -103,12 +104,15 @@ export default function HolidayCalendar() {
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(null)
   const [confirming, setConfirming] = useState(null)
+  // What this role may do here: view / create (add) / edit (change, delete).
+  const [perms, setPerms] = useState({ view: true, create: false, edit: false })
+  useEffect(() => { api('/permissions/me').then(p => setPerms(p.modules?.holiday_calendar || { view: true })).catch(() => {}) }, [])
   useEffect(() => { localStorage.setItem('cal.view', view) }, [view])
 
   const year = cursor.y
   const loadHolidays = () => api(`/holidays?year=${year}`).then(d => setHolidays(d.holidays)).catch(e => toast.error(e.message))
   useEffect(() => { api('/events').then(d => setEvents(d.events || [])).catch(() => {}) }, [])
-  useEffect(() => { api('/employees').then(d => setEmployees(d.employees)).catch(e => toast.error(e.message)) }, [])
+  useEffect(() => { api('/employees/directory').then(d => setEmployees(d.employees)).catch(() => {}) }, [])
   useEffect(() => {
     setLoading(true)
     api(`/holidays?year=${year}`).then(d => setHolidays(d.holidays)).catch(e => toast.error(e.message)).finally(() => setLoading(false))
@@ -139,12 +143,12 @@ export default function HolidayCalendar() {
       catch (e) { toast.error(e.message) }
     },
   })
-  const actions = { edit: h => setEditing(h), remove: removeHoliday }
+  const actions = perms.edit ? { edit: h => setEditing(h), remove: removeHoliday } : null
 
   return (
     <div>
       <PageHeader title="Holiday Calendar" sub="Holidays, events, birthdays and work anniversaries at a glance."
-        actions={<Button variant="primary" onClick={() => addOn('')}><Plus size={16} className="inline -mt-0.5 mr-1" />Add holiday</Button>} />
+        actions={perms.create && <Button variant="primary" onClick={() => addOn('')}><Plus size={16} className="inline -mt-0.5 mr-1" />Add holiday</Button>} />
 
       {/* Toolbar: period navigation · filters · view switch */}
       <div className="flex flex-wrap items-center gap-3 mb-5">
@@ -187,8 +191,11 @@ export default function HolidayCalendar() {
       {loading ? <Card className="p-10 text-center text-slate-400">Loading…</Card>
         : view === 'month'
           ? (<>
-              <MonthKanban y={year} m={cursor.m} items={monthItems} show={show} actions={actions} />
-              <MonthGrid y={year} m={cursor.m} items={monthItems} onAdd={addOn} />
+              {/* Calendar on the left, the month at a glance on the right (stacked on small screens). */}
+              <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px] items-start">
+                <MonthGrid y={year} m={cursor.m} items={monthItems} onAdd={perms.create ? addOn : null} />
+                <MonthKanban y={year} m={cursor.m} items={monthItems} show={show} actions={actions} side />
+              </div>
             </>)
           : <YearList year={year} items={visible} actions={actions} />}
 
@@ -220,9 +227,9 @@ function MonthGrid({ y, m, items, onAdd }) {
 
   return (
     <Card className="p-0 overflow-visible">
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200">
-        <h2 className="text-sm font-semibold text-slate-800">{MONTHS[m]} {y}</h2>
-        <span className="text-xs text-slate-500">Hover a coloured date for details · <Plus size={11} className="inline -mt-0.5" /> adds a holiday</span>
+      <div className="grad-brand flex items-center justify-between px-4 py-3 rounded-t-2xl">
+        <h2 className="text-base font-semibold font-display" style={{ color: "#FFFFFF" }}>{MONTHS[m]} {y}</h2>
+        <span className="text-xs text-white/80">Hover a coloured date for details{onAdd && <> · <Plus size={11} className="inline -mt-0.5" /> adds a holiday</>}</span>
       </div>
       <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50/60">
         {WEEKDAYS.map((w, i) => (
@@ -248,16 +255,16 @@ function MonthGrid({ y, m, items, onAdd }) {
             <div key={c.date} tabIndex={list.length ? 0 : -1}
               aria-label={list.length ? `${longDate(c.date)}: ${list.map(it => `${KINDS[it.kind].one} — ${it.title}`).join('; ')}` : undefined}
               className={`group relative h-16 sm:h-[104px] p-1.5 outline-none transition ${edge}
-                ${list.length ? `${lead.soft} hover:z-20 focus:z-20 focus-visible:ring-2 ${lead.ring} ring-inset` : weekend ? 'bg-slate-50/70' : 'hover:bg-slate-50/60'}`}>
+                ${list.length ? `${lead.soft} hover:z-20 focus:z-20 focus-visible:ring-2 ${lead.ring} ring-inset` : 'hover:bg-slate-50/60'}`}>
               <div className="flex items-center justify-between">
                 <span className={`inline-grid place-items-center w-6 h-6 rounded-full text-xs tabular-nums
-                  ${isToday ? 'bg-indigo-600 text-white font-semibold' : list.length ? 'font-semibold text-slate-800' : weekend ? 'text-slate-400' : 'text-slate-600'}`}>{c.label}</span>
+                  ${isToday ? 'grad-brand text-white font-semibold shadow-sm' : list.length ? 'font-semibold text-slate-800' : weekend ? 'text-slate-400' : 'text-slate-600'}`}>{c.label}</span>
                 {list.length > 0 && (
                   <span className="flex -space-x-1.5 ml-auto mr-0.5" aria-hidden="true">
                     {list.slice(0, 3).map(it => <span key={it.key} className="drop-shadow-sm"><Emoji name={emojiOf(it)} size={26} className="sm:w-[30px] sm:h-[30px]" /></span>)}
                   </span>
                 )}
-                {c.date >= today && <button type="button" onClick={() => onAdd(c.date)} title="Add a holiday on this date" aria-label={`Add a holiday on ${longDate(c.date)}`}
+                {onAdd && c.date >= today && <button type="button" onClick={() => onAdd(c.date)} title="Add a holiday on this date" aria-label={`Add a holiday on ${longDate(c.date)}`}
                   className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded-md bg-surface text-slate-400 hover:text-indigo-600 shadow-sm transition">
                   <Plus size={13} />
                 </button>}
@@ -312,14 +319,14 @@ function MonthGrid({ y, m, items, onAdd }) {
 
 /* ---------- Month view: kanban of the month ---------- */
 
-function MonthKanban({ y, m, items, show, actions }) {
+function MonthKanban({ y, m, items, show, actions, side }) {
   const today = todayISO()
   const cols = ORDER.filter(k => show[k])
   if (!cols.length) return null
   return (
-    <div className="mb-6">
+    <div className={side ? '' : 'mb-6'}>
       <h2 className="text-base font-semibold text-slate-800 mb-3">{MONTHS[m]} {y} at a glance</h2>
-      <div className={`grid gap-4 ${cols.length === 4 ? 'md:grid-cols-2 xl:grid-cols-4' : cols.length === 3 ? 'lg:grid-cols-3' : cols.length === 2 ? 'md:grid-cols-2' : ''}`}>
+      <div className={side ? 'grid gap-3 md:grid-cols-2 xl:grid-cols-1' : `grid gap-4 ${cols.length === 4 ? 'md:grid-cols-2 xl:grid-cols-4' : cols.length === 3 ? 'lg:grid-cols-3' : cols.length === 2 ? 'md:grid-cols-2' : ''}`}>
         {cols.map(k => {
           const K = KINDS[k]
           const Icon = K.icon
@@ -332,7 +339,7 @@ function MonthKanban({ y, m, items, show, actions }) {
                 <span className="ml-auto text-xs font-semibold rounded-full px-2 py-0.5 bg-slate-100 text-slate-600 tabular-nums">{list.length}</span>
               </div>
               {/* Capped height so a busy month never pushes the calendar far down. */}
-              <div className="p-2.5 space-y-2 flex-1 bg-slate-50/40 max-h-[232px] overflow-y-auto">
+              <div className={`p-2.5 space-y-2 flex-1 bg-slate-50/40 ${side ? "max-h-[150px]" : "max-h-[232px]"} overflow-y-auto`}>
                 {list.length === 0 && <p className="text-sm text-slate-400 text-center py-4">No {K.label.toLowerCase()} in {MONTHS[m]}</p>}
                 {list.map(it => <ItemCard key={it.key} it={it} isToday={it.date === today} actions={actions} />)}
               </div>
@@ -348,7 +355,7 @@ function ItemCard({ it, isToday, actions }) {
   const K = KINDS[it.kind]
   const dt = asDate(it.date)
   return (
-    <div className={`flex items-center gap-3 rounded-xl border bg-surface px-3 py-2.5 ${isToday ? 'border-indigo-300 ring-1 ring-indigo-200' : 'border-slate-200'} ${it.inactive ? 'opacity-60' : ''}`}>
+    <div className={`flex items-center gap-3 rounded-xl border border-l-4 ${K.bar} bg-surface px-3 py-2.5 ${isToday ? 'border-indigo-300 ring-1 ring-indigo-200' : 'border-slate-200'} ${it.inactive ? 'opacity-60' : ''}`}>
       <div className={`w-11 shrink-0 text-center rounded-lg py-1 ${K.chip}`}>
         <div className="text-base font-bold leading-none tabular-nums">{dt.getDate()}</div>
         <div className="text-[10px] uppercase mt-0.5">{dt.toLocaleDateString('en-GB', { weekday: 'short' })}</div>
@@ -363,7 +370,7 @@ function ItemCard({ it, isToday, actions }) {
         </div>
       </div>
       {isToday && <Pill tone="risk">Today</Pill>}
-      {it.kind === 'holiday' && (
+      {it.kind === 'holiday' && actions && (
         <div className="flex items-center shrink-0">
           {it.inactive && <Pill tone="neutral">Inactive</Pill>}
           {it.date >= todayISO() && <><button onClick={() => actions.edit(it.holiday)} className="text-slate-400 hover:text-indigo-600 p-1" title="Edit holiday"><Pencil size={15} /></button>
@@ -426,7 +433,7 @@ function YearList({ year, items, actions }) {
                         <div className="flex items-center gap-1 justify-end">
                           {isToday && <Pill tone="risk">Today</Pill>}
                           {it.kind === 'holiday' && (<>
-                            {it.date >= todayISO() && <><button onClick={() => actions.edit(it.holiday)} className="text-slate-400 hover:text-indigo-600 p-1" title="Edit holiday"><Pencil size={15} /></button>
+                            {actions && it.date >= todayISO() && <><button onClick={() => actions.edit(it.holiday)} className="text-slate-400 hover:text-indigo-600 p-1" title="Edit holiday"><Pencil size={15} /></button>
                             <button onClick={() => actions.remove(it.holiday)} className="text-slate-400 hover:text-red-600 p-1" title="Delete holiday"><Trash2 size={15} /></button></>}
                           </>)}
                         </div>

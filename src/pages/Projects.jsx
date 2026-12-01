@@ -18,6 +18,9 @@ export default function Projects() {
     api('/project-master').then(d => setRows(d.projects)).catch(e => setErr(e.message)).finally(() => setLoading(false))
   }
   useEffect(load, [])
+  // What this role may do: view / create (add) / edit (change, delete).
+  const [perms, setPerms] = useState({ view: true, create: false, edit: false })
+  useEffect(() => { api('/permissions/me').then(p => setPerms(p.modules?.projects || { view: true })).catch(() => {}) }, [])
 
   const remove = p => setConfirming({
     title: 'Delete project?',
@@ -32,7 +35,7 @@ export default function Projects() {
   return (
     <div>
       <PageHeader title="Project Master" sub="Projects, their client and contact person."
-        actions={<Button variant="primary" onClick={() => setEditing({ ...blank })}><Plus size={16} className="inline -mt-0.5 mr-1" />Add project</Button>} />
+        actions={perms.create && <Button variant="primary" onClick={() => setEditing({ ...blank })}><Plus size={16} className="inline -mt-0.5 mr-1" />Add project</Button>} />
 
       {err && <p className="text-red-600 text-sm mb-3">{err}</p>}
 
@@ -49,8 +52,10 @@ export default function Projects() {
                   <td className="text-slate-600">{p.address || '—'}</td>
                   <td><Pill tone={p.status === 'active' ? 'ok' : 'neutral'}>{p.status === 'active' ? 'Active' : 'Inactive'}</Pill></td>
                   <td className="text-right whitespace-nowrap">
+                    {perms.edit && <>
                     <button onClick={() => setEditing(p)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Edit"><Pencil size={16} /></button>
                     <button onClick={() => remove(p)} className="text-slate-400 hover:text-red-600 p-1.5" title="Delete"><Trash2 size={16} /></button>
+                    </>}
                   </td>
                 </tr>
               ))}

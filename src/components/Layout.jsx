@@ -231,7 +231,7 @@ export default function Layout() {
       </header>
       <MobileTabs groups={groups} pathname={pathname} user={user} logout={logout} />
 
-      <main className="flex-1 min-w-0 w-full max-w-[1180px] px-4 md:px-8 pt-5 md:pt-7 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-7 fade-up"><Outlet /></main>
+      <main className="flex-1 min-w-0 w-full px-4 md:px-8 pt-5 md:pt-7 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-7 fade-up"><Outlet /></main>
     </div>
   )
 }

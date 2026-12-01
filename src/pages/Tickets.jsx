@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer } from 'lucide-react'
 import { api } from '../lib/api.js'
+import { useAuth } from '../auth.jsx'
 import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Input, Textarea, Table, Modal, Dropdown, MultiSelect, DatePicker, Avatar } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
@@ -40,7 +41,9 @@ export default function Tickets() {
   useEffect(() => { const t = setTimeout(load, f.q ? 250 : 0); return () => clearTimeout(t) }, [f])
 
   const project = projects.find(p => String(p.id) === String(f.project_id))
-  const manager = !!perms.edit
+  const { user } = useAuth()
+  // Only admins see everyone's tickets; everyone else sees the tickets assigned to them.
+  const manager = user?.role === 'admin'
   // Admins/editors can switch Board ↔ List; everyone else always gets the board.
   const mode = manager ? view : 'board'
   // Drag only tickets you raised or are assigned to (users only see those anyway).
@@ -186,7 +189,7 @@ export default function Tickets() {
         )}
 
       {moving && <CompleteDialog {...moving} onClose={() => setMoving(null)} onConfirm={async () => { if (await move(moving.t, moving.to)) setMoving(null) }} />}
-      {raising && <RaiseTicket projects={projects} defaultProject={f.project_id} onClose={() => setRaising(false)} onSaved={t => { setRaising(false); toast.success(`Ticket ${t.ticket_no} raised.`); nav(`/tickets/${t.id}`) }} />}
+      {raising && <RaiseTicket projects={projects} defaultProject={f.project_id} onClose={() => setRaising(false)} onSaved={t => { setRaising(false); toast.success(`Ticket ${t.ticket_no} raised.`); if (manager) nav(`/tickets/${t.id}`); else load() }} />}
     </div>
   )
 }
