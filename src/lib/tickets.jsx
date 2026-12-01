@@ -54,3 +54,20 @@ export const StatusTag = ({ status }) => {
   const s = STATUS[status] || STATUSES[0]
   return <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${s.pill}`}><span className={`w-1.5 h-1.5 rounded-full ${s.dot}`} />{s.label}</span>
 }
+
+// Due state for open / in-progress / testing tickets (completed ones never go overdue).
+// days < 0: overdue by -days; 0: due today; > 0: due in days. null when no due date or completed.
+export const dueInfo = t => {
+  if (!t?.due_date || t.status === 'completed') return null
+  const [y, m, d] = String(t.due_date).slice(0, 10).split('-').map(Number)
+  const now = new Date()
+  const days = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000)
+  return { days, overdue: days < 0 }
+}
+export const dueText = ({ days }) => days < 0 ? `Overdue by ${-days} day${days === -1 ? '' : 's'}` : days === 0 ? 'Due today' : `Due in ${days} day${days === 1 ? '' : 's'}`
+export const DueTag = ({ t }) => {
+  const i = dueInfo(t)
+  if (!i) return null
+  const cls = i.overdue ? 'bg-red-50 text-red-700 border-red-200' : i.days <= 2 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-50 text-slate-600 border-slate-200'
+  return <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${cls}`}>{dueText(i)}</span>
+}

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer } from 'lucide-react'
+import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Input, Textarea, Table, Modal, Dropdown, MultiSelect, DatePicker, Avatar } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
-import { STATUSES, STATUS, TYPES, PRIORITIES, REPORTERS, TypeTag, PriorityTag, StatusTag, dur, clock, fmtDT } from '../lib/tickets.jsx'
+import { STATUSES, STATUS, TYPES, PRIORITIES, REPORTERS, TypeTag, PriorityTag, StatusTag, DueTag, dueInfo, dur, clock, fmtDT } from '../lib/tickets.jsx'
 
 const opts = obj => Object.entries(obj).map(([value, x]) => ({ value, label: typeof x === 'string' ? x : x.label }))
 
@@ -40,7 +40,34 @@ export default function Tickets() {
   useEffect(() => { const t = setTimeout(load, f.q ? 250 : 0); return () => clearTimeout(t) }, [f])
 
   const project = projects.find(p => String(p.id) === String(f.project_id))
-  const shown = view === 'board' && f.status ? STATUSES.filter(s => s.v === f.status) : STATUSES
+  const manager = !!perms.edit
+  // Admins/editors can switch Board ↔ List; everyone else always gets the board.
+  const mode = manager ? view : 'board'
+  // Drag only tickets you raised or are assigned to (users only see those anyway).
+  const canDrag = t => !manager || t.is_mine
+  const shown = mode === 'board' && f.status ? STATUSES.filter(s => s.v === f.status) : STATUSES
+  const [dragId, setDragId] = useState(null)
+  const [over, setOver] = useState(null)
+  const [moving, setMoving] = useState(null) // { t, to } waiting for confirmation
+
+  const move = async (t, to) => {
+    const before = data
+    // Show the move straight away; undo it if the server says no.
+    setData(d => ({ ...d, tickets: d.tickets.map(x => (x.id === t.id ? { ...x, status: to } : x)), counts: { ...d.counts, [t.status]: (d.counts[t.status] || 1) - 1, [to]: (d.counts[to] || 0) + 1 } }))
+    try {
+      const out = await api(`/tickets/${t.id}/status`, { method: 'POST', body: { status: to } })
+      toast.success(`${t.ticket_no} moved to ${STATUS[to].label}.${out.stopped_timers ? ` ${out.stopped_timers === 1 ? 'The running timer was' : `${out.stopped_timers} running timers were`} stopped and the time saved.` : ''}`)
+      if (out.stopped_timers) api('/tickets/timers/mine').then(d => setTimers(d.timers)).catch(() => {})
+      return true
+    } catch (e) { setData(before); toast.error(e.message); return false }
+  }
+  const drop = to => {
+    const t = data.tickets.find(x => x.id === dragId)
+    setDragId(null); setOver(null)
+    if (!t || t.status === to) return
+    if (to === 'completed' || t.running_timers > 0) setMoving({ t, to })
+    else move(t, to)
+  }
 
   return (
     <div>
@@ -73,43 +100,52 @@ export default function Tickets() {
         <Dropdown className="w-40" value={f.type} onChange={v => set('type', v)} placeholder="All types" options={[{ value: '', label: 'All types' }, ...opts(TYPES)]} />
         <Dropdown className="w-40" value={f.status} onChange={v => set('status', v)} placeholder="All status" options={[{ value: '', label: 'All status' }, ...STATUSES.map(s => ({ value: s.v, label: s.label }))]} />
         <Dropdown className="w-40" value={f.priority} onChange={v => set('priority', v)} placeholder="All priorities" options={[{ value: '', label: 'All priorities' }, ...opts(PRIORITIES)]} />
+        <Dropdown className="w-40" value={f.due || ''} onChange={v => set('due', v)} placeholder="Any due date"
+          options={[{ value: '', label: 'Any due date' }, { value: 'overdue', label: 'Overdue' }, { value: 'nodue', label: 'No due date' }]} />
         <label className="relative">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input value={f.q} onChange={e => set('q', e.target.value)} placeholder="Ticket no or title" aria-label="Search tickets"
             className="w-52 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
         </label>
-        <button type="button" onClick={() => set('mine', f.mine ? '' : '1')} aria-pressed={!!f.mine}
-          className={`px-3 py-2 rounded-xl border text-sm font-medium transition ${f.mine ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>Mine</button>
-        <div className="ml-auto inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
-          {[{ v: 'board', icon: LayoutGrid, label: 'Board' }, { v: 'list', icon: List, label: 'List' }].map(t => (
-            <button key={t.v} onClick={() => setView(t.v)} aria-pressed={view === t.v} title={`${t.label} view`}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition ${view === t.v ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}`}><t.icon size={15} />{t.label}</button>
-          ))}
-        </div>
+        {manager && <button type="button" onClick={() => set('mine', f.mine ? '' : '1')} aria-pressed={!!f.mine}
+          className={`px-3 py-2 rounded-xl border text-sm font-medium transition ${f.mine ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>Mine</button>}
+        {mode === 'board' && <span className="ml-auto text-xs text-slate-500 inline-flex items-center gap-1.5"><Move size={13} />{manager ? 'Drag your own tickets to change their status' : 'Drag a card to another column to change its status'}</span>}
+        {manager && (
+          <div className={`${mode === 'board' ? '' : 'ml-auto'} inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm`}>
+            {[{ v: 'board', icon: LayoutGrid, label: 'Board' }, { v: 'list', icon: List, label: 'List' }].map(o => (
+              <button key={o.v} type="button" onClick={() => setView(o.v)} aria-pressed={view === o.v} title={`${o.label} view`}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition ${view === o.v ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}`}><o.icon size={15} />{o.label}</button>
+            ))}
+          </div>
+        )}
       </div>
 
       {loading && !data.tickets.length ? <Card className="p-8 text-center text-slate-400">Loading…</Card>
-        : view === 'board' ? (
+        : mode === 'board' ? (
           <div className={`grid gap-3 ${shown.length === 1 ? '' : 'grid-cols-4'}`}>
             {shown.map(s => {
               const list = data.tickets.filter(t => t.status === s.v)
               return (
-                <div key={s.v} className={`min-w-0 rounded-2xl ${s.col} border border-slate-200 p-2.5 min-h-[200px]`}>
+                <div key={s.v} onDragOver={e => { if (dragId) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over !== s.v) setOver(s.v) } }}
+                  onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(o => (o === s.v ? null : o)) }}
+                  onDrop={e => { e.preventDefault(); drop(s.v) }}
+                  className={`min-w-0 flex flex-col rounded-2xl ${s.col} border p-2.5 min-h-[200px] max-h-[calc(100vh-260px)] transition ${over === s.v ? 'border-indigo-500 ring-2 ring-indigo-200' : 'border-slate-200'}`}>
                   <div className="flex items-center gap-2 px-1 pb-2.5 font-semibold text-slate-800">
                     <span className={`w-2 h-2 rounded-full ${s.dot}`} />{s.label} <span className="text-slate-500 font-normal">({list.length})</span>
                   </div>
-                  <div className="space-y-2.5">
+                  <div className="space-y-2 overflow-y-auto -mr-1 pr-1 flex-1">
                     {list.map(t => (
                       <button key={t.id} type="button" onClick={() => nav(`/tickets/${t.id}`)}
-                        className="w-full text-left rounded-xl border border-slate-200 bg-surface p-3 shadow-sm hover:border-indigo-300 hover:shadow transition">
+                        draggable={canDrag(t)} onDragStart={e => { if (!canDrag(t)) { e.preventDefault(); return } setDragId(t.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(t.id)) }} onDragEnd={() => { setDragId(null); setOver(null) }}
+                        className={`w-full text-left rounded-xl border ${dueInfo(t)?.overdue ? 'border-red-400 ring-1 ring-red-200' : 'border-slate-200'} bg-surface p-3 shadow-sm hover:border-indigo-300 hover:shadow transition ${canDrag(t) ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${dragId === t.id ? 'opacity-40' : ''}`}>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-indigo-600">{t.ticket_no}</span>
+                          <span className="text-sm font-semibold text-indigo-600 inline-flex items-center gap-1.5">{t.ticket_no}{t.running_timers > 0 && <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" title="Timer running" />}</span>
                           <PriorityTag priority={t.priority} />
                         </div>
                         <div className="mt-1 text-sm font-medium text-slate-800 line-clamp-2">{t.title}</div>
                         <div className="mt-1.5 inline-block max-w-full truncate rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600" title={t.project_name}>{t.project_name}</div>
                         <div className="mt-2.5 flex items-center gap-2 flex-wrap">
-                          <TypeTag type={t.type} />
+                          <TypeTag type={t.type} /><DueTag t={t} />
                           <span className="ml-auto flex items-center gap-2 text-xs text-slate-500">
                             {t.seconds > 0 && <span className="inline-flex items-center gap-0.5" title="Time spent"><Clock size={12} />{dur(t.seconds)}</span>}
                             {t.comments > 0 && <span className="inline-flex items-center gap-0.5" title="Comments"><MessageSquare size={12} />{t.comments}</span>}
@@ -130,15 +166,16 @@ export default function Tickets() {
         ) : (
           <Card className="p-0 overflow-hidden">
             {!data.tickets.length ? <div className="p-10 text-center text-slate-500">No tickets match these filters.</div> : (
-              <Table head={['Ticket', 'Title', 'Project', 'Type', 'Priority', 'Status', 'Time', 'Raised']}>
+              <Table head={['Ticket', 'Title', 'Project', 'Assigned', 'Type', 'Priority', 'Status', 'Time', 'Raised']}>
                 {data.tickets.map(t => (
-                  <tr key={t.id} onClick={() => nav(`/tickets/${t.id}`)} className="hover:bg-slate-50 cursor-pointer">
+                  <tr key={t.id} onClick={() => nav(`/tickets/${t.id}`)} className={`cursor-pointer ${dueInfo(t)?.overdue ? 'bg-red-50/60 hover:bg-red-50 shadow-[inset_3px_0_0_#ef4444]' : 'hover:bg-slate-50'}`}>
                     <td className="font-semibold text-indigo-600 whitespace-nowrap">{t.ticket_no}</td>
-                    <td className="max-w-[320px]"><div className="truncate text-slate-800 font-medium">{t.title}</div></td>
+                    <td className="max-w-[320px]"><div className="truncate text-slate-800 font-medium">{t.title}</div><DueTag t={t} /></td>
                     <td className="text-slate-600 whitespace-nowrap">{t.project_name}</td>
+                    <td>{t.assignees.length ? <div className="flex -space-x-1.5">{t.assignees.slice(0, 4).map(a => <span key={a.id} title={a.name} className="rounded-full ring-2 ring-surface"><Avatar photo={a.photo} name={a.name} size={24} /></span>)}</div> : <span className="text-slate-400">—</span>}</td>
                     <td><TypeTag type={t.type} /></td>
                     <td><PriorityTag priority={t.priority} /></td>
-                    <td><StatusTag status={t.status} /></td>
+                    <td><span className="inline-flex items-center gap-1.5"><StatusTag status={t.status} />{t.running_timers > 0 && <span className="inline-flex items-center gap-1 text-xs text-green-700"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />Timer on</span>}</span></td>
                     <td className="tabular-nums text-slate-600 whitespace-nowrap">{t.seconds ? dur(t.seconds) : '—'}</td>
                     <td className="text-slate-600 whitespace-nowrap">{fmtDT(t.created_at)}</td>
                   </tr>
@@ -148,6 +185,7 @@ export default function Tickets() {
           </Card>
         )}
 
+      {moving && <CompleteDialog {...moving} onClose={() => setMoving(null)} onConfirm={async () => { if (await move(moving.t, moving.to)) setMoving(null) }} />}
       {raising && <RaiseTicket projects={projects} defaultProject={f.project_id} onClose={() => setRaising(false)} onSaved={t => { setRaising(false); toast.success(`Ticket ${t.ticket_no} raised.`); nav(`/tickets/${t.id}`) }} />}
     </div>
   )
@@ -292,3 +330,31 @@ function RaiseTicket({ projects: initialProjects, defaultProject, onClose, onSav
     </Modal>
   )
 }
+
+// Asked before a ticket is moved to Completed.
+// Also asked for any move while a timer is running, since the move stops it.
+function CompleteDialog({ t, to, onClose, onConfirm }) {
+  const [busy, setBusy] = useState(false)
+  const from = STATUS[t.status]?.label || t.status
+  const toLabel = STATUS[to]?.label || to
+  const done = to === 'completed'
+  const timer = t.running_timers > 0
+  return (
+    <Modal title={done ? `Mark ${t.ticket_no} as completed?` : `Move ${t.ticket_no} to ${toLabel}?`} sub={t.title} onClose={busy ? () => {} : onClose} size="max-w-md">
+      <div className="p-5 space-y-4">
+        <div className="flex items-center gap-2 text-sm"><StatusTag status={t.status} /><span className="text-slate-400">→</span><StatusTag status={to} /></div>
+        <p className="text-sm text-slate-600">
+          This ticket is currently <b className="text-slate-800">{from}</b>{timer ? ' and a timer is running on it' : ''}.
+          {done ? ' Completing it closes the work on this ticket' : ` Moving it to ${toLabel}`}
+          {timer ? <>{done ? ', and' : ''} <b className="text-slate-800">{done ? 'the running timer will be stopped' : 'will stop the running timer'}</b> with the time saved to the log</> : ''}.
+          {done && ' You can reopen it later by moving it back.'}
+        </p>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose} disabled={busy}>Keep {from}</Button>
+          <Button variant="primary" disabled={busy} autoFocus onClick={async () => { setBusy(true); await onConfirm(); setBusy(false) }}>{busy ? 'Moving…' : done ? 'Yes, mark completed' : `Yes, move to ${toLabel}`}</Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+

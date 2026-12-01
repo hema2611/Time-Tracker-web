@@ -16,6 +16,8 @@ export default function WorkAllotment() {
   const [team, setTeam] = useState('')
   const [date, setDate] = useState(todayISO())
   const [rows, setRows] = useState([])
+  const [group, setGroup] = useState(() => localStorage.getItem('allot.group') || 'employee')
+  useEffect(() => { localStorage.setItem('allot.group', group) }, [group])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(null)
   const [confirming, setConfirming] = useState(null)
@@ -58,6 +60,12 @@ export default function WorkAllotment() {
         {date !== todayISO() && <button onClick={() => setDate(todayISO())} className="text-sm font-medium text-indigo-600 hover:underline">Back to today</button>}
         <Dropdown className="w-60" value={team} onChange={setTeam} placeholder="All teams"
           options={[{ value: '', label: 'All teams' }, ...Object.entries(teams).map(([v, label]) => ({ value: v, label }))]} />
+        <div className="ml-auto inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
+          {[{ v: 'employee', label: 'By employee' }, { v: 'allotment', label: 'By allotment' }].map(t => (
+            <button key={t.v} onClick={() => setGroup(t.v)} aria-pressed={group === t.v}
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${group === t.v ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}`}>{t.label}</button>
+          ))}
+        </div>
       </div>
 
       {loading ? <Card className="p-8 text-center text-slate-400">Loading…</Card>
@@ -67,7 +75,7 @@ export default function WorkAllotment() {
             <p className="text-slate-500">{date === todayISO() ? (manager && scope === 'all' ? 'No work allotted today.' : 'No work allotted to you today.') : `No allotments on ${fmtDate(date)}.`}</p>
             {perms.create && date === todayISO() && <p className="text-sm text-slate-400 mt-1">Use <b>Allot work</b> above.</p>}
           </Card>
-        ) : (
+        ) : group === 'employee' ? <ByEmployee rows={rows} teams={teams} /> : (
           <div className="space-y-4">
             {rows.map(a => {
               const Icon = TEAM_ICON[a.team] || Briefcase
@@ -221,5 +229,53 @@ function AllotForm({ item, teams, onClose, onSaved }) {
       </form>
       {qa.node}
     </Modal>
+  )
+}
+
+/* ---------- Employee-wise view: every employee with all the work given to them ---------- */
+function ByEmployee({ rows, teams }) {
+  const people = new Map()
+  for (const a of rows) for (const i of a.items) for (const e of i.employees) {
+    if (!people.has(e.id)) people.set(e.id, { ...e, jobs: [] })
+    people.get(e.id).jobs.push({ key: `${a.id}-${i.id}`, team: a.team, by: a.created_by_name, project: i.project_name, client: i.client_name, works: i.works })
+  }
+  const list = [...people.values()].sort((x, y) => x.name.localeCompare(y.name))
+  return (
+    <div className="grid lg:grid-cols-2 gap-4 items-start">
+      {list.map(p => {
+        const works = p.jobs.reduce((n, j) => n + j.works.length, 0)
+        return (
+          <Card key={p.id} className="p-0 overflow-hidden">
+            <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200">
+              <Avatar photo={p.photo} name={p.name} size={36} />
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold text-slate-800 truncate">{p.name}</div>
+                <div className="text-xs text-slate-500">{p.jobs.length} project{p.jobs.length === 1 ? '' : 's'} · {works} work{works === 1 ? '' : 's'}</div>
+              </div>
+            </div>
+            <div className="divide-y divide-slate-200">
+              {p.jobs.map(j => {
+                const Icon = TEAM_ICON[j.team] || Briefcase
+                return (
+                  <div key={j.key} className="px-4 py-3">
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium text-slate-800">{j.project}</div>
+                        {j.client && <div className="text-xs text-slate-500">{j.client}</div>}
+                      </div>
+                      <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 text-indigo-700 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap"><Icon size={12} />{teams[j.team]}</span>
+                    </div>
+                    <ul className="mt-2 space-y-1">
+                      {j.works.map((w, k) => <li key={k} className="flex gap-2 text-sm text-slate-700"><ListChecks size={15} className="text-indigo-600 shrink-0 mt-0.5" /><span className="whitespace-pre-line">{w}</span></li>)}
+                    </ul>
+                    {j.by && <div className="mt-1.5 text-xs text-slate-400">Allotted by {j.by}</div>}
+                  </div>
+                )
+              })}
+            </div>
+          </Card>
+        )
+      })}
+    </div>
   )
 }
