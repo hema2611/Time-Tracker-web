@@ -1,0 +1,9 @@
+- [STRICT: update memory at 90% token limit](memory-at-90-percent.md) — pending, stop point, uncommitted, stash, to-merge, conflicts per repo
+- [Project tracker history](project-tracker-history.md) — product, stack, DB guard (track_project only), AI, modules/decisions 19–24 Nov
+- [No reinstall per change](tracker-agent-no-reinstall.md) — batch agent changes; build+install only when user says
+- [Agent auto-update](tracker-agent-auto-update.md) — electron-updater + GitHub Releases; code added, pending build; set real repo owner + npm install
+- [Agent download page](tracker-agent-download-page.md) — portal /download (OS-detect, GitHub Releases); binaries on GitHub not Vercel; Mac manual-update reminder plan
+- [Agent distribution plan](tracker-agent-distribution-plan.md) — CHOSEN: company-only via private R2 + portal login (not GitHub Releases); full build order + what user sets up
+- [Standalone project](tracker-standalone.md) — never mix with any other project's memory, repos, DB or config
+- [STRICT: read DESIGN.md before any UI](tracker-theme.md) — Time-Tracker-web/DESIGN.md + /design prototypes override the current look; tokens, fonts, never-do list
+- [Masters + Work modules](masters-work-modules.md) — leave, repo links, reimbursements (payment status), work allotment; PIN login left to colleague; update after every change
