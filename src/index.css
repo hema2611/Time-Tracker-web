@@ -23,10 +23,8 @@ button:disabled { cursor: not-allowed; }
 
 /* Phone check-in hero: our violet, with soft magenta and blue glows (same in dark and light). */
 .hero-glow {
-  background:
-    radial-gradient(120% 70% at 0% 0%, #60A5FA 0%, transparent 55%),
-    radial-gradient(90% 70% at 100% 30%, #E879F9 0%, transparent 60%),
-    linear-gradient(160deg, #7C3AED 0%, #6D28D9 45%, #A855F7 100%);
+  /* Phone hero: the theme's brand panel (theme.css --grad-panel), with a soft orchid light top-right. */
+  background: radial-gradient(80% 60% at 100% 0%, rgb(185 143 215 / 0.35) 0%, transparent 60%), var(--grad-panel);
 }
 /* Frosted tiles on the hero. */
 .glass { background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.28); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }

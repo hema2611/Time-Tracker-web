@@ -2,7 +2,7 @@
 // Live clock, shift, where you are, one big button, and today's in / out / hours.
 import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { MapPin, LogIn, LogOut, Check, Clock3, Monitor, Loader2, Coffee, Timer, Smartphone } from 'lucide-react'
+import { MapPin, LogIn, LogOut, Check, Clock3, Monitor, Loader2, Coffee, Smartphone, Pause, Undo2 } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
 
@@ -40,10 +40,20 @@ export default function CheckIn() {
   const [busy, setBusy] = useState(false)
   const [confirmOut, setConfirmOut] = useState(false)
   const [done, setDone] = useState(null) // 'in' | 'out': short success animation
+  const [loadedAt, setLoadedAt] = useState(Date.now()) // when today's totals came in: the seconds tick on from here
+  const [undo, setUndo] = useState(false) // "Checked out · Undo" bar, for 10 seconds after a check-out
+  const undoTimer = useRef()
   const doneTimer = useRef()
 
-  const load = () => api('/attendance/checkin').then(setSt).catch(e => setErr(e.message))
-  useEffect(() => { load(); const t = setInterval(load, 60000); return () => { clearInterval(t); clearTimeout(doneTimer.current) } }, [])
+  // A good reply clears an old error (e.g. one from a moment the server was restarting).
+  const load = () => api('/attendance/checkin').then(d => { setSt(d); setErr(''); setLoadedAt(Date.now()) }).catch(e => setErr(e.message))
+  // Reload every minute and whenever the app comes back to the screen (a phone keeps the old page in memory).
+  useEffect(() => {
+    load(); const t = setInterval(load, 60000)
+    const onShow = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', onShow); window.addEventListener('focus', onShow)
+    return () => { clearInterval(t); clearTimeout(doneTimer.current); document.removeEventListener('visibilitychange', onShow); window.removeEventListener('focus', onShow) }
+  }, [])
 
   const go = async kind => {
     setBusy(true); setErr(''); setConfirmOut(false)
@@ -54,8 +64,17 @@ export default function CheckIn() {
       // Show the saved time at once; today's totals refresh in the background (they take a few seconds).
       setSt(s => ({ ...s, [kind]: r.at }))
       setDone(kind); doneTimer.current = setTimeout(() => setDone(null), 1800)
+      if (kind === 'out') { setUndo(true); clearTimeout(undoTimer.current); undoTimer.current = setTimeout(() => setUndo(false), 10000) }
+      else setUndo(false)
+      window.dispatchEvent(new Event('tracker:checkin')) // the paused banner on other tabs follows
       load()
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
+  }
+
+  const undoOut = async () => {
+    setUndo(false); setBusy(true); setErr('')
+    try { await api('/attendance/checkin/out', { method: 'DELETE' }); window.dispatchEvent(new Event('tracker:checkin')); await load() }
+    catch (e) { setErr(e.message) } finally { setBusy(false) }
   }
 
   const first = (user.name || '').split(' ')[0]
@@ -68,12 +87,9 @@ export default function CheckIn() {
   const pcOn = !!st?.day.pcStarted
   const started = checkedIn || pcOn
   const startAt = !st ? null : [st.in, st.day.firstIn].filter(Boolean).sort()[0] || null // earliest of phone / PC
-  // Button: check in until the day has started anywhere; after that, check out (optional).
-  const kind = started ? 'out' : 'in'
+  // Button: check in until the day has started; then check out. A check-out pauses the hours: check in again to resume.
+  const kind = checkedOut || !started ? 'in' : 'out'
   const LIVE = { working: 'Working', idle: 'Idle at PC', on_break: 'On a break', offline: 'PC offline' }
-  // Late: checked in (or still not in) after the shift start.
-  const startToday = st && new Date(now.getFullYear(), now.getMonth(), now.getDate(), st.shift.start)
-  const lateBy = !st ? 0 : Math.max(0, Math.round(((startAt ? new Date(startAt) : now) - startToday) / 60000))
   // Hours: from the desktop agent when the PC is on; otherwise time since the phone check-in.
   // Worked = desk time from the PC agent only (same rule as the web). Phone check-in time before the PC starts is "not at desk".
   const worked = st?.day.workMinutes || 0
@@ -81,26 +97,34 @@ export default function CheckIn() {
   const waitingForPc = checkedIn && !checkedOut && !st.day.pcStarted
   const place = st?.here?.place === 'Office' ? `Office${st.here.label ? ` · ${st.here.label}` : ''}` : 'Remote'
 
-  const target = st?.shift.minutes || 540
+  const target = st?.shift.minutes || 480
   const progress = Math.min(1, worked / target)
-  const phase = !st ? 'Loading' : checkedOut ? 'Day complete' : waitingForPc ? 'Checked in · not at desk' : pcOn ? (LIVE[st.day.status] || 'Working') : 'Not started'
+  const phase = !st ? 'Loading' : checkedOut ? 'Checked out · hours paused' : waitingForPc ? 'Checked in · not at desk' : pcOn ? (LIVE[st.day.status] || 'Working') : 'Not started'
+  // What the person must see at a glance: tracking (green, moving), on a break / idle (amber), PC off (grey), paused (grey, still).
+  const status = st?.day.status
+  const mode = !st || !started ? 'none' : checkedOut ? 'paused' : waitingForPc ? 'waiting' : status === 'working' ? 'tracking'
+    : status === 'idle' || status === 'on_break' ? 'away' : 'off'
+  const PILL = { tracking: ['bg-ok', 'Tracking'], away: ['bg-brk', status === 'idle' ? 'Idle at PC' : 'On a break'], off: ['bg-white/50', 'PC offline'],
+    waiting: ['bg-brk', 'Waiting for PC'], paused: ['bg-white/50', 'Paused'] }
+  // Seconds tick on between the minute refreshes while tracking.
+  const liveSecs = mode === 'tracking' ? Math.max(0, Math.floor((now - loadedAt) / 1000)) : 0
   // Big number in the dial: hours worked once in; the clock before that.
-  const shown = waitingForPc ? sinceIn : worked
+  const shown = (waitingForPc ? sinceIn : worked) + Math.floor(liveSecs / 60)
+  const secs = p2(liveSecs % 60)
   const big = started ? `${p2(Math.floor(shown / 60))}:${p2(shown % 60)}` : `${p2(now.getHours() % 12 || 12)}:${p2(now.getMinutes())}`
   const initial = (user.name || '?').trim()[0]?.toUpperCase()
-  const late = started && lateBy > 0
   const afterShift = st && now.getHours() >= st.shift.end
   const short = h => (h > 12 ? h - 12 : h)
 
   const tiles = [
     { key: 'place', icon: MapPin, label: st ? (st.here?.place === 'Office' ? 'Office' : 'Remote') : '…', sub: pos.state === 'ok' ? `±${pos.acc} m` : pos.state === 'locating' ? 'Locating' : 'No GPS' },
-    { key: 'shift', icon: Clock3, label: st ? `${short(st.shift.start)}–${short(st.shift.end)}` : '…', sub: 'Shift' },
+    { key: 'shift', icon: Clock3, label: st ? `${Math.round(st.shift.minutes / 60)}h` : '…', sub: 'Shift' },
+    { key: 'break', icon: Coffee, label: '1h', sub: 'Break' },
     { key: 'pc', icon: Monitor, label: st?.day.pcStarted ? 'PC on' : 'PC off', sub: st?.day.pcStarted ? `since ${clock(st.day.firstIn)}` : 'Agent' },
-    { key: 'late', icon: Timer, label: !st ? '…' : late ? `+${lateBy >= 60 ? hm(lateBy) : `${lateBy}m`}` : started ? 'On time' : '—', sub: late ? 'Late' : 'Punctual', warn: late },
   ]
   const deskMin = st?.day.pcStarted ? st.day.workMinutes : 0
   const rows = [
-    { icon: LogIn, label: 'Started', value: clock(startAt), sub: !startAt ? '' : st.in && st.in === startAt ? 'phone' : 'PC', bar: started ? 1 : 0, warn: late },
+    { icon: LogIn, label: 'Started', value: clock(startAt), sub: !startAt ? '' : st.in && st.in === startAt ? 'phone' : 'PC', bar: started ? 1 : 0 },
     { icon: Monitor, label: 'At desk', value: st ? hm(deskMin) : '–', bar: Math.min(1, deskMin / target) },
     { icon: Smartphone, label: 'Not at desk', value: st ? hm(waitingForPc ? sinceIn : (st.day.notAtDeskMinutes || 0)) : '–', bar: Math.min(1, (waitingForPc ? sinceIn : (st?.day.notAtDeskMinutes || 0)) / target), warn: (waitingForPc ? sinceIn : (st?.day.notAtDeskMinutes || 0)) >= 15 },
     { icon: Coffee, label: 'Breaks', value: st ? hm(st.day.breakMinutes || 0) : '–', bar: Math.min(1, (st?.day.breakMinutes || 0) / 90) },
@@ -112,7 +136,8 @@ export default function CheckIn() {
   return (
     <div className="pb-4">
       {/* Hero: our violet gradient, header, dial with the one big action */}
-      <section className="hero-glow relative overflow-hidden rounded-b-[40px] pb-9 pt-[max(1rem,env(safe-area-inset-top))]">
+      <section className="hero-glow relative overflow-hidden rounded-b-[40px] pb-9 pt-[max(1rem,env(safe-area-inset-top))] transition-[filter] duration-700"
+        style={{ filter: mode === 'paused' ? 'saturate(0.25) brightness(0.85)' : undefined }}>
         <div className="relative px-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl glass grid place-items-center text-lg font-display text-white">{initial}</div>
@@ -125,30 +150,42 @@ export default function CheckIn() {
         </div>
 
         <div className="relative mt-5 grid place-items-center">
-          <Dial progress={progress} active={pcOn && st.day.status === 'working' && !checkedOut}>
-            <div className="text-[13px] font-medium text-fg-2">{phase}</div>
-            <div className="font-display font-light text-fg leading-none text-[52px] tracking-tight mt-1">
-              {big}{!started && <span className="text-lg text-fg-3 ml-1">{now.getHours() < 12 ? 'AM' : 'PM'}</span>}
+          <Dial progress={progress} mode={mode}>
+            {mode === 'none' ? <div className="text-[13px] font-medium text-white/75">{phase}</div> : (
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-black/20 px-2.5 py-1 text-[12px] font-semibold text-white">
+                {mode === 'paused' ? <Pause size={12} fill="currentColor" /> : (
+                  <span className="relative flex w-2 h-2">
+                    {mode === 'tracking' && <span className="absolute inset-0 rounded-full bg-ok animate-ping opacity-75" />}
+                    <span className={`relative w-2 h-2 rounded-full ${PILL[mode][0]}`} />
+                  </span>)}
+                {PILL[mode][1]}
+              </div>)}
+            <div className="font-display font-light text-white leading-none text-[52px] tracking-tight mt-1">
+              <span className={mode === 'paused' ? 'opacity-50' : ''}>{big}</span>
+              {!started && <span className="text-lg text-white/60 ml-1">{now.getHours() < 12 ? 'AM' : 'PM'}</span>}
+              {mode === 'tracking' && <span className="text-xl text-white/60 ml-0.5 tabular-nums">:{secs}</span>}
             </div>
-            <div className="text-[11px] text-fg-3 mt-1">{waitingForPc ? 'since check-in · PC not on yet' : started ? `worked on PC of ${Math.round(target / 60)}h day` : now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</div>
-            <motion.button type="button" whileTap={{ scale: 0.9 }} disabled={!st || busy}
+            <div className="text-[11px] text-white/60 mt-1">{mode === 'paused' ? `Not tracking since ${clock(st.out)}` : waitingForPc ? 'since check-in · PC not on yet' : started ? `worked on PC of ${Math.round(target / 60)}h day` : now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</div>
+            {!st ? <Loader2 size={22} className="mt-4 text-white/70 animate-spin" aria-label="Loading" /> : (
+            <motion.button type="button" whileTap={{ scale: 0.9 }} disabled={busy}
               onClick={() => kind === 'out' ? setConfirmOut(true) : go('in')}
               aria-label={kind === 'in' ? 'Check in' : 'Check out'}
-              className={`mt-4 h-14 px-6 rounded-2xl inline-flex items-center gap-2 text-white font-semibold shadow-pop disabled:opacity-60
-                ${kind === 'in' ? 'bg-[linear-gradient(135deg,#8B5CF6,#6D28D9)]' : 'bg-[linear-gradient(135deg,#F59E0B,#EA580C)]'}`}>
+              className={`mt-3 rounded-xl inline-flex items-center gap-1.5 font-semibold disabled:opacity-60
+                ${mode === 'paused' ? 'h-12 px-5 text-base bg-white text-brand-800 shadow-glow' : kind === 'in' ? 'h-10 px-4 text-sm bg-white text-brand-800 shadow-glow' : 'h-10 px-4 text-sm glass text-white'}`}>
               <AnimatePresence mode="wait" initial={false}>
                 <motion.span key={done || (busy ? 'busy' : kind)} initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }} className="inline-flex items-center gap-2">
-                  {done ? <><Check size={20} />Done</> : busy ? <><Loader2 size={20} className="animate-spin" />Saving</>
-                    : kind === 'in' ? <><LogIn size={20} />Check in</> : <><LogOut size={20} />{checkedOut ? 'Check out again' : 'Check out'}</>}
+                  {done ? <><Check size={16} />Done</> : busy ? <><Loader2 size={16} className="animate-spin" />Saving</>
+                    : kind === 'in' ? <><LogIn size={16} />{checkedOut ? 'Check in again' : 'Check in'}</> : <><LogOut size={16} />Check out</>}
                 </motion.span>
               </AnimatePresence>
             </motion.button>
+            )}
           </Dial>
           <div className="mt-4 min-h-5 text-[13px] text-white/85 text-center px-6">
-            {st && !started && (afterShift ? `Shift ended at ${hourLabel(st.shift.end)}` : lateBy > 0 ? `Late by ${hm(lateBy)} · shift started ${hourLabel(st.shift.start)}` : `Shift starts at ${hourLabel(st.shift.start)}`)}
+            {st && !started && (afterShift ? `Shift ended at ${hourLabel(st.shift.end)}` : `Shift starts at ${hourLabel(st.shift.start)}`)}
             {started && !checkedOut && (waitingForPc ? 'Turn on your PC: working hours count from the PC only'
               : checkedIn ? `Phone check-in ${clock(st.in)} · PC started ${clock(st.day.firstIn)}` : `Started on PC at ${clock(st.day.firstIn)} · phone check-in optional`)}
-            {checkedOut && `Checked out at ${clock(st.out)} · see you tomorrow`}
+            {checkedOut && `Checked out at ${clock(st.out)} · hours paused until you check in again`}
           </div>
         </div>
 
@@ -176,11 +213,11 @@ export default function CheckIn() {
               <span className="w-10 h-10 rounded-xl bg-violet-tint text-violet-strong grid place-items-center shrink-0"><Icon size={18} /></span>
               <span className="w-[84px] text-sm text-fg shrink-0">{label}</span>
               <span className="flex-1 h-1.5 rounded-full bg-surface-2 overflow-hidden">
-                <motion.span className={`block h-full rounded-full ${warn ? 'bg-[linear-gradient(90deg,#F59E0B,#EA580C)]' : 'bg-[linear-gradient(90deg,#8B5CF6,#C084FC)]'}`}
+                <motion.span className={`block h-full rounded-full ${warn ? 'bg-brk' : 'grad-brand'}`}
                   initial={{ width: 0 }} animate={{ width: `${Math.round(bar * 100)}%` }} transition={{ duration: 0.7, ease: 'easeOut' }} />
               </span>
               <span className="w-[70px] text-right leading-tight">
-                <span className={`block font-mono text-[13px] ${warn ? 'text-amber-700' : 'text-fg'}`}>{value}</span>
+                <span className={`block font-mono text-[13px] ${warn ? 'text-brk' : 'text-fg'}`}>{value}</span>
                 {sub && <span className="block text-[10px] text-fg-3">{sub}</span>}
               </span>
             </li>
@@ -188,6 +225,17 @@ export default function CheckIn() {
         </ul>
         {err && <p className="mt-3 text-sm text-off text-center" role="alert">{err}</p>}
       </section>
+
+      {/* Undo an accidental check-out (10 seconds) */}
+      <AnimatePresence>
+        {undo && (
+          <motion.div role="status" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}
+            className="fixed inset-x-4 z-40 bottom-[calc(76px+env(safe-area-inset-bottom))] rounded-2xl bg-fg text-bg px-4 py-3 flex items-center justify-between shadow-pop">
+            <span className="text-sm inline-flex items-center gap-2"><Pause size={14} fill="currentColor" />Checked out · hours paused</span>
+            <button type="button" onClick={undoOut} className="inline-flex items-center gap-1 text-sm font-semibold text-violet"><Undo2 size={15} />Undo</button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Confirm check-out */}
       <AnimatePresence>
@@ -197,10 +245,10 @@ export default function CheckIn() {
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 30, stiffness: 320 }}>
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line" />
             <h2 className="text-xl text-fg">Check out now?</h2>
-            <p className="text-sm text-fg-2 mt-1">It's {clock(now)}. You've worked {hm(worked)} today{worked < target ? `, ${hm(target - worked)} short of the ${Math.round(target / 60)}h day` : ''}.</p>
+            <p className="text-sm text-fg-2 mt-1">Your hours stop counting until you check in again. It's {clock(now)}. You've worked {hm(worked)} today{worked < target ? `, ${hm(target - worked)} short of the ${Math.round(target / 60)}h day` : ''}.</p>
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button type="button" onClick={() => setConfirmOut(false)} className="rounded-xl border border-line py-3.5 text-fg font-medium">Not yet</button>
-              <button type="button" onClick={() => go('out')} className="rounded-xl py-3.5 text-white font-semibold bg-[linear-gradient(135deg,#F59E0B,#EA580C)]">Check out</button>
+              <button type="button" onClick={() => go('out')} className="rounded-xl py-3.5 text-white font-semibold grad-brand">Check out</button>
             </div>
           </motion.div>
         </>}
@@ -209,8 +257,9 @@ export default function CheckIn() {
   )
 }
 
-// Round dial: a soft outer ring, a gradient arc for the 9-hour day with a knob at the tip, a frosted centre.
-function Dial({ progress, active, children }) {
+// Round dial: a soft outer ring, a gradient arc for the 8-hour working day with a knob at the tip, a frosted centre.
+function Dial({ progress, mode, children }) {
+  const paused = mode === 'paused', active = mode === 'tracking'
   const size = 280, r = 128, c = 2 * Math.PI * r
   const a = progress * 2 * Math.PI - Math.PI / 2
   const kx = size / 2 + r * Math.cos(a), ky = size / 2 + r * Math.sin(a)
@@ -218,20 +267,28 @@ function Dial({ progress, active, children }) {
     <div className="relative" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="absolute inset-0" aria-hidden="true">
         <defs>
-          <linearGradient id="dialArc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#E9D5FF" /><stop offset="1" stopColor="#FFFFFF" /></linearGradient>
+          <linearGradient id="dialArc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#D1ADE9" /><stop offset="1" stopColor="#FFFFFF" /></linearGradient>
         </defs>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,.22)" strokeWidth="2" />
         <circle cx={size / 2} cy={size / 2} r={r + 10} fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="1" />
-        <motion.circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="url(#dialArc)" strokeWidth="8" strokeLinecap="round"
+        <motion.circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={paused ? 'rgba(255,255,255,.35)' : 'url(#dialArc)'} strokeWidth="8" strokeLinecap="round"
           transform={`rotate(-90 ${size / 2} ${size / 2})`} strokeDasharray={c}
           initial={{ strokeDashoffset: c }} animate={{ strokeDashoffset: c * (1 - progress) }} transition={{ duration: 1, ease: 'easeOut' }} />
-        {progress > 0 && <circle cx={kx} cy={ky} r="7" fill="#fff" stroke="#8B5CF6" strokeWidth="3" />}
+        {progress > 0 && <circle cx={kx} cy={ky} r="7" fill={paused ? '#bbb' : '#fff'} stroke={paused ? '#888' : '#8C5FB1'} strokeWidth="3" />}
         <circle cx={size / 2 - r} cy={size / 2} r="3.5" fill="rgba(255,255,255,.5)" />
         <circle cx={size / 2} cy={size / 2 + r} r="3.5" fill="rgba(255,255,255,.5)" />
       </svg>
+      {/* Tracking: a light sweeps round the ring, so the screen is visibly alive. */}
+      {active && (
+        <motion.svg width={size} height={size} className="absolute inset-0" aria-hidden="true"
+          animate={{ rotate: 360 }} transition={{ duration: 4, repeat: Infinity, ease: 'linear' }}>
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,.9)" strokeWidth="3" strokeLinecap="round"
+            strokeDasharray={`${c * 0.06} ${c}`} style={{ filter: 'drop-shadow(0 0 6px rgba(255,255,255,.9))' }} />
+        </motion.svg>
+      )}
       {active && <motion.span aria-hidden="true" className="absolute inset-[34px] rounded-full bg-white/20"
         initial={{ scale: 0.95, opacity: 0.5 }} animate={{ scale: 1.08, opacity: 0 }} transition={{ duration: 2.4, repeat: Infinity, ease: 'easeOut' }} />}
-      <div className="absolute inset-[34px] rounded-full bg-surface/90 backdrop-blur-md shadow-pop grid place-items-center text-center">
+      <div className="absolute inset-[34px] rounded-full glass shadow-pop grid place-items-center text-center">
         <div className="flex flex-col items-center">{children}</div>
       </div>
     </div>

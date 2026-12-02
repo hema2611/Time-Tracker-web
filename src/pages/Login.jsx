@@ -5,6 +5,7 @@ import { api } from '../lib/api.js'
 import { Brand } from '../components/Layout.jsx'
 import { ThemeToggle } from '../lib/theme.jsx'
 import { Button, Input, Skeleton } from '../components/ui.jsx'
+import { FingerprintSignIn } from '../components/Fingerprint.jsx'
 
 // 4 separate PIN boxes: typing moves forward, Backspace moves back, pasting "1234" fills all.
 // Plain text boxes (dots via CSS), not password fields, so the browser never auto-fills an old saved password into them.
@@ -71,7 +72,7 @@ const Shell = ({ title, sub, children }) => (
 )
 
 export function Login() {
-  const { login } = useAuth()
+  const { login, signedIn } = useAuth()
   const [mode, setMode] = useState('signin') // signin | forgot | sent
   const [f, setF] = useState({ email: '', password: '' })
   const [err, setErr] = useState('')
@@ -120,6 +121,7 @@ export function Login() {
           <button type="button" className="text-violet hover:underline" onClick={() => { setMode('forgot'); setErr('') }}>Forgot PIN?</button>
         </div>
         <Button variant="primary" type="submit" disabled={busy} className="w-full py-3">{busy ? 'Signing in…' : 'Sign in'}</Button>
+        <FingerprintSignIn onUser={signedIn} onError={setErr} />
       </form>
     </Shell>
   )

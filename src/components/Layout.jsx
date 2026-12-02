@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket } from 'lucide-react'
+import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket, Fingerprint, MonitorDown } from 'lucide-react'
+import { Modal } from './ui.jsx'
+import { FingerprintSetting } from './Fingerprint.jsx'
 import { useAuth } from '../auth.jsx'
 import { ThemeToggle } from '../lib/theme.jsx'
 import { api } from '../lib/api.js'
@@ -30,6 +32,7 @@ const GROUPS = [
       { to: '/tickets', label: 'Ticketing System', icon: Ticket, permission: 'tickets' },
       { to: '/work-allotment', label: 'Work Allotment', icon: Briefcase, permission: 'work_allotment' },
       { to: '/reimbursements', label: 'Reimbursements', icon: Wallet, permission: 'reimbursements' },
+      { to: '/download', label: 'Desktop Agent', icon: MonitorDown, always: true },
     ],
   },
 ]
@@ -60,11 +63,12 @@ const isTyping = el => el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SEL
 export default function Layout() {
   const { pathname } = useLocation()
   const { user, logout } = useAuth()
+  const [fpOpen, setFpOpen] = useState(false)
   const [permissions, setPermissions] = useState(null)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('nav.collapsed') === 'true')
   useEffect(() => { api('/permissions/me').then(setPermissions).catch(() => setPermissions({ modules: {} })) }, [user?.id])
   const groups = GROUPS
-    .map(g => ({ ...g, items: g.items.filter(i => (user.role !== 'client' || i.permission === 'tickets') && permissions?.modules?.[i.permission]?.view) }))
+    .map(g => ({ ...g, items: g.items.filter(i => (user.role !== 'client' || i.permission === 'tickets') && (i.always || permissions?.modules?.[i.permission]?.view)) }))
     .filter(g => g.items.length)
 
   // Which groups are expanded; remembered on this computer. Default: all open.
@@ -201,6 +205,10 @@ export default function Layout() {
               <button type="button" onClick={logout} aria-label="Sign out" className="p-2 rounded-lg text-fg-2 hover:bg-surface-2 hover:text-fg transition"><LogOut size={17} /></button>
               <Tip>Sign out</Tip>
             </div>
+            <div className="group relative">
+              <button type="button" onClick={() => setFpOpen(true)} aria-label="Fingerprint sign-in" className="p-2 rounded-lg text-fg-2 hover:bg-surface-2 hover:text-fg transition"><Fingerprint size={17} /></button>
+              <Tip>Fingerprint sign-in</Tip>
+            </div>
           </>) : (
             <div className="px-1.5 py-1">
               {/* Who is signed in: full name and email on their own row so nothing is cut off. */}
@@ -213,12 +221,14 @@ export default function Layout() {
               </div>
               <div className="mt-2.5 flex items-center justify-between gap-1">
                 <ThemeToggle />
+                <button type="button" onClick={() => setFpOpen(true)} aria-label="Fingerprint sign-in" title="Fingerprint sign-in" className="p-1.5 rounded-md text-fg-2 hover:bg-violet-tint hover:text-fg transition"><Fingerprint size={16} strokeWidth={1.5} /></button>
                 <button type="button" onClick={logout} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-fg-2 hover:bg-violet-tint hover:text-fg transition"><LogOut size={15} strokeWidth={1.5} />Sign out</button>
               </div>
             </div>
           )}
         </div>
       </aside>
+      {fpOpen && <Modal title="Fingerprint sign-in" onClose={() => setFpOpen(false)}><FingerprintSetting /></Modal>}
 
       {/* Phones: slim top bar + bottom tab bar (the 4 main pages) + "More" sheet with everything else. */}
       <header className="md:hidden sticky top-0 z-30 bg-surface/95 backdrop-blur border-b border-line px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]">

@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useState } from 'react'
-import { RefreshCw, Monitor, Download, ShieldAlert, Sparkles, Puzzle, MapPin, Smartphone, LogIn, LogOut, Bell, BellOff } from 'lucide-react'
+import { Pause, Monitor, Download, ShieldAlert, Sparkles, Puzzle, MapPin, Smartphone, LogIn, LogOut, Bell, BellOff } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { pushState, turnOnPush, sendTestPush } from '../lib/push.js'
 import { useAuth } from '../auth.jsx'
+import { useMyDays } from '../mobile/MyAttendance.jsx'
+import MyDay from './MyDay.jsx'
 import { Card, Pill, PageHeader, Table, Button, Chip, StatusDot, Avatar, KpiCard, Drawer, ProgressRing, Skeleton, EmptyState } from '../components/ui.jsx'
 
 // Attendance (DESIGN.md §8, design/tracker-light-prototype.html). Hours and breaks come from the desktop agent.
@@ -78,9 +80,9 @@ function DayBar({ pieces, lastSeen }) {
   )
 }
 
-// The 9-hour office day as a thin gradient ring.
+// The 8-hour working day as a thin gradient ring.
 function DayRing({ d, size = 128 }) {
-  const target = d.officeDayMinutes || 540
+  const target = d.officeDayMinutes || 480
   const done = d.workMinutes >= target
   return (
     <ProgressRing value={d.workMinutes / target} size={size}>
@@ -139,7 +141,9 @@ function Tabs({ tab, setTab, admin }) {
 export default function Attendance() {
   const { user } = useAuth()
   const [tab, setTab] = useState('day')
-  const tabs = <Tabs tab={tab} setTab={setTab} admin={user.role === 'admin'} />
+  // Staff have one page (today, overview, my day); the Month report and Site rules are for leads and admins.
+  const lead = user.role === 'admin' || user.role === 'tl'
+  const tabs = lead ? <Tabs tab={tab} setTab={setTab} admin={user.role === 'admin'} /> : null
   return tab === 'day' ? <DayView tabs={tabs} /> : tab === 'month' ? <MonthView tabs={tabs} /> : <RulesView tabs={tabs} />
 }
 
@@ -333,7 +337,7 @@ const LIVE = { working: ['ok', 'Working'], idle: ['idle', 'Idle'], on_break: ['b
 
 // One person in the team list: who, in → out, progress to 9 h, and anything to check.
 function TeamRow({ p, isToday, active, onOpen }) {
-  const target = p.officeDayMinutes || 540
+  const target = p.officeDayMinutes || 480
   const st = !p.firstIn && p.manual?.in ? ['idle', 'Checked in (phone)'] : !p.hasAgent ? ['none', 'No agent yet'] : !p.firstIn ? ['none', 'Not started'] : isToday && p.status ? LIVE[p.status] : ['ok', 'Worked']
   return (
     <li>
@@ -373,12 +377,15 @@ function TeamRow({ p, isToday, active, onOpen }) {
 
 // Phone check-in / check-out next to the PC's in → out, with the gap between them.
 function ManualLine({ m }) {
-  if (!m?.in) return null
+  if (!m?.in && !m?.out) return null
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm text-fg-2">
-      <Chip title={placeLine(m.in) || undefined}><Smartphone size={12} strokeWidth={1.5} />Phone check-in {time(m.in.at)}
-        {m.in.place && <> · {m.in.label || m.in.place}</>}{m.in.lat !== undefined && <> · <MapLink p={m.in} /></>}</Chip>
-      {m.out && <Chip><Smartphone size={12} strokeWidth={1.5} />Check-out {time(m.out.at)}</Chip>}
+      {m.in && <Chip title={placeLine(m.in) || undefined}><Smartphone size={12} strokeWidth={1.5} />Checked in {time(m.in.at)}
+        {m.in.place && <> · {m.in.label || m.in.place}</>}{m.in.lat !== undefined && <> · <MapLink p={m.in} /></>}</Chip>}
+      {m.out && <Chip><Pause size={12} strokeWidth={1.5} />Checked out {time(m.out.at)}</Chip>}
+      {m.out && m.pcAfterCheckoutMinutes > 0 && (
+        <Chip tone="warn" title="The PC was still in use after the phone check-out.">PC used after check-out {hm(m.pcAfterCheckoutMinutes)}</Chip>
+      )}
       {m.notAtDeskMinutes > 0 && (
         <Chip tone="warn" title="Time checked in on the phone while the PC was not in use. Not counted as work or as a break.">
           <span className="w-2.5 h-2.5 rounded-full stripe-checkin" />Checked in, not at desk {hm(m.notAtDeskMinutes)}
@@ -389,7 +396,8 @@ function ManualLine({ m }) {
 }
 
 // Push reminders on this device: turn on once, then "Send test" checks it end to end.
-function Reminders() {
+// Push reminders on / off. Shown on the phone app's Me tab.
+export function Reminders() {
   const [st, setSt] = useState(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
@@ -420,48 +428,7 @@ function Reminders() {
 }
 
 // Today's phone check-in / check-out for the signed-in person. Location is asked for, but optional.
-function CheckInCard({ onDone }) {
-  const [st, setSt] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const load = () => api('/attendance/checkin').then(setSt).catch(e => setErr(e.message))
-  useEffect(() => { load() }, [])
-  if (!st?.tracked) return null
-  const where = () => new Promise(res => {
-    if (!navigator.geolocation) return res({})
-    navigator.geolocation.getCurrentPosition(
-      p => res({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }),
-      () => res({}), { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 })
-  })
-  const go = async kind => {
-    setBusy(true); setErr('')
-    try {
-      await api('/attendance/checkin', { method: 'POST', body: { kind, ...(await where()) } })
-      await load(); onDone?.()
-    } catch (e) { setErr(e.message) } finally { setBusy(false) }
-  }
-  const kind = !st.in ? 'in' : 'out'
-  return (
-    <Card className="p-5 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div className="min-w-0">
-        <div className="text-sm font-medium text-fg flex items-center gap-2"><Smartphone size={16} strokeWidth={1.5} />Check in from any device</div>
-        <p className="text-xs text-fg-3 mt-1">
-          {!st.in ? 'Not checked in yet today. Your PC time still comes from the desktop agent.'
-            : <>Checked in at <b className="text-fg">{time(st.in)}</b>{st.out ? <> · checked out at <b className="text-fg">{time(st.out)}</b> (check out again to update)</> : ''}</>}
-        </p>
-        {err && <p className="text-xs text-off mt-1" role="alert">{err}</p>}
-        <Reminders />
-      </div>
-      <Button variant={kind === 'in' ? 'primary' : 'ghost'} onClick={() => go(kind)} disabled={busy} className="w-full sm:w-auto shrink-0">
-        {kind === 'in' ? <LogIn size={16} className="inline -mt-0.5 mr-1.5" /> : <LogOut size={16} className="inline -mt-0.5 mr-1.5" />}
-        {busy ? 'Saving…' : kind === 'in' ? 'Check in' : 'Check out'}
-      </Button>
-    </Card>
-  )
-}
-
-// One person's day: ring, in → out, one legend, timeline, time away, devices.
-function DayDetail({ data, lead, isToday }) {
+function DayDetail({ data, lead, isToday, hideRing = false }) {
   const d = data.day
   const [showDev, setShowDev] = useState(false)
   const newest = data.devices.map(v => v.version).filter(Boolean).sort().pop()
@@ -469,9 +436,9 @@ function DayDetail({ data, lead, isToday }) {
   return (
     <>
       <div className="flex flex-col sm:flex-row sm:items-center gap-6 my-5">
-        <DayRing d={d} />
+        {!hideRing && <DayRing d={d} />}
         <div className="min-w-0 space-y-3">
-          <div className="font-display font-light text-[28px] text-fg">{d.official?.start ? <>{time(d.official.start)} → {isToday && d.stillWorking ? 'now' : time(d.official.end)}</> : <span className="text-fg-3">Not started</span>}</div>
+          <div className="font-display font-light text-[28px] text-fg">{d.official?.start ? <>{time(d.official.start)} → {isToday && d.stillWorking && d.official?.endBy !== 'phone' ? 'now' : time(d.official.end)}</> : <span className="text-fg-3">Not started</span>}</div>
           <ManualLine m={d.manual} />
           {d.location?.in && (
             <Chip title={placeLine(d.location.in)}>
@@ -564,6 +531,7 @@ function DayView({ tabs }) {
   const [team, setTeam] = useState(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const my = useMyDays() // today's cards + the week / month curve (same as the phone)
 
   const load = async () => {
     setBusy(true); setErr('')
@@ -571,6 +539,7 @@ function DayView({ tabs }) {
       const q = `?userId=${who}${date ? `&date=${date}` : ''}`
       const [d, t] = await Promise.all([api(`/attendance/day${q}`), lead ? api(`/attendance/team${date ? `?date=${date}` : ''}`) : null])
       setData(d); setTeam(t)
+      if (d.date === d.today) my.reload()
       if (!date) setDate(d.today)
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
   }
@@ -589,17 +558,38 @@ function DayView({ tabs }) {
   const dayLabel = data && new Date(`${data.date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })
   const closeDrawer = () => setWho(user.id)
   const drawerOpen = !!(data?.person && who !== user.id && data.person.id === who)
-  const liveChip = isToday && d && <Chip><StatusDot tone={LIVE[d.status][0]} live={d.status === 'working'} />{LIVE[d.status][1]}</Chip>
+  // Checked out on the phone = the day has ended, even if the PC is still sending activity.
+  const checkedOut = d?.official?.endBy === 'phone'
+  // Check out / check in again from the PC. A check-out pauses the hours until the person checks in again
+  // (here or on the phone). Starting the PC starts the day on its own; only a check-out needs a check-in after it.
+  const [askOut, setAskOut] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const punch = async kind => {
+    setSaving(true); setErr(''); setAskOut(false)
+    // kind 'undo' takes back a check-out made a moment ago. Returns true when it worked.
+    try {
+      let at = new Date().toISOString()
+      if (kind === 'undo') await api('/attendance/checkin/out', { method: 'DELETE' })
+      else at = (await api('/attendance/checkin', { method: 'POST', body: { kind } })).at || at
+      // Show the new state at once; the day's totals take a few seconds to add up, so they refresh in the background.
+      setData(x => x && ({ ...x, day: { ...x.day,
+        official: kind === 'out' ? { ...x.day.official, end: at, endBy: 'phone' } : { ...x.day.official, end: null, endBy: null },
+        status: kind === 'out' ? 'offline' : 'working', stillWorking: kind !== 'out' } }))
+      load(); my.reload(); return true
+    } catch (e) { setErr(e.message); return false } finally { setSaving(false) }
+  }
+  const liveChip = isToday && d && (checkedOut
+    ? <Chip><Pause size={12} strokeWidth={1.5} />Paused since {time(d.official.end)}</Chip>
+    : <Chip><StatusDot tone={LIVE[d.status][0]} live={d.status === 'working'} />{LIVE[d.status][1]}</Chip>)
 
   return (
     <>
-      <PageHeader title="Attendance"
+      {lead && <PageHeader title="Attendance"
         sub="Login, logout and breaks, recorded by the desktop agent on each computer."
         actions={<>
           {tabs}
-          {data && <DateStepper date={date} today={data.today} onChange={setDate} />}
-          <Button variant="ghost" onClick={load} disabled={busy} title="Refresh" aria-label="Refresh"><RefreshCw size={16} strokeWidth={1.5} className={busy ? 'animate-spin' : ''} /></Button>
-        </>} />
+          {lead && data && <DateStepper date={date} today={data.today} onChange={setDate} />}
+        </>} />}
 
       {err && <p className="text-off mb-4" role="alert">{err}</p>}
 
@@ -614,20 +604,11 @@ function DayView({ tabs }) {
         <>
           {team && <Kpis people={team.people} isToday={isToday} />}
 
-          {!untracked && isToday && who === user.id && <CheckInCard onDone={load} />}
 
-          {/* Your own day (tracked roles) stays on the page. */}
+          {/* My own day (tracked roles): the "My day" design: hero, timeline + time away, overview. */}
           {!untracked && mine && (
-            <Card className="p-6 mb-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-[26px] leading-tight">My day</h2>
-                  <p className="text-xs text-fg-3">{dayLabel}{isToday && d.stillWorking && ' · still working'}</p>
-                </div>
-                {liveChip}
-              </div>
-              <DayDetail data={data} lead={lead} isToday={isToday} />
-            </Card>
+            <MyDay data={data} rows={my.rows} isToday={isToday} checkedOut={checkedOut} punch={punch} saving={saving}
+              showTitle={!lead} dateControl={!lead && <DateStepper date={date} today={data.today} onChange={setDate} />} />
           )}
 
           {team && (

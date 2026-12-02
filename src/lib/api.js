@@ -14,7 +14,9 @@ export async function api(path, { method = 'GET', body } = {}) {
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('tracker:signed-out'))
-    throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: res.status })
+    // 502/503/504 with no message: the server is down or restarting (the dev proxy answers for it).
+    const fallback = [502, 503, 504].includes(res.status) ? 'The server is restarting. Try again in a moment.' : 'Something went wrong. Please try again.'
+    throw Object.assign(new Error(data.error || fallback), { status: res.status })
   }
   return data
 }
