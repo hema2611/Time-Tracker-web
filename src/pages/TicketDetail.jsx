@@ -6,7 +6,7 @@ import { toast } from '../lib/toast.js'
 import { useAuth } from '../auth.jsx'
 import { Card, Button, Input, Textarea, Table, Modal, ConfirmDialog, Dropdown, MultiSelect, DatePicker, Avatar } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
-import { STATUSES, STATUS, TYPES, PRIORITIES, REPORTERS, TypeTag, PriorityTag, StatusTag, DueTag, dueInfo, dur, clock, fmtDT } from '../lib/tickets.jsx'
+import { STATUSES, clientStatus, STATUS, TYPES, PRIORITIES, REPORTERS, TypeTag, PriorityTag, StatusTag, DueTag, dueInfo, dur, clock, fmtDT } from '../lib/tickets.jsx'
 import { AttachPicker, sendForm, fileIcon } from './Tickets.jsx'
 
 const opts = obj => Object.entries(obj).map(([value, x]) => ({ value, label: typeof x === 'string' ? x : x.label }))
@@ -63,9 +63,9 @@ export default function TicketDetail() {
     const from = STATUS[t.status].label, to = STATUS[status].label
     const timerOn = d.my_timer.state !== 'idle' || (d.time_logs || []).some(l => !l.ended_at)
     setConfirming({
-      title: status === 'completed' ? `Mark ${t.ticket_no} as completed?` : `Move ${t.ticket_no} to ${to}?`,
-      message: `This ticket is currently ${from}.${status === 'completed' ? ' Completing it closes the work on this ticket and no new timer can be started until it is reopened.' : ''}${timerOn ? ' The running timer will be stopped and the time saved to the log.' : ''}`,
-      confirmLabel: status === 'completed' ? 'Yes, mark completed' : `Yes, move to ${to}`, tone: 'warn',
+      title: status === 'closed' ? `Close ${t.ticket_no}?` : status === 'completed' ? `Mark ${t.ticket_no} as completed?` : `Move ${t.ticket_no} to ${to}?`,
+      message: status === 'closed' ? `Closing confirms the work is finished and nothing more is needed. ${d.client ? 'Only our team can reopen it.' : 'Only an admin can reopen it.'}${timerOn ? ' The running timer will be stopped and the time saved.' : ''}` : `This ticket is currently ${from}.${status === 'completed' ? ' Completing it closes the work on this ticket and no new timer can be started until it is reopened.' : ''}${timerOn ? ' The running timer will be stopped and the time saved to the log.' : ''}`,
+      confirmLabel: status === 'closed' ? 'Yes, close it' : status === 'completed' ? 'Yes, mark completed' : `Yes, move to ${to}`, tone: 'warn',
       onConfirm: async () => {
         try {
           const out = await api(`/tickets/${t.id}/status`, { method: 'POST', body: { status } })
@@ -74,15 +74,17 @@ export default function TicketDetail() {
       },
     })
   }
-  const closed = t.status === 'completed'
+  const closed = ['completed', 'closed'].includes(t.status)
   const removeTicket = () => setConfirming({
     title: `Delete ${t.ticket_no}?`, message: 'The ticket, its time logs, comments and attachments will be removed permanently.', confirmLabel: 'Delete ticket',
     onConfirm: async () => { try { await api(`/tickets/${t.id}`, { method: 'DELETE' }); toast.success(`${t.ticket_no} deleted.`); nav('/tickets') } catch (e) { toast.error(e.message) } },
   })
 
+  // Clients see details, comments and history; no timers, time logs or due dates.
+  const client = !!d.client
   const TABS = [
     { v: 'details', label: 'Details' },
-    { v: 'time', label: 'Time Logs', n: d.time_logs.length },
+    ...(client ? [] : [{ v: 'time', label: 'Time Logs', n: d.time_logs.length }]),
     { v: 'comments', label: 'Comments', n: d.comments.length },
     { v: 'history', label: 'History' },
   ]
@@ -94,7 +96,7 @@ export default function TicketDetail() {
         <span className="font-semibold text-slate-800">{t.ticket_no}</span>
       </nav>
 
-      <div className="grid lg:grid-cols-[1fr_320px] gap-4 items-start">
+      <div className={`grid gap-4 items-start ${client ? '' : 'lg:grid-cols-[1fr_320px]'}`}>
         <div className="space-y-4 min-w-0">
           {/* Header */}
           <Card className={`p-5 ${dueInfo(t)?.overdue ? 'border-red-400 ring-1 ring-red-200' : ''}`}>
@@ -107,16 +109,23 @@ export default function TicketDetail() {
                 <h1 className="text-xl font-semibold text-slate-900 mt-1.5 break-words">{t.title}</h1>
               </div>
               {d.can.status
-                ? <Dropdown className="w-44" value={t.status} onChange={setStatus} options={STATUSES.map(s => ({ value: s.v, label: s.label }))} />
-                : <StatusTag status={t.status} />}
+                ? <Dropdown className="w-44" value={t.status} onChange={setStatus} options={STATUSES.filter(s => d.can.close || s.v !== 'closed' || t.status === 'closed').map(s => ({ value: s.v, label: s.label }))} />
+                : d.client
+                  ? <div className="flex items-center gap-2">
+                      <StatusTag status={clientStatus(t.status)} />
+                      {t.status === 'in_testing' && <span className="rounded-md bg-green-100 text-green-700 px-1.5 py-0.5 text-xs font-semibold">Testing</span>}
+                      {d.can.close && <Button onClick={() => setStatus('closed')}>Close ticket</Button>}
+                    </div>
+                  : <StatusTag status={t.status} />}
             </div>
             <dl className="mt-4 grid sm:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-2.5 text-sm">
               <Field k="Project">{t.project_name}{t.client_name ? <span className="text-slate-500"> · {t.client_name}</span> : null}</Field>
               <Field k="Reported by">{REPORTERS[t.reported_by]}{t.reporter_name ? ` · ${t.reporter_name}` : ''}</Field>
               <Field k="Priority"><PriorityTag priority={t.priority} /></Field>
               <Field k="Raised">{fmtDT(t.created_at)}{t.created_by_name ? ` by ${t.created_by_name}` : ''}</Field>
-              <Field k="Due"><span className="inline-flex items-center gap-2 flex-wrap"><span className={dueInfo(t)?.overdue ? 'text-red-700 font-medium' : ''}>{t.due_date ? fmtDate(t.due_date) : '—'}</span><DueTag t={t} /></span></Field>
+              {!client && <Field k="Due"><span className="inline-flex items-center gap-2 flex-wrap"><span className={dueInfo(t)?.overdue ? 'text-red-700 font-medium' : ''}>{t.due_date ? fmtDate(t.due_date) : '—'}</span><DueTag t={t} /></span></Field>}
               {t.completed_at && <Field k="Completed">{fmtDT(t.completed_at)}</Field>}
+              {t.closed_at && <Field k="Closed">{fmtDT(t.closed_at)}</Field>}
             </dl>
             {(d.can.edit || d.can.delete) && (
               <div className="mt-4 flex gap-2">
@@ -146,14 +155,15 @@ export default function TicketDetail() {
         </div>
 
         {/* Timer side card */}
-        <div className="space-y-4 lg:sticky lg:top-6">
+        {!client && <div className="space-y-4 lg:sticky lg:top-6">
           <Card className="p-5">
             <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Your timer</div>
             <div className={`mt-2 font-mono text-4xl font-semibold tabular-nums ${running ? 'text-green-700' : d.my_timer.state === 'paused' ? 'text-amber-700' : 'text-slate-800'}`}>{clock(session)}</div>
             <div className="text-xs text-slate-500 mt-1">{running ? 'Running' : d.my_timer.state === 'paused' ? 'Paused, resume when you are back' : closed ? 'Completed' : 'Not started'}</div>
             <div className="mt-4 flex flex-wrap gap-2">
-              {closed && d.my_timer.state === 'idle' && <p className="w-full text-sm text-slate-500">This ticket is completed. Move it back to another status to start a timer.</p>}
-              {!closed && d.my_timer.state === 'idle' && <Button variant="primary" disabled={busy} onClick={() => ask('start')}><Play size={15} className="inline -mt-0.5 mr-1" />Start timer</Button>}
+              {closed && d.my_timer.state === 'idle' && <p className="w-full text-sm text-slate-500">This ticket is {t.status === 'closed' ? 'closed' : 'completed'}. Move it back to another status to start a timer.</p>}
+              {!closed && d.my_timer.state === 'idle' && !d.can.timer && <p className="w-full text-sm text-slate-500">Only the people assigned to this ticket can start its timer.</p>}
+              {!closed && d.my_timer.state === 'idle' && d.can.timer && <Button variant="primary" disabled={busy} onClick={() => ask('start')}><Play size={15} className="inline -mt-0.5 mr-1" />Start timer</Button>}
               {running && <Button disabled={busy} onClick={() => ask('pause')}><Pause size={15} className="inline -mt-0.5 mr-1" />Pause</Button>}
               {d.my_timer.state === 'paused' && <Button variant="primary" disabled={busy} onClick={() => ask('resume')}><Play size={15} className="inline -mt-0.5 mr-1" />Resume</Button>}
               {d.my_timer.state !== 'idle' && <Button variant="danger" disabled={busy} onClick={() => setStopping(true)}><Square size={14} className="inline -mt-0.5 mr-1" />Stop</Button>}
@@ -190,7 +200,7 @@ export default function TicketDetail() {
               </div>
             </Card>
           )}
-        </div>
+        </div>}
       </div>
 
       {asking && <TimerConfirm action={asking} ticket={t} session={session} other={other} onClose={() => setAsking(null)}

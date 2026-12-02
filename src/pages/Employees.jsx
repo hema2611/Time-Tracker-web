@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Plus, Pencil, Trash2, Upload, Copy } from 'lucide-react'
 import { api, apiUpload, fmtDate } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
-import { Card, Pill, Button, PageHeader, Input, Table, Modal, ConfirmDialog, Dropdown, DatePicker, Avatar } from '../components/ui.jsx'
+import { Card, Pill, Button, PageHeader, Input, Textarea, Table, Modal, ConfirmDialog, Dropdown, MultiSelect, DatePicker, Avatar } from '../components/ui.jsx'
+
+const ASSETS = [{ value: 'charger', label: 'Charger' }, { value: 'mouse', label: 'Mouse' }, { value: 'keyboard', label: 'Keyboard' }, { value: 'laptop_bag', label: 'Laptop bag' }]
+const MAX_FILE = 2 * 1024 * 1024
 import { useQuickAdd } from '../components/QuickAdd.jsx'
 
 // Stored as the short code; shown with the full name.
@@ -35,6 +38,7 @@ const ACCESS = [
 const accessLabel = v => ACCESS.find(a => a.v === v)?.label || v
 const blank = {
   emp_no: '', name: '', email: '', date_of_birth: '', blood_group: '', phone: '', emergency_contact: '',
+  emergency_contact_name: '', address: '', laptop_type: '', laptop_code: '', assets: [],
   aadhar_no: '', photo: '', role_id: '', join_date: '', last_date: '', status: 'active',
   email: '', access_role: '',
   bank_name: '', account_no: '', ifsc: '', branch_name: '',
@@ -154,6 +158,8 @@ function validateEmployee(f) {
   if (!f.blood_group) e.blood_group = 'Select a blood group.'
   if (!/^\d{10}$/.test(f.phone)) e.phone = 'Enter a 10-digit mobile number.'
   if (!/^\d{10}$/.test(f.emergency_contact)) e.emergency_contact = 'Enter a 10-digit mobile number.'
+  if (!f.emergency_contact_name.trim()) e.emergency_contact_name = 'Emergency contact name is required.'
+  if (!f.address.trim()) e.address = 'Address is required.'
   if (!/^\d{12}$/.test(f.aadhar_no)) e.aadhar_no = 'Enter a 12-digit Aadhaar number.'
   if (!f.role_id) e.role_id = 'Select a role.'
   if (!f.join_date) e.join_date = 'Join date is required.'
@@ -168,6 +174,8 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
   const [f, setF] = useState(() => {
     const init = { ...blank, ...emp, role_id: emp.role_id ?? '' }
     for (const k of Object.keys(blank)) if (init[k] == null) init[k] = ''
+    // stored as a JSON list
+    if (!Array.isArray(init.assets)) { try { init.assets = JSON.parse(init.assets || '[]') } catch { init.assets = [] } }
     return init
   })
   const [errors, setErrors] = useState({})
@@ -179,6 +187,7 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
   const pickPhoto = async e => {
     const file = e.target.files?.[0]
     if (!file) return
+    if (file.size > MAX_FILE) { e.target.value = ''; window.alert(`“${file.name}” is larger than 2 MB. Please choose a smaller photo.`); return }
     setUploading(true)
     try { const { photo } = await apiUpload('/employees/photo', file); set('photo', photo) }
     catch (x) { toast.error(x.message) }
@@ -238,8 +247,10 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
             <Dropdown label="Blood group" req value={f.blood_group} error={errors.blood_group} onChange={v => set('blood_group', v)} placeholder="Select blood group"
               options={BLOOD} />
             <Input label="Phone no" req inputMode="numeric" value={f.phone} error={errors.phone} onChange={e => set('phone', digits(e.target.value, 10))} placeholder="10-digit mobile" />
+            <Input label="Emergency contact name" req value={f.emergency_contact_name} error={errors.emergency_contact_name} onChange={e => set('emergency_contact_name', e.target.value)} placeholder="e.g. Father / spouse name" />
             <Input label="Emergency contact" req inputMode="numeric" value={f.emergency_contact} error={errors.emergency_contact} onChange={e => set('emergency_contact', digits(e.target.value, 10))} placeholder="10-digit mobile" />
-            <Input label="Aadhar no" req inputMode="numeric" value={f.aadhar_no} error={errors.aadhar_no} onChange={e => set('aadhar_no', digits(e.target.value, 12))} placeholder="12-digit Aadhaar" className="sm:col-span-2" />
+            <Input label="Aadhar no" req inputMode="numeric" value={f.aadhar_no} error={errors.aadhar_no} onChange={e => set('aadhar_no', digits(e.target.value, 12))} placeholder="12-digit Aadhaar" />
+            <Textarea label="Address" req rows={2} error={errors.address} value={f.address} onChange={e => set('address', e.target.value)} maxLength={500} placeholder="Door no, street, city, PIN code" className="sm:col-span-2" />
           </Section>
 
           <Section step="2" title="Professional Information">
@@ -257,6 +268,15 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
             <Input label="Account no" value={f.account_no} onChange={e => set('account_no', e.target.value)} placeholder="Account number" />
             <Input label="IFSC code" value={f.ifsc} onChange={e => set('ifsc', e.target.value.toUpperCase())} placeholder="e.g. HDFC0001234" />
             <Input label="Branch name" value={f.branch_name} onChange={e => set('branch_name', e.target.value)} placeholder="Branch" />
+          </Section>
+
+          <Section step="4" title="Assets (optional)">
+            <Dropdown label="Laptop" value={f.laptop_type} onChange={v => set('laptop_type', v)} placeholder="Select laptop"
+              options={[{ value: '', label: '—' }, { value: 'office', label: 'Office laptop' }, { value: 'personal', label: 'Personal laptop' }]} />
+            {f.laptop_type === 'office'
+              ? <Input label="System code" value={f.laptop_code} onChange={e => set('laptop_code', e.target.value)} maxLength={80} placeholder="e.g. service tag or asset code" />
+              : <div className="hidden sm:block" />}
+            <MultiSelect label="Other assets" value={f.assets} onChange={v => set('assets', v)} placeholder="Select assets" options={ASSETS} className="sm:col-span-2" />
           </Section>
         </div>
 

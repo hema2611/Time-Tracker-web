@@ -14,7 +14,7 @@ const STATUS = {
 }
 const SETTABLE = ['unpaid', 'pending', 'hold', 'paid']
 const MAX_FILES = 10
-const MAX_MB = 10
+const MAX_MB = 2
 const money = n => `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const size = b => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`)
 const isOk = f => /^image\//.test(f.type) || f.type === 'application/pdf'
@@ -175,7 +175,7 @@ function ClaimForm({ onClose, onSaved }) {
     const bad = picked.filter(x => !isOk(x))
     const big = picked.filter(x => isOk(x) && x.size > MAX_MB * 1024 * 1024)
     if (bad.length) toast.error(`${bad.map(x => x.name).join(', ')}: only images and PDFs can be attached.`)
-    if (big.length) toast.error(`${big.map(x => x.name).join(', ')}: each file must be ${MAX_MB} MB or smaller.`)
+    if (big.length) window.alert(`${big.map(x => x.name).join(", ")}: each file must be ${MAX_MB} MB or smaller.`)
     const good = picked.filter(x => isOk(x) && x.size <= MAX_MB * 1024 * 1024)
     setFiles(cur => {
       const next = [...cur, ...good.filter(g => !cur.some(c => c.name === g.name && c.size === g.size))]

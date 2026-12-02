@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer } from 'lucide-react'
+import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer, Mic, MicOff } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
 import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Input, Textarea, Table, Modal, Dropdown, MultiSelect, DatePicker, Avatar } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
-import { STATUSES, STATUS, TYPES, PRIORITIES, REPORTERS, TypeTag, PriorityTag, StatusTag, DueTag, dueInfo, dur, clock, fmtDT } from '../lib/tickets.jsx'
+import { STATUSES, CLIENT_STATUSES, clientStatus, STATUS, TYPES, PRIORITIES, REPORTERS, TypeTag, PriorityTag, StatusTag, DueTag, dueInfo, dur, clock, fmtDT } from '../lib/tickets.jsx'
 
 const opts = obj => Object.entries(obj).map(([value, x]) => ({ value, label: typeof x === 'string' ? x : x.label }))
 
@@ -23,6 +23,9 @@ export default function Tickets() {
   const [loading, setLoading] = useState(true)
   const [raising, setRaising] = useState(false)
   const [timers, setTimers] = useState([])
+  const { user } = useAuth()
+  // Clients see every ticket on their own projects, read only (they can raise new ones and comment).
+  const isClient = user?.role === 'client'
 
   const set = (k, v) => setF(s => ({ ...s, [k]: v }))
   useEffect(() => { localStorage.setItem('tickets.filters', JSON.stringify(f)) }, [f])
@@ -30,7 +33,7 @@ export default function Tickets() {
   useEffect(() => {
     api('/permissions/me').then(p => setPerms(p.modules?.tickets || {})).catch(() => {})
     api('/tickets/options').then(d => setProjects(d.projects)).catch(() => {})
-    api('/tickets/timers/mine').then(d => setTimers(d.timers)).catch(() => {})
+    if (!isClient) api('/tickets/timers/mine').then(d => setTimers(d.timers)).catch(() => {})
   }, [])
 
   const load = () => {
@@ -41,14 +44,16 @@ export default function Tickets() {
   useEffect(() => { const t = setTimeout(load, f.q ? 250 : 0); return () => clearTimeout(t) }, [f])
 
   const project = projects.find(p => String(p.id) === String(f.project_id))
-  const { user } = useAuth()
   // Only admins see everyone's tickets; everyone else sees the tickets assigned to them.
   const manager = user?.role === 'admin'
   // Admins/editors can switch Board ↔ List; everyone else always gets the board.
   const mode = manager ? view : 'board'
   // Drag only tickets you raised or are assigned to (users only see those anyway).
-  const canDrag = t => !manager || t.is_mine
-  const shown = mode === 'board' && f.status ? STATUSES.filter(s => s.v === f.status) : STATUSES
+  const canDrag = t => !isClient && (!manager || t.is_mine)
+  const LIST = isClient ? CLIENT_STATUSES : STATUSES
+  const shown = mode === 'board' && f.status ? LIST.filter(s => s.v === f.status) : LIST
+  const countOf = v => (isClient && v === 'in_progress' ? (data.counts.in_progress || 0) + (data.counts.in_testing || 0) : data.counts[v] ?? 0)
+  const colOf = t => (isClient ? clientStatus(t.status) : t.status)
   const [dragId, setDragId] = useState(null)
   const [over, setOver] = useState(null)
   const [moving, setMoving] = useState(null) // { t, to } waiting for confirmation
@@ -68,13 +73,14 @@ export default function Tickets() {
     const t = data.tickets.find(x => x.id === dragId)
     setDragId(null); setOver(null)
     if (!t || t.status === to) return
-    if (to === 'completed' || t.running_timers > 0) setMoving({ t, to })
+    if ((to === 'closed' || t.status === 'closed') && !manager) { toast.error('Only an admin or the client can close a ticket, and only an admin can reopen it.'); return }
+    if (to === 'completed' || to === 'closed' || t.running_timers > 0) setMoving({ t, to })
     else move(t, to)
   }
 
   return (
     <div>
-      <PageHeader title="Ticketing System" sub={project ? `${project.name} · tickets ${project.prefix}-1, ${project.prefix}-2 …` : 'Every change on a project is a ticket. Track it from open to completed, with the time spent.'}
+      <PageHeader title="Ticketing System" sub={project ? `${project.name} · tickets ${project.prefix}-${isClient ? 'C' : 'IMG'}-1, -2 …` : isClient ? 'Tickets on your projects: raise a new one and follow its progress.' : 'Every change on a project is a ticket. Track it from open to completed, with the time spent.'}
         actions={perms.create && <Button variant="primary" onClick={() => setRaising(true)}><Plus size={16} className="inline -mt-0.5 mr-1" />Raise ticket</Button>} />
 
       {timers.length > 0 && (
@@ -84,12 +90,12 @@ export default function Tickets() {
       )}
 
       {/* Status counts */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        {STATUSES.map(s => (
+      <div className={`grid grid-cols-2 gap-3 mb-4 ${LIST.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
+        {LIST.map(s => (
           <button key={s.v} type="button" onClick={() => set('status', f.status === s.v ? '' : s.v)} aria-pressed={f.status === s.v}
             className={`text-left rounded-2xl border p-4 transition ${f.status === s.v ? 'border-indigo-600 ring-2 ring-indigo-200' : 'border-slate-200 hover:border-slate-300'} bg-surface`}>
             <div className="flex items-center gap-2 text-sm font-medium text-slate-600"><span className={`w-2 h-2 rounded-full ${s.dot}`} />{s.label}</div>
-            <div className="text-2xl font-semibold tabular-nums text-slate-900 mt-1">{data.counts[s.v] ?? 0}</div>
+            <div className="text-2xl font-semibold tabular-nums text-slate-900 mt-1">{countOf(s.v)}</div>
           </button>
         ))}
       </div>
@@ -101,7 +107,9 @@ export default function Tickets() {
         <Dropdown className="w-40" value={f.sort} onChange={v => set('sort', v)}
           options={[{ value: 'desc', label: 'Newest first' }, { value: 'asc', label: 'Oldest first' }]} />
         <Dropdown className="w-40" value={f.type} onChange={v => set('type', v)} placeholder="All types" options={[{ value: '', label: 'All types' }, ...opts(TYPES)]} />
-        <Dropdown className="w-40" value={f.status} onChange={v => set('status', v)} placeholder="All status" options={[{ value: '', label: 'All status' }, ...STATUSES.map(s => ({ value: s.v, label: s.label }))]} />
+        <Dropdown className="w-40" value={f.status} onChange={v => set('status', v)} placeholder="All status" options={[{ value: '', label: 'All status' }, ...LIST.map(s => ({ value: s.v, label: s.label }))]} />
+        {manager && <Dropdown className="w-44" value={f.source || ''} onChange={v => set('source', v)} placeholder="Client & internal"
+          options={[{ value: '', label: 'Client & internal' }, { value: 'client', label: 'Client tickets' }, { value: 'internal', label: 'Internal tickets' }]} />}
         <Dropdown className="w-40" value={f.priority} onChange={v => set('priority', v)} placeholder="All priorities" options={[{ value: '', label: 'All priorities' }, ...opts(PRIORITIES)]} />
         <Dropdown className="w-40" value={f.due || ''} onChange={v => set('due', v)} placeholder="Any due date"
           options={[{ value: '', label: 'Any due date' }, { value: 'overdue', label: 'Overdue' }, { value: 'nodue', label: 'No due date' }]} />
@@ -112,7 +120,7 @@ export default function Tickets() {
         </label>
         {manager && <button type="button" onClick={() => set('mine', f.mine ? '' : '1')} aria-pressed={!!f.mine}
           className={`px-3 py-2 rounded-xl border text-sm font-medium transition ${f.mine ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>Mine</button>}
-        {mode === 'board' && <span className="ml-auto text-xs text-slate-500 inline-flex items-center gap-1.5"><Move size={13} />{manager ? 'Drag your own tickets to change their status' : 'Drag a card to another column to change its status'}</span>}
+        {mode === 'board' && !isClient && <span className="ml-auto text-xs text-slate-500 inline-flex items-center gap-1.5"><Move size={13} />{manager ? 'Drag your own tickets to change their status' : 'Drag a card to another column to change its status'}</span>}
         {manager && (
           <div className={`${mode === 'board' ? '' : 'ml-auto'} inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm`}>
             {[{ v: 'board', icon: LayoutGrid, label: 'Board' }, { v: 'list', icon: List, label: 'List' }].map(o => (
@@ -125,9 +133,9 @@ export default function Tickets() {
 
       {loading && !data.tickets.length ? <Card className="p-8 text-center text-slate-400">Loading…</Card>
         : mode === 'board' ? (
-          <div className={`grid gap-3 ${shown.length === 1 ? '' : 'grid-cols-4'}`}>
+          <div className={`grid gap-3 ${shown.length === 1 ? '' : shown.length === 5 ? 'grid-cols-5' : 'grid-cols-4'}`}>
             {shown.map(s => {
-              const list = data.tickets.filter(t => t.status === s.v)
+              const list = data.tickets.filter(t => colOf(t) === s.v)
               return (
                 <div key={s.v} onDragOver={e => { if (dragId) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over !== s.v) setOver(s.v) } }}
                   onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(o => (o === s.v ? null : o)) }}
@@ -143,7 +151,11 @@ export default function Tickets() {
                         className={`w-full text-left rounded-xl border ${dueInfo(t)?.overdue ? 'border-red-400 ring-1 ring-red-200' : 'border-slate-200'} bg-surface p-3 shadow-sm hover:border-indigo-300 hover:shadow transition ${canDrag(t) ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${dragId === t.id ? 'opacity-40' : ''}`}>
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-sm font-semibold text-indigo-600 inline-flex items-center gap-1.5">{t.ticket_no}{t.running_timers > 0 && <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" title="Timer running" />}</span>
-                          <PriorityTag priority={t.priority} />
+                          <span className="inline-flex items-center gap-1">
+                            {isClient && t.status === 'in_testing' && <span className="rounded-md bg-green-100 text-green-700 px-1.5 py-0.5 text-[11px] font-semibold">Testing</span>}
+                            {!isClient && t.source === 'client' && <span className="rounded-md bg-violet-tint text-violet-strong px-1.5 py-0.5 text-[11px] font-semibold">Client</span>}
+                            {!isClient && <PriorityTag priority={t.priority} />}
+                          </span>
                         </div>
                         <div className="mt-1 text-sm font-medium text-slate-800 line-clamp-2">{t.title}</div>
                         <div className="mt-1.5 inline-block max-w-full truncate rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600" title={t.project_name}>{t.project_name}</div>
@@ -172,7 +184,7 @@ export default function Tickets() {
               <Table head={['Ticket', 'Title', 'Project', 'Assigned', 'Type', 'Priority', 'Status', 'Time', 'Raised']}>
                 {data.tickets.map(t => (
                   <tr key={t.id} onClick={() => nav(`/tickets/${t.id}`)} className={`cursor-pointer ${dueInfo(t)?.overdue ? 'bg-red-50/60 hover:bg-red-50 shadow-[inset_3px_0_0_#ef4444]' : 'hover:bg-slate-50'}`}>
-                    <td className="font-semibold text-indigo-600 whitespace-nowrap">{t.ticket_no}</td>
+                    <td className="font-semibold text-indigo-600 whitespace-nowrap">{t.ticket_no}{t.source === 'client' && <span className="ml-1.5 rounded-md bg-violet-tint text-violet-strong px-1.5 py-0.5 text-[11px] font-semibold">Client</span>}</td>
                     <td className="max-w-[320px]"><div className="truncate text-slate-800 font-medium">{t.title}</div><DueTag t={t} /></td>
                     <td className="text-slate-600 whitespace-nowrap">{t.project_name}</td>
                     <td>{t.assignees.length ? <div className="flex -space-x-1.5">{t.assignees.slice(0, 4).map(a => <span key={a.id} title={a.name} className="rounded-full ring-2 ring-surface"><Avatar photo={a.photo} name={a.name} size={24} /></span>)}</div> : <span className="text-slate-400">—</span>}</td>
@@ -189,7 +201,7 @@ export default function Tickets() {
         )}
 
       {moving && <CompleteDialog {...moving} onClose={() => setMoving(null)} onConfirm={async () => { if (await move(moving.t, moving.to)) setMoving(null) }} />}
-      {raising && <RaiseTicket projects={projects} defaultProject={f.project_id} onClose={() => setRaising(false)} onSaved={t => { setRaising(false); toast.success(`Ticket ${t.ticket_no} raised.`); if (manager) nav(`/tickets/${t.id}`); else load() }} />}
+      {raising && <RaiseTicket client={isClient} projects={projects} defaultProject={f.project_id} onClose={() => setRaising(false)} onSaved={t => { setRaising(false); toast.success(`Ticket ${t.ticket_no} raised.`); if (manager || isClient) nav(`/tickets/${t.id}`); else load() }} />}
     </div>
   )
 }
@@ -211,6 +223,7 @@ function ActiveTimer({ t, onOpen }) {
 
 /* ---------- Raise ticket ---------- */
 
+export const MAX_FILE = 2 * 1024 * 1024
 const FILE_OK = /^(image\/|application\/pdf$|application\/vnd\.ms-excel$|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet$|text\/csv$)/
 export const fileIcon = mime => (mime?.startsWith('image/') ? ImageIcon : mime === 'application/pdf' ? FileText : Sheet)
 const size = b => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`)
@@ -222,8 +235,11 @@ export function AttachPicker({ files, setFiles, links, setLinks, error }) {
   const [drag, setDrag] = useState(false)
   const add = list => {
     const all = [...list]
-    const bad = all.filter(x => !FILE_OK.test(x.type) || x.size > 15 * 1048576)
-    if (bad.length) toast.error(`${bad.map(x => x.name).join(', ')}: only images, PDF or Excel up to 15 MB.`)
+    const big = all.filter(x => x.size > MAX_FILE)
+    if (big.length) window.alert(`${big.map(x => x.name).join(', ')} ${big.length === 1 ? 'is' : 'are'} larger than 2 MB. Each file must be 2 MB or smaller.`)
+    const bad = all.filter(x => !FILE_OK.test(x.type) && !big.includes(x))
+    if (bad.length) toast.error(`${bad.map(x => x.name).join(', ')}: only images, PDF or Excel files.`)
+    bad.push(...big)
     setFiles(cur => [...cur, ...all.filter(x => !bad.includes(x) && !cur.some(c => c.name === x.name && c.size === x.size))].slice(0, 10))
   }
   return (
@@ -233,7 +249,7 @@ export function AttachPicker({ files, setFiles, links, setLinks, error }) {
         className={`w-full rounded-xl border-2 border-dashed px-4 py-4 text-center transition ${drag ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50'}`}>
         <Upload size={18} className="mx-auto text-slate-400 mb-1" />
         <div className="text-sm text-slate-700"><b className="text-indigo-600">Choose files</b> or drop them here</div>
-        <div className="text-xs text-slate-400">Images, PDF or Excel · up to 10 files · 15 MB each</div>
+        <div className="text-xs text-slate-400">Images, PDF or Excel · up to 10 files · 2 MB each</div>
       </button>
       <input ref={input} type="file" multiple accept="image/*,application/pdf,.xls,.xlsx,.csv" className="hidden" onChange={e => { add(e.target.files); e.target.value = '' }} />
       {files.map((x, i) => {
@@ -270,7 +286,7 @@ export async function sendForm(path, fd) {
   return data
 }
 
-function RaiseTicket({ projects: initialProjects, defaultProject, onClose, onSaved }) {
+function RaiseTicket({ client, projects: initialProjects, defaultProject, onClose, onSaved }) {
   const [projects, setProjects] = useState(initialProjects)
   const [f, setF] = useState({ project_id: defaultProject || '', title: '', description: '', type: 'bug', priority: 'medium', reported_by: 'client', reporter_name: '', due_date: '', assignee_ids: [] })
   const [employees, setEmployees] = useState([])
@@ -283,6 +299,8 @@ function RaiseTicket({ projects: initialProjects, defaultProject, onClose, onSav
   const qa = useQuickAdd() // "+ Add new project / employee" inside the dropdowns
   const set = (k, v) => { setF(s => ({ ...s, [k]: v })); setErrors(e => (e[k] ? { ...e, [k]: undefined } : e)) }
   const project = projects.find(p => String(p.id) === String(f.project_id))
+  // A client with one project gets it picked already.
+  useEffect(() => { if (client && !f.project_id && projects.length === 1) set('project_id', projects[0].id) }, [client, projects])
 
   const submit = async e => {
     e.preventDefault()
@@ -293,7 +311,9 @@ function RaiseTicket({ projects: initialProjects, defaultProject, onClose, onSav
     if (ls.some(l => !isUrl(l))) errs.links = 'Each link must start with https://'
     if (Object.keys(errs).length) { setErrors(errs); return }
     const fd = new FormData()
-    Object.entries(f).forEach(([k, v]) => fd.append(k, k === 'assignee_ids' ? JSON.stringify(v.map(Number)) : typeof v === 'string' ? v.trim() : v))
+    // Clients send project, issue, details and type only; the server fills in the rest.
+    Object.entries(f).filter(([k]) => !client || ['project_id', 'title', 'description', 'type'].includes(k))
+      .forEach(([k, v]) => fd.append(k, k === 'assignee_ids' ? JSON.stringify(v.map(Number)) : typeof v === 'string' ? v.trim() : v))
     fd.append('links', JSON.stringify(ls))
     files.forEach(x => fd.append('files', x))
     setBusy(true)
@@ -305,9 +325,19 @@ function RaiseTicket({ projects: initialProjects, defaultProject, onClose, onSav
       <form onSubmit={submit} noValidate className="p-5 space-y-4">
         <Dropdown label="Project" required value={f.project_id} error={errors.project_id} onChange={v => set('project_id', v)} placeholder="Select a project"
           options={projects.map(p => ({ value: p.id, label: `${p.name} (${p.prefix})` }))}
-          {...qa.props('project', async id => { await loadOptions(); set('project_id', id) })} />
+          {...(client ? {} : qa.props('project', async id => { await loadOptions(); set('project_id', id) }))} />
         <Input label="Issue" req value={f.title} error={errors.title} onChange={e => set('title', e.target.value)} maxLength={200} placeholder="e.g. SAP data sync failure" />
-        <Textarea label="Details (optional)" rows={4} value={f.description} onChange={e => set('description', e.target.value)} maxLength={5000} placeholder="Steps to reproduce, what was expected, what happened…" />
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-xs font-medium text-slate-600">Details (optional)</span>
+            <VoiceInput onText={t => setF(s => ({ ...s, description: (s.description ? `${s.description.replace(/\s+$/, '')} ` : '') + t }))} />
+          </div>
+          <Textarea rows={4} value={f.description} onChange={e => set('description', e.target.value)} maxLength={5000} placeholder="Steps to reproduce, what was expected, what happened…" />
+          <p className="mt-1 text-xs text-slate-500 flex items-center gap-1.5"><Mic size={12} className="shrink-0" />Prefer to speak? Click Voice and describe the issue; your words will be typed into the details for you. Click again when you have finished.</p>
+        </div>
+        {client ? (
+          <Dropdown label="Type" value={f.type} onChange={v => set('type', v)} options={opts(TYPES)} className="sm:w-1/2" />
+        ) : <>
         <div className="grid sm:grid-cols-3 gap-3">
           <Dropdown label="Type" value={f.type} onChange={v => set('type', v)} options={opts(TYPES)} />
           <Dropdown label="Priority" value={f.priority} onChange={v => set('priority', v)} options={opts(PRIORITIES)} />
@@ -320,6 +350,7 @@ function RaiseTicket({ projects: initialProjects, defaultProject, onClose, onSav
         <MultiSelect label="Assign to (optional)" value={f.assignee_ids} onChange={v => set('assignee_ids', v)} placeholder="Select employees"
           options={employees.map(e => ({ value: e.id, label: e.role_name ? `${e.name} · ${e.role_name}` : e.name }))}
           {...qa.props('employee', async id => { await loadOptions(); setF(s => ({ ...s, assignee_ids: [...s.assignee_ids, id] })) })} />
+        </>}
         <div>
           <span className="block text-xs font-medium text-slate-600 mb-1">Attachments (optional)</span>
           <AttachPicker files={files} setFiles={setFiles} links={links} setLinks={setLinks} error={errors.links} />
@@ -334,16 +365,83 @@ function RaiseTicket({ projects: initialProjects, defaultProject, onClose, onSav
   )
 }
 
+// Voice typing for every browser.
+// Chrome / Edge: the browser's own live recogniser. Everything else (Firefox, Safari, iPhone…):
+// record with the microphone, then our server turns the recording into text.
+const MAX_REC_MS = 2 * 60 * 1000
+export function VoiceInput({ onText }) {
+  const Native = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
+  const canRecord = typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof window.MediaRecorder !== 'undefined'
+  const rec = useRef(null)
+  const timer = useRef(null)
+  const [state, setState] = useState('idle') // idle | listening | working
+  useEffect(() => () => { clearTimeout(timer.current); try { rec.current?.abort?.() } catch {} try { rec.current?.stop?.() } catch {} }, [])
+  const micError = e => toast.error(e?.name === 'NotAllowedError' || e?.error === 'not-allowed' || e?.error === 'service-not-allowed'
+    ? 'Allow microphone access in the browser to use voice typing.' : e?.name === 'NotFoundError' ? 'No microphone found on this device.' : 'Voice typing stopped. Please try again.')
+  const add = t => { t = (t || '').trim(); if (t) onText(t.charAt(0).toUpperCase() + t.slice(1)) }
+
+  const startNative = () => {
+    const r = new Native()
+    r.lang = 'en-IN'; r.continuous = true; r.interimResults = false
+    r.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) add(e.results[i][0].transcript) }
+    r.onerror = e => { if (e.error === 'no-speech') toast.error('No speech heard. Click the microphone and try again.'); else if (e.error !== 'aborted') micError(e) }
+    r.onend = () => setState('idle')
+    rec.current = r
+    try { r.start(); setState('listening') } catch { setState('idle') }
+  }
+
+  const startRecording = async () => {
+    let stream
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }) } catch (e) { micError(e); return }
+    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(t => window.MediaRecorder.isTypeSupported?.(t))
+    const mr = new window.MediaRecorder(stream, type ? { mimeType: type } : undefined)
+    const chunks = []
+    mr.ondataavailable = e => { if (e.data?.size) chunks.push(e.data) }
+    mr.onstop = async () => {
+      clearTimeout(timer.current)
+      stream.getTracks().forEach(t => t.stop())
+      const blob = new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' })
+      if (blob.size < 1000) { setState('idle'); toast.error('No speech heard. Click the microphone and try again.'); return }
+      setState('working')
+      try {
+        const fd = new FormData()
+        fd.append('audio', blob, `voice.${/mp4/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : 'webm'}`)
+        const { text } = await sendForm('/tickets/voice', fd)
+        if (text) add(text); else toast.error('No speech heard. Click the microphone and try again.')
+      } catch (x) { toast.error(x.message) } finally { setState('idle') }
+    }
+    rec.current = mr
+    mr.start()
+    setState('listening')
+    timer.current = setTimeout(() => { if (mr.state === 'recording') mr.stop() }, MAX_REC_MS) // at most 2 minutes per recording
+  }
+
+  if (!Native && !canRecord) return <span className="text-[11px] text-slate-400">Voice typing needs microphone access, which this browser does not allow.</span>
+  const toggle = () => {
+    if (state === 'working') return
+    if (state === 'listening') { try { rec.current?.stop() } catch {} return }
+    if (Native) startNative(); else startRecording()
+  }
+  return (
+    <button type="button" onClick={toggle} aria-pressed={state === 'listening'} disabled={state === 'working'} title={state === 'listening' ? 'Stop voice typing' : 'Speak to type'}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium border transition disabled:opacity-70 ${state === 'listening' ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200 text-indigo-600 hover:bg-indigo-50'}`}>
+      {state === 'listening' ? <><span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" /><MicOff size={13} />{Native ? 'Listening…' : 'Recording…'} click to stop</>
+        : state === 'working' ? <><span className="w-3 h-3 rounded-full border-2 border-indigo-300 border-t-indigo-600 animate-spin" />Converting to text…</>
+        : <><Mic size={13} />Voice</>}
+    </button>
+  )
+}
+
 // Asked before a ticket is moved to Completed.
 // Also asked for any move while a timer is running, since the move stops it.
 function CompleteDialog({ t, to, onClose, onConfirm }) {
   const [busy, setBusy] = useState(false)
   const from = STATUS[t.status]?.label || t.status
   const toLabel = STATUS[to]?.label || to
-  const done = to === 'completed'
+  const done = to === 'completed' || to === 'closed'
   const timer = t.running_timers > 0
   return (
-    <Modal title={done ? `Mark ${t.ticket_no} as completed?` : `Move ${t.ticket_no} to ${toLabel}?`} sub={t.title} onClose={busy ? () => {} : onClose} size="max-w-md">
+    <Modal title={done ? `Mark ${t.ticket_no} as ${toLabel.toLowerCase()}?` : `Move ${t.ticket_no} to ${toLabel}?`} sub={t.title} onClose={busy ? () => {} : onClose} size="max-w-md">
       <div className="p-5 space-y-4">
         <div className="flex items-center gap-2 text-sm"><StatusTag status={t.status} /><span className="text-slate-400">→</span><StatusTag status={to} /></div>
         <p className="text-sm text-slate-600">
@@ -354,7 +452,7 @@ function CompleteDialog({ t, to, onClose, onConfirm }) {
         </p>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose} disabled={busy}>Keep {from}</Button>
-          <Button variant="primary" disabled={busy} autoFocus onClick={async () => { setBusy(true); await onConfirm(); setBusy(false) }}>{busy ? 'Moving…' : done ? 'Yes, mark completed' : `Yes, move to ${toLabel}`}</Button>
+          <Button variant="primary" disabled={busy} autoFocus onClick={async () => { setBusy(true); await onConfirm(); setBusy(false) }}>{busy ? 'Moving…' : done ? `Yes, mark ${toLabel.toLowerCase()}` : `Yes, move to ${toLabel}`}</Button>
         </div>
       </div>
     </Modal>

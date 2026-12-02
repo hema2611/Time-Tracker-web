@@ -7,7 +7,12 @@ export const STATUSES = [
   { v: 'in_progress', label: 'In Progress', col: 'bg-amber-50', dot: 'bg-amber-600', pill: 'bg-amber-100 text-amber-700' },
   { v: 'in_testing', label: 'In Testing', col: 'bg-green-50', dot: 'bg-green-500', pill: 'bg-green-100 text-green-700' },
   { v: 'completed', label: 'Completed', col: 'bg-slate-50', dot: 'bg-slate-500', pill: 'bg-slate-100 text-slate-700' },
+  { v: 'closed', label: 'Closed', col: 'bg-slate-100', dot: 'bg-slate-800', pill: 'bg-slate-200 text-slate-800' },
 ]
+// What clients see: In Testing is shown inside In Progress (with a Testing badge).
+export const CLIENT_STATUSES = STATUSES.filter(s => s.v !== 'in_testing')
+export const clientStatus = v => (v === 'in_testing' ? 'in_progress' : v)
+export const DONE = ['completed', 'closed']
 export const STATUS = Object.fromEntries(STATUSES.map(s => [s.v, s]))
 
 export const TYPES = {
@@ -58,7 +63,7 @@ export const StatusTag = ({ status }) => {
 // Due state for open / in-progress / testing tickets (completed ones never go overdue).
 // days < 0: overdue by -days; 0: due today; > 0: due in days. null when no due date or completed.
 export const dueInfo = t => {
-  if (!t?.due_date || t.status === 'completed') return null
+  if (!t?.due_date || ['completed', 'closed'].includes(t.status)) return null
   const [y, m, d] = String(t.due_date).slice(0, 10).split('-').map(Number)
   const now = new Date()
   const days = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000)

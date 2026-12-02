@@ -36,7 +36,8 @@ export default function App() {
   if (!user) return <Login />
   if (user.mustChangePassword) return <ChangePassword />
   const admin = user.role === 'admin'
-  const home = admin ? '/employees' : user.role === 'client' ? '/projects' : '/attendance'
+  const client = user.role === 'client'
+  const home = admin ? '/employees' : client ? '/tickets' : '/attendance'
 
   // Phones get the mobile app (own screens and tabs). Clients keep the normal pages.
   if (phone && user.role !== 'client') return <><Toaster /><MobileApp /></>
@@ -48,15 +49,16 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<Navigate to={home} replace />} />
           {admin && <Route path="/employees" element={<Employees />} />}
-          <Route path="/roles" element={<Roles />} />
-          <Route path="/projects" element={<Projects />} />
-          <Route path="/project-repository" element={<ProjectRepository />} />
-          <Route path="/holiday-calendar" element={<HolidayCalendar />} />
-          <Route path="/events" element={<Events />} />
+          {/* Clients get the Ticketing System only. */}
+          {!client && <Route path="/roles" element={<Roles />} />}
+          {!client && <Route path="/projects" element={<Projects />} />}
+          {!client && <Route path="/project-repository" element={<ProjectRepository />} />}
+          {!client && <Route path="/holiday-calendar" element={<HolidayCalendar />} />}
+          {!client && <Route path="/events" element={<Events />} />}
           {user.role !== 'client' && <Route path="/attendance" element={<Attendance />} />}
           {user.role !== 'client' && <Route path="/leave" element={<LeavePermission />} />}
-          {user.role !== 'client' && <Route path="/tickets" element={<Tickets />} />}
-          {user.role !== 'client' && <Route path="/tickets/:id" element={<TicketDetail />} />}
+          <Route path="/tickets" element={<Tickets />} />
+          <Route path="/tickets/:id" element={<TicketDetail />} />
           {user.role !== 'client' && <Route path="/work-allotment" element={<WorkAllotment />} />}
           {user.role !== 'client' && <Route path="/reimbursements" element={<Reimbursements />} />}
           <Route path="*" element={<Navigate to={home} replace />} />

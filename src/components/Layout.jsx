@@ -64,7 +64,7 @@ export default function Layout() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('nav.collapsed') === 'true')
   useEffect(() => { api('/permissions/me').then(setPermissions).catch(() => setPermissions({ modules: {} })) }, [user?.id])
   const groups = GROUPS
-    .map(g => ({ ...g, items: g.items.filter(i => (!g.team || user.role !== 'client') && permissions?.modules?.[i.permission]?.view) }))
+    .map(g => ({ ...g, items: g.items.filter(i => (user.role !== 'client' || i.permission === 'tickets') && permissions?.modules?.[i.permission]?.view) }))
     .filter(g => g.items.length)
 
   // Which groups are expanded; remembered on this computer. Default: all open.

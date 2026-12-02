@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../auth.jsx'
 import { Link } from 'react-router-dom'
-import { Plus, Pencil, Trash2, X, Briefcase, Globe, Smartphone, ListChecks, Play, Pause, Square, Timer, Ticket, ClipboardCheck, Send } from 'lucide-react'
+import { Plus, Pencil, Trash2, X, Copy, Layers, Building2, Briefcase, Globe, Smartphone, ListChecks, Play, Pause, Square, Timer, Ticket, ClipboardCheck, Send } from 'lucide-react'
 import { api, fmtDate, toDate } from '../lib/api.js'
 import { dur, clock } from '../lib/tickets.jsx'
 import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Input, Modal, ConfirmDialog, Dropdown, MultiSelect, Avatar, DatePicker } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
 
-const TEAM_ICON = { website: Globe, application: Smartphone }
+const TEAM_ICON = { website: Globe, application: Smartphone, both: Layers, administration: Building2 }
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const blankItem = () => ({ key: Math.random().toString(36).slice(2), project_id: '', employee_ids: [], works: [''] })
 
@@ -24,6 +24,7 @@ export default function WorkAllotment() {
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(null)
   const [confirming, setConfirming] = useState(null)
+  const [selfOpen, setSelfOpen] = useState(false)
 
   useEffect(() => { api('/permissions/me').then(p => setPerms(p.modules?.work_allotment || {})).catch(() => {}) }, [])
   const { user } = useAuth()
@@ -73,7 +74,7 @@ export default function WorkAllotment() {
   }
   const remove = a => setConfirming({
     title: 'Remove this allotment?',
-    message: `The ${teams[a.team]} allotment with ${a.items.length} project${a.items.length === 1 ? '' : 's'} will be removed for everyone on it, together with the time recorded on it and any EODs. Running timers stop.`,
+    message: `The ${teams[a.team] || 'No team'} allotment with ${a.items.length} project${a.items.length === 1 ? '' : 's'} will be removed for everyone on it, together with the time recorded on it and any EODs. Running timers stop.`,
     confirmLabel: 'Remove',
     onConfirm: async () => {
       try { await api(`/work-allotments/${a.id}`, { method: 'DELETE' }); toast.success('Allotment removed.'); load() }
@@ -112,7 +113,11 @@ export default function WorkAllotment() {
           <Card className="p-10 text-center">
             <Briefcase size={28} className="mx-auto text-slate-400 mb-2" />
             <p className="text-slate-500">{date === todayISO() ? (manager && scope === 'all' ? 'No work allotted today.' : 'No work allotted to you today.') : `No allotments on ${fmtDate(date)}.`}</p>
-            {perms.create && date === todayISO() && <p className="text-sm text-slate-400 mt-1">Use <b>Allot work</b> above.</p>}
+            {perms.create && date === todayISO() && manager && <p className="text-sm text-slate-400 mt-1">Use <b>Allot work</b> above.</p>}
+            {!manager && date === todayISO() && <>
+              <p className="text-sm text-slate-400 mt-1">Working on something today? Add it yourself so your time and EOD are recorded.</p>
+              <Button variant="primary" className="mt-4" onClick={() => setSelfOpen(true)}><Plus size={16} className="inline -mt-0.5 mr-1" />Allot yourself</Button>
+            </>}
           </Card>
         ) : group === 'employee' ? <ByEmployee rows={rows} teams={teams} onEdit={edit} onRemove={removeFrom} />
         : group === 'project' ? <ByProject rows={rows} teams={teams} onEdit={edit} onRemove={removeItem} me={user} onChanged={load} /> : (
@@ -124,7 +129,7 @@ export default function WorkAllotment() {
                   <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200">
                     <span className="w-9 h-9 rounded-xl grid place-items-center bg-indigo-50 text-indigo-600 shrink-0"><Icon size={17} /></span>
                     <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-slate-800">{teams[a.team]}</div>
+                      <div className="font-semibold text-slate-800">{teams[a.team] || 'No team'}</div>
                       <div className="text-xs text-slate-500">{fmtDate(a.created_at)}{a.created_by_name ? ` · by ${a.created_by_name}` : ''} · {a.items.length} project{a.items.length === 1 ? '' : 's'}</div>
                     </div>
                     {!a.is_today && <span className="text-xs text-slate-400" title="Past allotments cannot be changed">Locked</span>}
@@ -162,6 +167,7 @@ export default function WorkAllotment() {
           </div>
         )}
 
+      {selfOpen && <SelfAllotForm onClose={() => setSelfOpen(false)} onSaved={() => { setSelfOpen(false); load() }} />}
       {editing && <AllotForm item={editing} teams={teams} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
       {confirming && <ConfirmDialog {...confirming} onClose={() => setConfirming(null)} />}
     </div>
@@ -214,9 +220,41 @@ function AllotForm({ item, teams, onClose, onSaved }) {
 
   const allTaken = opts.projects.length > 0 && items.length >= opts.projects.length
 
+  // New allotment: copy yesterday's (or the last day in the past week that has one), then edit freely.
+  const [copying, setCopying] = useState(false)
+  const copyYesterday = async () => {
+    setCopying(true)
+    try {
+      for (let back = 1; back <= 7; back++) {
+        const d = new Date(); d.setDate(d.getDate() - back)
+        const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+        const { allotments } = await api(`/work-allotments?date=${day}${team ? `&team=${team}` : ''}`)
+        if (!allotments?.length) continue
+        const seen = new Set(), copied = []
+        for (const a of allotments) for (const i of a.items) {
+          if (seen.has(i.project_id)) continue
+          seen.add(i.project_id)
+          copied.push({ key: Math.random().toString(36).slice(2), project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works.length ? [...i.works] : [''] })
+        }
+        if (!copied.length) continue
+        if (!team) setTeam(allotments[0].team)
+        setItems(copied); setErrors({})
+        toast.success(back === 1 ? `Copied yesterday's allotment (${copied.length} project${copied.length === 1 ? '' : 's'}). Change anything before saving.` : `Nothing yesterday, so copied ${fmtDate(day)} (${copied.length} project${copied.length === 1 ? '' : 's'}).`)
+        return
+      }
+      toast.error('No allotment found in the last 7 days to copy.')
+    } catch (x) { toast.error(x.message) } finally { setCopying(false) }
+  }
+
   return (
     <Modal title={item.id ? 'Edit allotment' : 'Allot work'} sub="Pick the team, then a project, its employees and the works. Add more projects below." onClose={onClose} size="max-w-3xl">
       <form onSubmit={submit} noValidate className="p-5 space-y-4">
+        {!item.id && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2.5">
+            <span className="text-sm text-slate-600">Clone yesterday's allotment, then change only what's different.</span>
+            <Button type="button" onClick={copyYesterday} disabled={copying}><Copy size={14} className="inline -mt-0.5 mr-1" />{copying ? 'Cloning…' : 'Clone yesterday'}</Button>
+          </div>
+        )}
         <Dropdown label="Team" required value={team} error={errors.team} onChange={v => { setTeam(v); clear('team') }} placeholder="Select a team"
           options={Object.entries(teams).map(([v, label]) => ({ value: v, label }))} />
 
@@ -303,7 +341,7 @@ function ByEmployee({ rows, teams, onEdit, onRemove }) {
                         <div className="font-medium text-slate-800">{j.project}</div>
                         {j.client && <div className="text-xs text-slate-500">{j.client}</div>}
                       </div>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 text-indigo-700 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap"><Icon size={12} />{teams[j.team]}</span>
+                      <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 text-indigo-700 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap"><Icon size={12} />{teams[j.team] || 'No team'}</span>
                       {j.a.can_edit ? <>
                         <button onClick={() => onEdit(j.a)} className="text-slate-400 hover:text-indigo-600 p-1 -mt-0.5" title="Edit this allotment"><Pencil size={15} /></button>
                         <button onClick={() => onRemove(j.a, j.i, p)} className="text-slate-400 hover:text-red-600 p-1 -mt-0.5" title={`Remove ${p.name} from this project`}><Trash2 size={15} /></button>
@@ -356,7 +394,7 @@ function ByProject({ rows, teams, onEdit, onRemove, me, onChanged }) {
                           <span key={e.id} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 pl-0.5 pr-2.5 py-0.5 text-sm text-slate-700"><Avatar photo={e.photo} name={e.name} size={22} />{e.name}</span>
                         ))}
                       </div>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 text-indigo-700 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap"><Icon size={12} />{teams[a.team]}</span>
+                      <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 text-indigo-700 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap"><Icon size={12} />{teams[a.team] || 'No team'}</span>
                       {a.can_edit ? <>
                         <button onClick={() => onEdit(a)} className="text-slate-400 hover:text-indigo-600 p-1 -mt-0.5" title="Edit this allotment"><Pencil size={15} /></button>
                         <button onClick={() => onRemove(a, i)} className="text-slate-400 hover:text-red-600 p-1 -mt-0.5" title="Remove this project from the allotment"><Trash2 size={15} /></button>
@@ -365,7 +403,7 @@ function ByProject({ rows, teams, onEdit, onRemove, me, onChanged }) {
                     <ul className="mt-2 space-y-1">
                       {i.works.map((w, k) => <li key={k} className="flex gap-2 text-sm text-slate-700"><ListChecks size={15} className="text-indigo-600 shrink-0 mt-0.5" /><span className="whitespace-pre-line">{w}</span></li>)}
                     </ul>
-                    {a.created_by_name && <div className="mt-1.5 text-xs text-slate-400">Allotted by {a.created_by_name}</div>}
+                    {a.created_by_name && <div className="mt-1.5 text-xs text-slate-400">{a.self_allotted ? "Self-allotted" : `Allotted by ${a.created_by_name}`}</div>}
                     <div className="mt-3 space-y-3">
                       {i.employees.map(e => <ProjectWork key={e.id} a={a} i={i} e={e} mine={e.user_id === me?.id} showName={i.employees.length > 1 || e.user_id !== me?.id} onChanged={onChanged} />)}
                     </div>
@@ -497,6 +535,86 @@ function EodDialog({ a, i, onClose, onDone }) {
       </div>
       {confirm && <ConfirmDialog title="Submit EOD?" message={`${filled.length} point${filled.length === 1 ? '' : 's'} for ${i.project_name}. You won't be able to change it or start this task again today.`} confirmLabel="Submit" tone="warn"
         onConfirm={submit} onClose={() => setConfirm(false)} />}
+    </Modal>
+  )
+}
+
+/* ---------- Allot yourself: your assigned projects and the works, nothing else ---------- */
+function SelfAllotForm({ onClose, onSaved }) {
+  const [opts, setOpts] = useState(null)
+  const [items, setItems] = useState([blankItem()])
+  const [errors, setErrors] = useState({})
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { api('/work-allotments/self/options').then(setOpts).catch(e => { toast.error(e.message); setOpts({ projects: [] }) }) }, [])
+  const setItem = (idx, k, v) => { setItems(l => l.map((it, i) => (i === idx ? { ...it, [k]: v } : it))); setErrors(e => ({ ...e, [`${idx}.${k}`]: undefined })) }
+  const setWork = (idx, w, v) => setItem(idx, 'works', items[idx].works.map((x, j) => (j === w ? v : x)))
+  const addWork = idx => setItem(idx, 'works', [...items[idx].works, ''])
+  const removeWork = (idx, w) => setItem(idx, 'works', items[idx].works.length > 1 ? items[idx].works.filter((_, j) => j !== w) : [''])
+  const projects = opts?.projects || []
+  const projectOptions = idx => {
+    const taken = new Set(items.filter((_, i) => i !== idx).map(i => String(i.project_id)).filter(Boolean))
+    return projects.filter(p => !taken.has(String(p.id))).map(p => ({ value: p.id, label: p.client_name ? `${p.name} · ${p.client_name}` : p.name }))
+  }
+  const submit = async e => {
+    e.preventDefault()
+    const errs = {}
+    items.forEach((it, i) => {
+      if (!it.project_id) errs[`${i}.project_id`] = 'Pick a project.'
+      if (!it.works.some(w => w.trim())) errs[`${i}.works`] = 'Enter at least one work.'
+    })
+    if (Object.keys(errs).length) { setErrors(errs); toast.error('Fill in the highlighted fields.'); return }
+    setBusy(true)
+    try {
+      await api('/work-allotments/self', { method: 'POST', body: { items: items.map(it => ({ project_id: Number(it.project_id), works: it.works.map(w => w.trim()).filter(Boolean) })) } })
+      toast.success('Your work for today is added.'); onSaved()
+    } catch (x) { setBusy(false); toast.error(x.message) }
+  }
+  return (
+    <Modal title="Allot yourself" sub={opts?.team_label ? `Today's work · ${opts.team_label}` : "Today's work"} onClose={onClose} size="max-w-2xl">
+      {!opts ? <div className="p-8 text-center text-slate-400">Loading…</div>
+        : !projects.length ? (
+          <div className="p-8 text-center">
+            <Briefcase size={28} className="mx-auto text-slate-400 mb-2" />
+            <p className="text-slate-600">No projects are assigned to you yet.</p>
+            <p className="text-sm text-slate-400 mt-1">Ask an admin to add you to a project in Projects (Assign employees).</p>
+            <Button className="mt-4" onClick={onClose}>Close</Button>
+          </div>
+        ) : (
+        <form onSubmit={submit} noValidate className="p-5 space-y-4">
+          {items.map((it, idx) => (
+            <div key={it.key} className="rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Project {idx + 1}</span>
+                {items.length > 1 && <button type="button" onClick={() => setItems(l => l.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-red-600 p-1 text-sm inline-flex items-center gap-1"><Trash2 size={14} />Remove project</button>}
+              </div>
+              <Dropdown label="Project" required value={it.project_id} error={errors[`${idx}.project_id`]} onChange={v => setItem(idx, 'project_id', v)} placeholder="Select a project" options={projectOptions(idx)} />
+              <div>
+                <span className="block text-xs font-medium text-slate-600 mb-1">Works<span className="text-red-500"> *</span></span>
+                <div className="space-y-2">
+                  {it.works.map((w, j) => (
+                    <div key={j} className="flex items-center gap-2">
+                      <span className="text-xs text-slate-400 w-5 text-right tabular-nums">{j + 1}.</span>
+                      <Input className="flex-1" value={w} onChange={e => setWork(idx, j, e.target.value)} maxLength={500} aria-label={`Work ${j + 1}`}
+                        placeholder={j === 0 ? 'e.g. Build the login screen' : 'Another work'} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addWork(idx) } }} />
+                      <button type="button" onClick={() => removeWork(idx, j)} className="text-slate-400 hover:text-red-600 p-1" aria-label={`Remove work ${j + 1}`}><X size={15} /></button>
+                    </div>
+                  ))}
+                </div>
+                {errors[`${idx}.works`] && <span className="block text-xs text-red-600 mt-1">{errors[`${idx}.works`]}</span>}
+                <button type="button" onClick={() => addWork(idx)} className="mt-2 text-sm font-medium text-indigo-600 hover:underline inline-flex items-center gap-1"><Plus size={14} />Add work</button>
+              </div>
+            </div>
+          ))}
+          <button type="button" onClick={() => setItems(l => [...l, blankItem()])} disabled={items.length >= projects.length}
+            className="w-full rounded-xl border-2 border-dashed border-slate-200 py-3 text-sm font-medium text-indigo-600 hover:border-indigo-300 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5">
+            <Plus size={16} />{items.length >= projects.length ? 'All your projects are added' : 'Add another project'}
+          </button>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : 'Save my work'}</Button>
+          </div>
+        </form>
+      )}
     </Modal>
   )
 }

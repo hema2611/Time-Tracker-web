@@ -80,7 +80,7 @@ function buildItems(year, holidays, employees, events = []) {
     out.push({ kind: 'event', key: `e${ev.id}`, date, title: ev.title, emoji: eventIcon(`${ev.event_type || ''} ${ev.title}`), sub: [ev.event_type, time, ev.location].filter(Boolean).join(' · ') || null })
   }
   for (const h of holidays) {
-    out.push({ kind: 'holiday', key: `h${h.id}`, date: h.holiday_date, title: h.name, emoji: h.icon || pick(HOLIDAY_ICONS, h.name, 'spiral-calendar'), sub: h.status === 'active' ? null : 'Inactive', inactive: h.status !== 'active', holiday: h })
+    out.push({ kind: 'holiday', key: `h${h.id}`, date: h.holiday_date, title: h.name, emoji: h.icon || pick(HOLIDAY_ICONS, h.name, 'spiral-calendar'), sub: h.fixed ? 'Every year' : h.status === 'active' ? null : 'Inactive', inactive: h.status !== 'active', holiday: h })
   }
   for (const e of employees) {
     if (LEFT.includes(e.status)) continue
@@ -373,7 +373,8 @@ function ItemCard({ it, isToday, actions }) {
       {it.kind === 'holiday' && actions && (
         <div className="flex items-center shrink-0">
           {it.inactive && <Pill tone="neutral">Inactive</Pill>}
-          {it.date >= todayISO() && <><button onClick={() => actions.edit(it.holiday)} className="text-slate-400 hover:text-indigo-600 p-1" title="Edit holiday"><Pencil size={15} /></button>
+          {it.holiday.fixed ? <FixedIconBtn h={it.holiday} actions={actions} />
+            : it.date >= todayISO() && <><button onClick={() => actions.edit(it.holiday)} className="text-slate-400 hover:text-indigo-600 p-1" title="Edit holiday"><Pencil size={15} /></button>
           <button onClick={() => actions.remove(it.holiday)} className="text-slate-400 hover:text-red-600 p-1" title="Delete holiday"><Trash2 size={15} /></button></>}
         </div>
       )}
@@ -433,7 +434,8 @@ function YearList({ year, items, actions }) {
                         <div className="flex items-center gap-1 justify-end">
                           {isToday && <Pill tone="risk">Today</Pill>}
                           {it.kind === 'holiday' && (<>
-                            {actions && it.date >= todayISO() && <><button onClick={() => actions.edit(it.holiday)} className="text-slate-400 hover:text-indigo-600 p-1" title="Edit holiday"><Pencil size={15} /></button>
+                            {actions && it.holiday.fixed && <FixedIconBtn h={it.holiday} actions={actions} />}
+                            {actions && !it.holiday.fixed && it.date >= todayISO() && <><button onClick={() => actions.edit(it.holiday)} className="text-slate-400 hover:text-indigo-600 p-1" title="Edit holiday"><Pencil size={15} /></button>
                             <button onClick={() => actions.remove(it.holiday)} className="text-slate-400 hover:text-red-600 p-1" title="Delete holiday"><Trash2 size={15} /></button></>}
                           </>)}
                         </div>
@@ -451,7 +453,35 @@ function YearList({ year, items, actions }) {
 
 /* ---------- Add / edit holiday ---------- */
 
+// Fixed holidays (same date every year): only the icon can be changed.
+const FixedIconBtn = ({ h, actions }) => (
+  <button onClick={() => actions.edit(h)} className="text-slate-400 hover:text-indigo-600 p-1" title="Change icon"><Pencil size={15} /></button>
+)
+
+function FixedIconForm({ holiday, onClose, onSaved }) {
+  const [icon, setIcon] = useState(holiday.icon === holiday.default_icon ? '' : holiday.icon || '')
+  const [busy, setBusy] = useState(false)
+  const submit = async e => {
+    e.preventDefault(); setBusy(true)
+    try { await api(`/holidays/fixed/${holiday.key}`, { method: 'PUT', body: { icon } }); toast.success(`Icon for “${holiday.name}” updated.`); onSaved() }
+    catch (x) { setBusy(false); toast.error(x.message) }
+  }
+  return (
+    <Modal title="Change icon" sub={`${holiday.name} · ${holiday.holiday_date.slice(5).split('-').reverse().join('/')} every year`} onClose={onClose} size="max-w-md">
+      <form onSubmit={submit} noValidate className="p-5 space-y-4">
+        <p className="text-sm text-slate-600">This holiday falls on the same date every year, so its name and date are fixed. You can change its icon; it applies to every year.</p>
+        <IconField name={holiday.name} value={icon} onChange={setIcon} fallback={holiday.default_icon} />
+        <div className="flex justify-end gap-2 pt-1">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : 'Save icon'}</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
 function HolidayForm({ holiday, year, onClose, onSaved }) {
+  if (holiday.fixed) return <FixedIconForm holiday={holiday} onClose={onClose} onSaved={onSaved} />
   const [f, setF] = useState({ holiday_date: holiday.holiday_date || '', name: holiday.name || '', icon: holiday.icon || '', status: holiday.status || 'active' })
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
@@ -502,12 +532,12 @@ const titleOf = n => n.replace(/-/g, ' ')
 const isCustom = v => v && !EMOJI[v]
 const matches = (n, term) => n.includes(term.replace(/\s+/g, '-')) || titleOf(n).includes(term)
 
-function IconField({ name, value, onChange }) {
+function IconField({ name, value, onChange, fallback }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [paste, setPaste] = useState(isCustom(value) ? value : '')
   const [pasteErr, setPasteErr] = useState('')
-  const auto = pick(HOLIDAY_ICONS, name, 'spiral-calendar')
+  const auto = fallback || pick(HOLIDAY_ICONS, name, 'spiral-calendar')
   const current = value || auto
   const suggested = [...new Set([auto, ...HOLIDAY_ICONS.filter(([re]) => re.test(name || '')).map(([, n]) => n)])].filter(n => n !== 'spiral-calendar')
   const term = q.trim().toLowerCase()

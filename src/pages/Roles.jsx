@@ -5,7 +5,9 @@ import { toast } from '../lib/toast.js'
 import { Card, Pill, Button, PageHeader, Input, Table, Modal, ConfirmDialog, Dropdown } from '../components/ui.jsx'
 import { useAuth } from '../auth.jsx'
 
-const blank = { name: '', status: 'active' }
+const blank = { name: '', team: '', status: 'active' }
+// Team of this role: work people in it allot to themselves is filed under it.
+export const ROLE_TEAMS = [{ value: 'website', label: 'Website Team' }, { value: 'application', label: 'Application Team' }, { value: 'both', label: 'Both (Website & Application)' }, { value: 'administration', label: 'Administration' }]
 
 export default function Roles() {
   const { user } = useAuth()
@@ -43,10 +45,11 @@ export default function Roles() {
         {loading ? <div className="p-8 text-center text-slate-400">Loading…</div>
           : roles.length === 0 ? <div className="p-8 text-center text-slate-400">No roles yet. Add the first one.</div>
           : (
-            <Table head={['Role', 'Status', '']}>
+            <Table head={['Role', 'Team', 'Status', '']}>
               {roles.map(r => (
                 <tr key={r.id} className="hover:bg-slate-50">
                   <td className="font-medium text-slate-800">{r.name}</td>
+                  <td className="text-slate-600">{ROLE_TEAMS.find(t => t.value === r.team)?.label || '—'}</td>
                   <td><Pill tone={r.status === 'active' ? 'ok' : 'neutral'}>{r.status === 'active' ? 'Active' : 'Inactive'}</Pill></td>
                   <td className="text-right whitespace-nowrap">
                     {user.role === 'admin' && (
@@ -100,7 +103,7 @@ function PermissionsEditor({ role, onClose }) {
 }
 
 export function RoleForm({ role, onClose, onSaved }) {
-  const [f, setF] = useState({ name: role.name || '', status: role.status || 'active' })
+  const [f, setF] = useState({ name: role.name || '', team: role.team || '', status: role.status || 'active' })
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const set = (k, v) => { setF(s => ({ ...s, [k]: v })); setErrors(e => (e[k] ? { ...e, [k]: undefined } : e)) }
@@ -121,6 +124,7 @@ export function RoleForm({ role, onClose, onSaved }) {
     <Modal title={role.id ? 'Edit role' : 'Add role'} onClose={onClose} size="max-w-md">
       <form onSubmit={submit} noValidate className="p-5 space-y-4">
         <Input label="Role name" req value={f.name} error={errors.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Developer" />
+        <Dropdown label="Team" value={f.team} onChange={v => set('team', v)} placeholder="Select team" options={[{ value: '', label: '—' }, ...ROLE_TEAMS]} />
         <Dropdown label="Status" value={f.status} onChange={v => set('status', v)}
           options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} />
         <div className="flex justify-end gap-2 pt-1">
