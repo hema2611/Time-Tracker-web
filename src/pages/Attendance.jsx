@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useState } from 'react'
-import { Pause, Monitor, Download, ShieldAlert, Sparkles, Puzzle, MapPin, Smartphone, LogIn, LogOut, Bell, BellOff } from 'lucide-react'
+import { Pause, Monitor, Download, ShieldAlert, Sparkles, Puzzle, MapPin, Smartphone, LogIn, LogOut, Bell, BellOff, AlertTriangle } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { pushState, turnOnPush, sendTestPush } from '../lib/push.js'
 import { useAuth } from '../auth.jsx'
 import { useMyDays } from '../mobile/MyAttendance.jsx'
 import MyDay from './MyDay.jsx'
-import { Card, Pill, PageHeader, Table, Button, Chip, StatusDot, Avatar, KpiCard, Drawer, ProgressRing, Skeleton, EmptyState } from '../components/ui.jsx'
+import { Card, Pill, PageHeader, Table, Button, Chip, StatusDot, Avatar, KpiCard, Drawer, ProgressRing, Skeleton, EmptyState, Modal, Dropdown } from '../components/ui.jsx'
 
 // Attendance (DESIGN.md §8, design/tracker-light-prototype.html). Hours and breaks come from the desktop agent.
 const KIND = {
@@ -39,6 +39,24 @@ const withManual = d => {
   return out
 }
 const hm = m => m == null ? '–' : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
+// Short "last seen" / "uninstalled" date for the agent device lines.
+const fmtDev = s => new Date(s.replace(' ', 'T') + 'Z').toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+// One physical computer can have several device records (one per sign-in). Collapse them to one row per
+// machine (name + platform): keep every id to log them all out together, and show the latest version / last seen.
+// lastSeen is a UTC 'YYYY-MM-DD HH:MM:SS' string, so a plain string compare gives the most recent.
+function groupDevices(devices) {
+  const m = new Map()
+  for (const v of devices || []) {
+    const k = `${v.name}\u0000${v.platform}`
+    const g = m.get(k) || { name: v.name, platform: v.platform, ids: [], version: null, lastSeen: null, uninstalledAt: null, reservation: null }
+    g.ids.push(v.id)
+    if (v.lastSeen && (!g.lastSeen || v.lastSeen > g.lastSeen)) { g.lastSeen = v.lastSeen; g.version = v.version }
+    if (v.uninstalledAt && (!g.uninstalledAt || v.uninstalledAt > g.uninstalledAt)) g.uninstalledAt = v.uninstalledAt
+    if (v.reservation) g.reservation = v.reservation
+    m.set(k, g)
+  }
+  return [...m.values()]
+}
 
 // One day as a 38px bar: segments by status colour, hover for details, "Last seen" marker, axis fitted to the day.
 function DayBar({ pieces, lastSeen }) {
@@ -371,13 +389,15 @@ function OfficeNetworks() {
 const LIVE = { working: ['ok', 'Working'], idle: ['idle', 'Idle'], on_break: ['brk', 'On break'], offline: ['off', 'Offline'] }
 
 // One person in the team list: who, in → out, progress to 9 h, and anything to check.
-function TeamRow({ p, isToday, active, onOpen }) {
+function TeamRow({ p, isToday, active, onOpen, admin = false, onChanged }) {
   const target = p.officeDayMinutes || 480
   const st = !p.firstIn && p.manual?.in ? ['idle', 'Checked in (phone)'] : !p.hasAgent ? ['none', 'No agent yet'] : !p.firstIn ? ['none', 'Not started'] : isToday && p.status ? LIVE[p.status] : ['ok', 'Worked']
+  // Admins can log a person's computer out straight from the list; it opens the manage modal (no inline expansion).
+  const [manage, setManage] = useState(false)
   return (
-    <li>
-      <button type="button" onClick={onOpen}
-        className={`w-full text-left px-5 py-3.5 grid gap-x-6 gap-y-2 items-center sm:grid-cols-[2.2fr_1.6fr_2.4fr_1fr] hover:bg-surface-2 transition duration-150 ${active ? 'bg-surface-2' : ''}`}>
+    <li className="relative">
+      <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen() } }}
+        className={`w-full cursor-pointer text-left px-5 py-3.5 grid gap-x-6 gap-y-2 items-center sm:grid-cols-[2.2fr_1.6fr_2.4fr_1fr] hover:bg-surface-2 transition duration-150 ${active ? 'bg-surface-2' : ''}`}>
         <div className="flex items-center gap-3 min-w-0">
           <Avatar name={p.name} size={34} />
           <div className="min-w-0">
@@ -401,12 +421,48 @@ function TeamRow({ p, isToday, active, onOpen }) {
             </div>
           </> : !p.hasAgent ? <span className="text-xs font-medium text-violet">Install agent →</span> : <span className="text-fg-3">–</span>}
         </div>
-        <div className="flex flex-wrap gap-1.5 sm:justify-end">
+        <div className="flex flex-wrap gap-1.5 sm:justify-end items-center">
           {p.unproductiveMinutes > 0 && <Chip tone="bad" title={unpTitle(p.unproductive)}>Unproductive {hm(p.unproductiveMinutes)}</Chip>}
           {p.flags?.length > 0 && <Chip tone="warn" title={p.flags.map(f => f.text).join('\n')}>{p.flags.length} to review</Chip>}
+          {admin && p.hasAgent && (
+            <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={e => { e.stopPropagation(); setManage(true) }}>
+              <LogOut size={13} strokeWidth={1.5} />Log out
+            </Button>
+          )}
         </div>
-      </button>
+      </div>
+      {manage && <DeviceManageModal userId={p.id} name={p.name} working={isToday && p.status === 'working'} onClose={() => setManage(false)} onChanged={onChanged} />}
     </li>
+  )
+}
+
+// Admin: computers whose next sign-in has been reserved for one person (after the owner was logged out).
+// Stays visible until the reserved person signs in or an admin cancels it.
+function ReservationsBanner({ items, onChanged }) {
+  const [busy, setBusy] = useState(0)
+  const [err, setErr] = useState('')
+  const cancel = async id => {
+    setBusy(id); setErr('')
+    try { await api(`/attendance/reservations/${id}`, { method: 'DELETE' }); onChanged?.() }
+    catch (e) { setErr(e.message) } finally { setBusy(0) }
+  }
+  return (
+    <Card className="mb-3 px-4 py-3">
+      <div className="flex items-center gap-2">
+        <AlertTriangle size={15} strokeWidth={1.5} className="text-idle" />
+        <div className="text-sm font-medium text-fg">Reserved computers</div>
+      </div>
+      <p className="text-xs text-fg-3 mt-0.5">Only the named person can sign in on these computers next. Cancel to free a computer for anyone again.</p>
+      {err && <p className="text-xs text-off mt-1" role="alert">{err}</p>}
+      <ul className="mt-2.5 divide-y divide-line">
+        {items.map(r => (
+          <li key={r.id} className="flex items-center justify-between gap-3 py-2 text-sm text-fg-2">
+            <span className="inline-flex items-center gap-1.5 min-w-0"><Monitor size={14} strokeWidth={1.5} className="text-fg-3" /><b className="text-fg truncate">{r.device}</b><span className="text-fg-3">· reserved for {r.forName}</span></span>
+            <Button variant="ghost" className="!px-2 !py-1 text-xs" disabled={busy === r.id} onClick={() => cancel(r.id)}>{busy === r.id ? 'Cancelling…' : 'Cancel'}</Button>
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }
 
@@ -462,14 +518,94 @@ export function Reminders() {
   )
 }
 
+// One computer inside the "Sign out of the agent" modal: its details, an optional reservation to free,
+// and the log-out action (with a warning only while the person is working). All theme tokens, no raw colours.
+function DeviceCard({ device, ownerId, working, name, people, onChanged }) {
+  const [assignTo, setAssignTo] = useState('')
+  const [busy, setBusy] = useState('')
+  const [err, setErr] = useState('')
+  const run = async (key, fn) => { setBusy(key); setErr(''); try { await fn(); await onChanged?.() } catch (e) { setErr(e.message); setBusy('') } }
+  const logout = () => run('out', () => api('/attendance/devices/logout', { method: 'POST', body: { ids: device.ids, ...(assignTo ? { assignToUserId: +assignTo } : {}) } }))
+  const cancelReservation = () => run('resv', () => api(`/attendance/reservations/${device.reservation.id}`, { method: 'DELETE' }))
+  const opts = [{ value: '', label: 'Anyone can sign in next' }, ...(people || []).map(p => ({ value: p.id, label: p.name }))]
+  return (
+    <div className="rounded-lg border border-line bg-surface-2/50 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-sm font-medium text-fg"><Monitor size={16} strokeWidth={1.5} className="text-fg-3 shrink-0" /><span className="truncate">{device.name}</span></div>
+          <div className="text-xs text-fg-3 mt-1 font-mono tabular-nums">agent {device.version || '—'} · last seen {device.lastSeen ? fmtDev(device.lastSeen) : 'never'}{device.ids.length > 1 ? ` · ${device.ids.length} sign-ins` : ''}</div>
+          {device.uninstalledAt && <div className="text-xs text-off mt-0.5">Uninstalled {fmtDev(device.uninstalledAt)}</div>}
+        </div>
+        {device.reservation && <Chip tone="warn">Reserved · {device.reservation.name}</Chip>}
+      </div>
+
+      {device.reservation ? (
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
+          <span className="text-xs text-fg-2">Only {device.reservation.name} can sign in on this computer next.</span>
+          <Button variant="ghost" className="!px-2.5 !py-1 text-xs" disabled={busy} onClick={cancelReservation}>{busy === 'resv' ? 'Cancelling…' : 'Cancel reservation'}</Button>
+        </div>
+      ) : (
+        <div className="mt-3 border-t border-line pt-3 space-y-3">
+          {working && (
+            <div className="flex items-start gap-2 rounded-md border border-idle/30 bg-idle/10 px-3 py-2 text-xs text-fg-2">
+              <AlertTriangle size={14} strokeWidth={1.5} className="text-idle shrink-0 mt-0.5" />
+              <span><b className="text-fg">{name} is working right now.</b> Logging out stops their running timer immediately — do this only if someone else is using this computer.</span>
+            </div>
+          )}
+          <Dropdown label="Reserve the next sign-in for (optional)" value={assignTo} onChange={setAssignTo} options={opts}
+            placeholder="Anyone can sign in next" hint="Pick someone when a colleague is borrowing this computer, so only they can sign in next." />
+          {err && <p className="text-off text-xs" role="alert">{err}</p>}
+          <div className="flex justify-end">
+            <Button variant="danger" disabled={busy} onClick={logout}>
+              <LogOut size={15} strokeWidth={1.5} />{busy === 'out' ? 'Logging out…' : assignTo ? 'Log out & reserve' : working ? 'Log out anyway' : 'Log out'}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Admin: "Sign out of the agent" for one person — opened from a Team-now row or the day drawer (never an
+// inline expansion in the list, per the design system). Lists that person's computers, each with its own
+// log-out and optional "reserve the next sign-in for …" exception.
+function DeviceManageModal({ userId, name, working, onClose, onChanged }) {
+  const [devs, setDevs] = useState(null)
+  const [people, setPeople] = useState([])
+  const [err, setErr] = useState('')
+  const load = async () => {
+    try {
+      const [d, a] = await Promise.all([api(`/attendance/day?userId=${userId}`), api('/attendance/assignable').catch(() => ({ people: [] }))])
+      setDevs(groupDevices(d.devices)); setPeople((a.people || []).filter(p => p.id !== userId))
+    } catch (e) { setErr(e.message); setDevs([]) }
+  }
+  useEffect(() => { load() }, [userId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const changed = async () => { await load(); onChanged?.() }
+  return (
+    <Modal title="Sign out of the agent" sub={name} onClose={onClose}>
+      <div className="px-5 py-4 space-y-3">
+        <p className="text-sm text-fg-2">Logging a computer out signs it out of the desktop agent and stops any timers still running for {name}. The agent returns to the PIN screen on its next sync.</p>
+        {err && <p className="text-off text-sm" role="alert">{err}</p>}
+        {!devs ? <div className="py-6 text-center text-sm text-fg-3">Loading computers…</div>
+          : !devs.length ? <div className="py-6 text-center text-sm text-fg-3">No computer is signed in for {name}.</div>
+          : devs.map(g => <DeviceCard key={g.name} device={g} ownerId={userId} working={working} name={name} people={people} onChanged={changed} />)}
+      </div>
+      <div className="flex justify-end px-5 py-3.5 border-t border-line">
+        <Button variant="default" onClick={onClose}>Close</Button>
+      </div>
+    </Modal>
+  )
+}
+
 // Today's phone check-in / check-out for the signed-in person. Location is asked for, but optional.
-function DayDetail({ data, lead, isToday, hideRing = false }) {
+function DayDetail({ data, lead, isToday, hideRing = false, admin = false, onChanged }) {
   const d = data.day
-  const [showDev, setShowDev] = useState(false)
-  const newest = data.devices.map(v => v.version).filter(Boolean).sort().pop()
-  const old = data.devices.filter(v => v.version && v.version !== newest).length
-  const gone = data.devices.filter(v => v.uninstalledAt).length
-  const fmtDev = s => new Date(s.replace(' ', 'T') + 'Z').toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const [showDev, setShowDev] = useState(false) // non-admin: plain device details on demand
+  const [manageOpen, setManageOpen] = useState(false) // admin: the "Sign out of the agent" modal
+  const groups = groupDevices(data.devices) // one row per physical computer
+  const newest = groups.map(v => v.version).filter(Boolean).sort().pop()
+  const old = groups.filter(v => v.version && v.version !== newest).length
+  const gone = groups.filter(v => v.uninstalledAt).length
   return (
     <>
       <div className="flex flex-col sm:flex-row sm:items-center gap-6 my-5">
@@ -517,13 +653,17 @@ function DayDetail({ data, lead, isToday, hideRing = false }) {
       {!data.devices.length
         ? <p className="mt-5 text-sm text-amber-700 bg-amber-50 rounded-md px-3 py-2">No computer is signed in to the desktop agent for {data.person.name} yet, so nothing is recorded.</p>
         : <div className="mt-5 pt-3.5 border-t border-line text-xs text-fg-2">
-            {data.devices.length} {data.devices.length === 1 ? 'device' : 'devices'}
-            {old > 0 && <> · <span className="text-amber-700 font-medium">{old} outdated</span></>}
-            {gone > 0 && <> · <span className="text-red-600 font-medium">{gone} uninstalled</span></>}
-            {' · '}<button type="button" className="text-violet hover:underline" onClick={() => setShowDev(s => !s)}>{showDev ? 'Hide' : 'Details'}</button>
-            {showDev && <div className="mt-2 leading-7 text-fg-3">{data.devices.map((v, i) => (
-              <div key={`${v.name}-${i}`} className="flex items-center gap-1.5"><Monitor size={12} strokeWidth={1.5} />{v.name}{v.version ? ` · agent ${v.version}` : ''} · last seen {v.lastSeen ? fmtDev(v.lastSeen) : 'never'}{v.uninstalledAt && <span className="text-red-600 font-medium"> · Uninstalled {fmtDev(v.uninstalledAt)}</span>}</div>
+            {groups.length} {groups.length === 1 ? 'computer' : 'computers'}
+            {old > 0 && <> · <span className="text-idle font-medium">{old} outdated</span></>}
+            {gone > 0 && <> · <span className="text-off font-medium">{gone} uninstalled</span></>}
+            {groups.some(v => v.reservation) && <> · <span className="text-idle font-medium">{groups.filter(v => v.reservation).length} reserved</span></>}
+            {' · '}{admin
+              ? <button type="button" className="text-violet hover:underline" onClick={() => setManageOpen(true)}>Manage</button>
+              : <button type="button" className="text-violet hover:underline" onClick={() => setShowDev(s => !s)}>{showDev ? 'Hide' : 'Details'}</button>}
+            {!admin && showDev && <div className="mt-2 leading-7 text-fg-3">{groups.map(g => (
+              <div key={g.name} className="flex items-center gap-1.5"><Monitor size={12} strokeWidth={1.5} />{g.name}{g.version ? ` · agent ${g.version}` : ''} · last seen {g.lastSeen ? fmtDev(g.lastSeen) : 'never'}{g.uninstalledAt && <span className="text-off font-medium"> · Uninstalled {fmtDev(g.uninstalledAt)}</span>}</div>
             ))}</div>}
+            {admin && manageOpen && <DeviceManageModal userId={data.person.id} name={data.person.name} working={isToday && d.status === 'working'} onClose={() => setManageOpen(false)} onChanged={onChanged} />}
           </div>}
     </>
   )
@@ -650,6 +790,8 @@ function DayView({ tabs }) {
               showTitle={!lead} dateControl={!lead && <DateStepper date={date} today={data.today} onChange={setDate} />} />
           )}
 
+          {user.role === 'admin' && team?.reservations?.length > 0 && <ReservationsBanner items={team.reservations} onChanged={load} />}
+
           {team && (
             <Card className="overflow-hidden">
               <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-line">
@@ -658,7 +800,7 @@ function DayView({ tabs }) {
               </div>
               {team.people.length
                 ? <ul className="divide-y divide-line">
-                    {team.people.map(p => <TeamRow key={p.id} p={p} isToday={isToday} active={p.id === who && !mine} onOpen={() => setWho(p.id)} />)}
+                    {team.people.map(p => <TeamRow key={p.id} p={p} isToday={isToday} active={p.id === who && !mine} onOpen={() => setWho(p.id)} admin={user.role === 'admin'} onChanged={load} />)}
                   </ul>
                 : <EmptyState text="No one is set up for attendance yet." />}
             </Card>
@@ -666,7 +808,7 @@ function DayView({ tabs }) {
 
           {/* Someone else's day: right-hand drawer. */}
           <Drawer open={drawerOpen} onClose={closeDrawer} title={data.person?.name} sub={dayLabel} aside={liveChip}>
-            {drawerOpen && <DayDetail data={data} lead={lead} isToday={isToday} />}
+            {drawerOpen && <DayDetail data={data} lead={lead} isToday={isToday} admin={user.role === 'admin'} onChanged={load} />}
           </Drawer>
         </>
       )}

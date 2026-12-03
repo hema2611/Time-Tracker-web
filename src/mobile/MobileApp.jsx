@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Pause } from 'lucide-react'
 import { api } from '../lib/api.js'
-import { Reminders } from '../pages/Attendance.jsx'
+import Attendance, { Reminders } from '../pages/Attendance.jsx'
 // The phone app: its own screens and bottom tabs, not the desktop pages made smaller.
 // Home is the full-screen check-in. Screens not rebuilt for phones yet show the existing page in the app frame.
 import { NavLink, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
@@ -85,6 +85,9 @@ export default function MobileApp() {
     if (installed && pathname !== '/home') navigate('/home', { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const staff = user.role !== 'client'
+  // Admins and team leads get the real team view (everyone's day + the admin device controls),
+  // not the personal "my hours" screen — admins have no attendance of their own.
+  const lead = user.role === 'admin' || user.role === 'tl'
   return (
     <div className="min-h-[100dvh] bg-bg">
       {pathname !== '/home' && user.role !== 'client' && <PausedBanner />}
@@ -92,8 +95,8 @@ export default function MobileApp() {
         <motion.main key={pathname.split('/')[1]} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}
           className="pb-[calc(64px+env(safe-area-inset-bottom))]">
           <Routes location={pathname}>
-            <Route path="/home" element={<CheckIn />} />
-            {staff && <Route path="/attendance" element={<MyAttendance />} />}
+            <Route path="/home" element={user.role === 'admin' ? <Navigate to="/attendance" replace /> : <CheckIn />} />
+            {staff && <Route path="/attendance" element={lead ? <Framed><Attendance /></Framed> : <MyAttendance />} />}
             {staff && <Route path="/leave" element={<Framed><LeavePermission /></Framed>} />}
             {staff && <Route path="/tickets" element={<Framed><Tickets /></Framed>} />}
             {staff && <Route path="/tickets/:id" element={<Framed><TicketDetail /></Framed>} />}
