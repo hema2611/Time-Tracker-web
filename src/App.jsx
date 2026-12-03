@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './auth.jsx'
 import Layout from './components/Layout.jsx'
@@ -19,6 +20,23 @@ import Tickets from './pages/Tickets.jsx'
 import TicketDetail from './pages/TicketDetail.jsx'
 import Download from './pages/Download.jsx'
 
+// Opened by the desktop agent as /portal-entry?u=<agent user id>&to=<path>. Signs the browser out only when
+// a different user is signed in than the agent's user, then sends the browser to the requested in-app page.
+function PortalEntry() {
+  const { user, loading, logout } = useAuth()
+  useEffect(() => {
+    if (loading) return
+    const q = new URLSearchParams(window.location.search)
+    const want = q.get('u')
+    const raw = q.get('to') || '/'
+    const to = raw.startsWith('/') && !raw.startsWith('//') ? raw : '/' // same-origin paths only
+    const go = () => window.location.replace(to)
+    if (user && want && String(user.id) !== String(want)) logout().finally(go) // borrowed computer: sign the old user out
+    else go()
+  }, [loading, user]) // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="min-h-screen grid place-items-center text-fg-3">Opening the portal…</div>
+}
+
 export default function App() {
   const { user, loading, offline, retry } = useAuth()
   const phone = useIsPhone()
@@ -32,6 +50,10 @@ export default function App() {
       </div>
     </div>
   )
+  // Entry point when the desktop agent opens the portal. If a DIFFERENT person is signed in on this
+  // browser than the one signed in on the agent (e.g. a borrowed computer), sign them out first so the
+  // agent's user can sign in as themselves, then go to the requested page.
+  if (location.pathname === '/portal-entry') return <PortalEntry />
   // The reset link from the email works whether or not someone is signed in on this browser.
   if (location.pathname === '/reset-password') return <ResetPassword />
   if (!user) return <Login />
