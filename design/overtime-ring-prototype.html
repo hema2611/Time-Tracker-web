@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overtime ring — prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@200;300;500&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  /* Dark tokens from theme.css (DESIGN.md §2). A light preview via [data-theme=light]. */
+  :root{ --bg:#000; --surface:#0D0A12; --surface-2:#181220; --line:rgb(185 143 215 / .16);
+    --fg:#F5F0FA; --fg-2:#B8AFC7; --fg-3:#8F869E; --violet:#A077C6; --ok:#34D399; --brk:#FB923C;
+    --mono:'JetBrains Mono',ui-monospace,monospace; --display:'Outfit',sans-serif; --sans:'Inter',system-ui,sans-serif; color-scheme:dark }
+  [data-theme=light]{ --bg:#fff; --surface:#fff; --surface-2:#F7F3FB; --line:rgb(68 34 104 / .12); --fg:#1A0833; --fg-2:#55486B; --fg-3:#7A6E8F; --violet:#7B519D; --ok:#059669; --brk:#EA7A1C; color-scheme:light }
+  *{ box-sizing:border-box; margin:0 }
+  body{ background:var(--bg); color:var(--fg-2); font:14px/1.5 var(--sans); min-height:100vh; display:grid; place-items:center; padding:28px }
+  .wrap{ width:100%; max-width:440px }
+  .micro{ font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--fg-3); font-weight:500 }
+  .card{ background:var(--surface); border:1px solid var(--line); border-radius:18px; padding:28px; box-shadow:0 1px 2px rgb(0 0 0/.6),0 8px 24px rgb(0 0 0/.5) }
+  .ring{ position:relative; width:180px; height:180px; margin:4px auto 0 }
+  .ring svg{ transform:rotate(-90deg) }
+  .ring .in{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center }
+  .time{ font:200 34px var(--mono); letter-spacing:-.02em; color:var(--fg); font-variant-numeric:tabular-nums }
+  .in .micro{ margin-top:3px }
+  .over{ margin-top:6px; font:500 12px var(--sans); color:var(--brk); display:none }
+  .legend{ display:flex; gap:18px; justify-content:center; margin-top:18px; font-size:12px; color:var(--fg-2) }
+  .legend i{ display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px; vertical-align:1px }
+  .ctl{ margin-top:24px; padding-top:18px; border-top:1px solid var(--line) }
+  .row{ display:flex; align-items:center; gap:12px }
+  .row b{ color:var(--fg); font-family:var(--mono); font-weight:400; min-width:58px; text-align:right }
+  input[type=range]{ flex:1; accent-color:var(--violet) }
+  .toggle{ margin-top:14px; display:flex; gap:8px }
+  .toggle button{ all:unset; cursor:pointer; font:500 12px var(--sans); color:var(--fg-2); padding:6px 12px; border:1px solid var(--line); border-radius:9px }
+  .toggle button[aria-pressed=true]{ background:rgb(160 119 198 / .16); color:var(--fg); border-color:var(--violet) }
+  h1{ font:300 20px var(--display); color:var(--fg); letter-spacing:-.01em }
+  .sub{ font-size:12.5px; color:var(--fg-3); margin:4px 0 20px }
+  .theme{ all:unset; cursor:pointer; float:right; color:var(--fg-3); font-size:12px; border:1px solid var(--line); border-radius:8px; padding:4px 9px }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <button class="theme" id="theme">Light / dark</button>
+  <h1>Overtime ring</h1>
+  <p class="sub">The 8-hour day fills the inner ring (green). Past 8h, an outer arc shows overtime — so a full day and a long day no longer look the same.</p>
+  <div class="card">
+    <div class="ring">
+      <svg width="180" height="180" viewBox="0 0 180 180">
+        <circle cx="90" cy="90" r="64" fill="none" stroke="var(--surface-2)" stroke-width="8"/>
+        <circle id="base" cx="90" cy="90" r="64" fill="none" stroke="var(--ok)" stroke-width="8" stroke-linecap="round"/>
+        <circle cx="90" cy="90" r="78" fill="none" stroke="var(--surface-2)" stroke-width="4" id="otrack" style="display:none"/>
+        <circle id="over" cx="90" cy="90" r="78" fill="none" stroke="var(--brk)" stroke-width="4" stroke-linecap="round" style="display:none"/>
+      </svg>
+      <div class="in">
+        <b class="time" id="worked">8h 00m</b>
+        <span class="micro">Worked</span>
+        <span class="over" id="overlbl"></span>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--ok)"></i>Up to 8h</span>
+      <span id="otleg" style="display:none"><i style="background:var(--brk)"></i>Overtime</span>
+    </div>
+    <div class="ctl">
+      <div class="row"><span class="micro">Worked</span><input id="h" type="range" min="0" max="16" step="0.25" value="8"><b id="hval">8h 00m</b></div>
+      <div class="toggle" role="group" aria-label="Overtime style">
+        <button id="s-arc" aria-pressed="true">Outer arc</button>
+        <button id="s-same" aria-pressed="false">Same ring, 2nd colour</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  const TARGET = 8
+  const base = document.getElementById('base'), over = document.getElementById('over'), otrack = document.getElementById('otrack')
+  const worked = document.getElementById('worked'), hval = document.getElementById('hval'), overlbl = document.getElementById('overlbl')
+  const otleg = document.getElementById('otleg'), slider = document.getElementById('h')
+  const Rin = 64, Rout = 78, Cin = 2*Math.PI*Rin, Cout = 2*Math.PI*Rout
+  base.style.strokeDasharray = Cin; over.style.strokeDasharray = Cout
+  let mode = 'arc'
+  const hm = h => `${Math.floor(h)}h ${String(Math.round((h%1)*60)).padStart(2,'0')}m`
+
+  function render(){
+    const h = parseFloat(slider.value)
+    worked.textContent = hm(h); hval.textContent = hm(h)
+    const overH = Math.max(0, h - TARGET)
+    const isOver = overH > 0
+    otrack.style.display = over.style.display = (mode==='arc' && isOver) ? '' : 'none'
+    otleg.style.display = isOver ? '' : 'none'
+    overlbl.style.display = isOver ? '' : 'none'
+    overlbl.textContent = isOver ? `+${hm(overH)} over` : ''
+
+    if(mode==='arc'){
+      base.setAttribute('r', Rin); base.style.strokeDasharray = Cin
+      base.style.strokeDashoffset = Cin * (1 - Math.min(1, h/TARGET))
+      base.setAttribute('stroke', 'var(--ok)')
+      over.style.strokeDashoffset = Cout * (1 - Math.min(1, overH/TARGET))
+    } else {
+      // Same ring: green fills the first 8h; a second colour continues over the top for overtime.
+      otrack.style.display = over.style.display = 'none'
+      base.setAttribute('r', Rin); base.style.strokeDasharray = Cin
+      base.style.strokeDashoffset = Cin * (1 - Math.min(1, h/TARGET))
+      base.setAttribute('stroke', isOver ? 'var(--brk)' : 'var(--ok)')
+    }
+  }
+  slider.addEventListener('input', render)
+  document.getElementById('s-arc').onclick = () => { mode='arc'; setPressed('s-arc'); render() }
+  document.getElementById('s-same').onclick = () => { mode='same'; setPressed('s-same'); render() }
+  function setPressed(id){ for(const b of [document.getElementById('s-arc'),document.getElementById('s-same')]) b.setAttribute('aria-pressed', b.id===id) }
+  document.getElementById('theme').onclick = () => { const el = document.documentElement; el.setAttribute('data-theme', el.getAttribute('data-theme')==='light' ? '' : 'light') }
+  render()
+</script>
+</body>
+</html>

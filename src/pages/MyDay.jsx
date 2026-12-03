@@ -1,5 +1,6 @@
 // "My day" on the web (design: Downloads/ImagiNET Tracker – My day.html).
-// Hero: ring (worked of the 8h day), since / left / finish-by, place, and At desk · Away · Breaks · Idle.
+// Hero: ring (worked of the 8h day), since / left, place, and At desk · Away · Breaks · Idle.
+// No projected finish time — the 8h is an average target, not an end-of-day cutoff; work beyond it is counted.
 // Below: "Your day" timeline with grouped time away, and the Overview curve (Day = hours, Week = 7 days, Month = 30 days).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -50,7 +51,6 @@ export function StatusPill({ d, checkedOut }) {
 function Hero({ d, isToday, checkedOut }) {
   const target = d.officeDayMinutes || 480, done = d.workMinutes || 0, left = Math.max(0, target - done)
   const live = isToday && !checkedOut && d.stillWorking
-  const finish = live && left ? new Date(Date.now() + left * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : null
   const start = d.official?.start || d.firstIn
   const title = !start ? 'Not started yet'
     : checkedOut && isToday ? `Paused since ${time(d.official.end)}`
@@ -71,7 +71,7 @@ function Hero({ d, isToday, checkedOut }) {
         <h2 className="font-display font-light text-[26px] text-fg">{title}</h2>
         <p className="text-sm text-fg-2 mt-2 mb-4">
           {checkedOut && isToday ? <>Hours stop until you check in again · <b className="text-fg font-medium">{hm(left)}</b> left</>
-            : left ? <><b className="text-fg font-medium">{hm(left)}</b> left{finish && <> · finish by about <b className="text-fg font-medium">{finish}</b></>}</>
+            : left ? <><b className="text-fg font-medium">{hm(left)}</b> left</>
             : <span className="font-medium" style={{ color: c('--t-ok') }}>{Math.round(target / 60)}h day complete</span>}
           <span tabIndex={0} title="Worked time counts at desk and away work. Breaks and idle are not counted."
             className="inline-grid place-items-center w-4 h-4 ml-1.5 rounded-full border border-line text-fg-3 text-[10px] cursor-help align-[1px]">i</span>

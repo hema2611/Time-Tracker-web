@@ -126,6 +126,41 @@ function TimeSplit({ d }) {
   )
 }
 
+// How the working time split across projects (from the project + ticket timers). Working time with no timer
+// running shows as "Not linked to a project", so the split always reconciles with the day's working hours.
+const PROJ_COLORS = ['#8C5FB1', '#60A5FA', '#34D399', '#FBBF24', '#F472B6', '#22D3EE', '#FB923C']
+function ProjectSplit({ d }) {
+  const projects = d.projects || []
+  const tagged = projects.reduce((s, p) => s + p.minutes, 0)
+  const untagged = Math.max(0, d.workMinutes - tagged)
+  const rows = [
+    ...projects.map((p, i) => ({ ...p, color: PROJ_COLORS[i % PROJ_COLORS.length] })),
+    ...(untagged > 0 ? [{ name: 'Not linked to a project', minutes: untagged, muted: true, color: 'rgba(148,163,184,.55)' }] : []),
+  ]
+  if (!rows.length) return null
+  const total = rows.reduce((s, r) => s + r.minutes, 0) || 1
+  return (
+    <div className="mt-6">
+      <div className="text-xs uppercase tracking-wider text-fg-3 mb-2">Time by project</div>
+      <div className="flex h-3 rounded-full overflow-hidden bg-surface-2">
+        {rows.filter(r => r.minutes > 0).map((r, i) => (
+          <div key={i} style={{ width: `${(r.minutes / total) * 100}%`, background: r.color }} title={`${r.name} ${hm(r.minutes)}`} />
+        ))}
+      </div>
+      <div className="mt-2.5 space-y-1.5">
+        {rows.map((r, i) => (
+          <div key={i} className="flex items-center gap-2 text-sm">
+            <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: r.color }} />
+            <span className={`flex-1 truncate ${r.muted ? 'text-fg-3' : 'text-fg'}`}>{r.name}</span>
+            <b className="font-mono text-fg">{hm(r.minutes)}</b>
+          </div>
+        ))}
+      </div>
+      {untagged > 0 && <p className="text-xs text-fg-3 mt-2">“Not linked” is working time with no project or ticket timer running. Start a timer in Work allotment so it’s counted against a project.</p>}
+    </div>
+  )
+}
+
 // Day / Month switch shown in the page header of both views.
 function Tabs({ tab, setTab, admin }) {
   return (
@@ -433,6 +468,8 @@ function DayDetail({ data, lead, isToday, hideRing = false }) {
   const [showDev, setShowDev] = useState(false)
   const newest = data.devices.map(v => v.version).filter(Boolean).sort().pop()
   const old = data.devices.filter(v => v.version && v.version !== newest).length
+  const gone = data.devices.filter(v => v.uninstalledAt).length
+  const fmtDev = s => new Date(s.replace(' ', 'T') + 'Z').toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   return (
     <>
       <div className="flex flex-col sm:flex-row sm:items-center gap-6 my-5">
@@ -461,6 +498,7 @@ function DayDetail({ data, lead, isToday, hideRing = false }) {
         )}
       </div>
       <div className="mt-7"><DayBar pieces={withManual(d)} lastSeen={isToday ? d.lastOut : null} /></div>
+      <ProjectSplit d={d} />
       <Unproductive d={d} />
       {d.pieces.some(away) && (
         <Card className="mt-5 overflow-hidden">
@@ -481,9 +519,10 @@ function DayDetail({ data, lead, isToday, hideRing = false }) {
         : <div className="mt-5 pt-3.5 border-t border-line text-xs text-fg-2">
             {data.devices.length} {data.devices.length === 1 ? 'device' : 'devices'}
             {old > 0 && <> · <span className="text-amber-700 font-medium">{old} outdated</span></>}
+            {gone > 0 && <> · <span className="text-red-600 font-medium">{gone} uninstalled</span></>}
             {' · '}<button type="button" className="text-violet hover:underline" onClick={() => setShowDev(s => !s)}>{showDev ? 'Hide' : 'Details'}</button>
             {showDev && <div className="mt-2 leading-7 text-fg-3">{data.devices.map((v, i) => (
-              <div key={`${v.name}-${i}`} className="flex items-center gap-1.5"><Monitor size={12} strokeWidth={1.5} />{v.name}{v.version ? ` · agent ${v.version}` : ''} · last seen {v.lastSeen ? new Date(v.lastSeen.replace(' ', 'T') + 'Z').toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never'}</div>
+              <div key={`${v.name}-${i}`} className="flex items-center gap-1.5"><Monitor size={12} strokeWidth={1.5} />{v.name}{v.version ? ` · agent ${v.version}` : ''} · last seen {v.lastSeen ? fmtDev(v.lastSeen) : 'never'}{v.uninstalledAt && <span className="text-red-600 font-medium"> · Uninstalled {fmtDev(v.uninstalledAt)}</span>}</div>
             ))}</div>}
           </div>}
     </>

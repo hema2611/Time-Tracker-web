@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Widget – per-project time</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@200;300;400&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--s:#0D0A12;--s2:#181220;--ln:rgb(185 143 215 / .16);--f:#F5F0FA;--f2:#B8AFC7;--f3:#8F869E;--v:#A077C6;--vs:#D1ADE9;--vt:rgb(160 119 198 / .16);
+  --ok:#34D399;--away:#60A5FA;--idle:#FBBF24;--g:linear-gradient(100deg,#68428C,#8C5FB1);--mono:'JetBrains Mono',monospace;--display:'Outfit',sans-serif;color-scheme:dark}
+:root[data-theme="light"]{--bg:#EDE7F5;--s:#fff;--s2:#F3EEFA;--ln:rgb(68 34 104 / .14);--f:#1A0833;--f2:#55486B;--f3:#7A6E8F;--v:#7B519D;--vs:#442268;--vt:#F0E8FA;--ok:#059669;--g:linear-gradient(100deg,#58317E,#8C5FB1);color-scheme:light}
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;font:400 13px/1.45 Inter,system-ui,sans-serif;color:var(--f);display:flex;flex-direction:column;align-items:center;gap:20px;padding:30px 14px;
+  background:radial-gradient(70% 60% at 25% 20%,color-mix(in srgb,var(--v) 26%,transparent),transparent 70%),linear-gradient(135deg,#0d0714,#1a0d2e 60%,#0a0614)}
+:root[data-theme="light"] body{background:radial-gradient(70% 60% at 25% 20%,#d7c6ee,transparent 70%),linear-gradient(135deg,#efe9f7,#e3d8f2)}
+.row{display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+.cap{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#cbb9e6;text-align:center;margin-bottom:10px}
+.toolbar{display:flex;gap:6px;background:var(--s);border:1px solid var(--ln);padding:4px;border-radius:12px}
+.toolbar button{all:unset;cursor:pointer;padding:7px 13px;border-radius:9px;font-size:12px;color:var(--f2)}.toolbar button.on{background:var(--vt);color:var(--vs);font-weight:500}
+
+/* widget shell (expanded) */
+.w{width:244px;background:linear-gradient(180deg,color-mix(in srgb,var(--s2) 94%,transparent),color-mix(in srgb,var(--bg) 94%,transparent));backdrop-filter:blur(16px);
+  border:1px solid var(--ln);border-radius:18px;box-shadow:0 14px 40px rgba(0,0,0,.5),0 0 26px -6px color-mix(in srgb,var(--v) 45%,transparent);padding:13px 15px}
+.head{display:flex;align-items:center;gap:9px}
+.mark{width:26px;height:26px;border-radius:50%;background:var(--s2);display:grid;place-items:center;flex:none;position:relative}
+.mark svg{width:15px;height:15px}
+.mark::after{content:"";position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:var(--ok);border:2px solid var(--bg);animation:br 2.4s ease-out infinite}
+@keyframes br{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 60%,transparent)}70%,100%{box-shadow:0 0 0 8px transparent}}
+.total{font:200 30px var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.lbl{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--ok);margin-top:1px}
+.sub{color:var(--f2);font-size:11px;margin:7px 0 11px}
+
+/* current project with its own timer */
+.cur{display:flex;align-items:center;gap:9px;background:var(--vt);border:1px solid color-mix(in srgb,var(--v) 30%,var(--ln));border-radius:11px;padding:9px 11px}
+.cur s{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none;animation:br 2.4s ease-out infinite}
+.cur .nm{flex:1;min-width:0}
+.cur .nm b{display:block;font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cur .nm span{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--f3)}
+.cur .ptime{font:300 15px var(--mono);font-variant-numeric:tabular-nums;color:var(--f)}
+
+/* today-by-project breakdown */
+.toggle{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:11px;font-size:11px;color:var(--f3)}
+.toggle svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;transition:.2s}
+.toggle.open svg{transform:rotate(180deg)}
+.split{overflow:hidden;max-height:0;transition:max-height .28s ease}
+.split.open{max-height:220px}
+.bar{display:flex;align-items:center;gap:9px;padding:8px 2px}
+.bar s{width:7px;height:7px;border-radius:2px;flex:none}
+.bar .nm{flex:1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--f2)}
+.bar .t{font:300 12px var(--mono);color:var(--f)}
+.bar .track{height:4px;border-radius:2px;background:var(--s2);margin-top:4px;overflow:hidden}
+.bar .fill{height:100%;border-radius:2px}
+.barwrap{flex:1;min-width:0}
+.btns{display:flex;gap:6px;margin-top:12px}
+.btns button{all:unset;flex:1;text-align:center;padding:7px 0;border-radius:9px;border:1px solid var(--ln);font-size:11px;cursor:pointer;color:var(--f)}
+.btns .p{background:var(--g);border-color:transparent;color:#fff}
+
+.themebtn{position:fixed;top:14px;right:16px;all:unset;cursor:pointer;font-size:11px;color:var(--f2);background:var(--s);border:1px solid var(--ln);border-radius:9px;padding:7px 12px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<button class="themebtn" id="theme">Light theme</button>
+<div class="toolbar"><button id="o1" class="on">One project</button><button id="o2">Several today</button></div>
+
+<div class="row">
+  <div>
+    <div class="cap">Expanded widget</div>
+    <div class="w">
+      <div class="head">
+        <div class="mark"><svg viewBox="0 0 40 36"><defs><linearGradient id="mk" x1="0" x2="1"><stop offset="0" stop-color="#8C5FB1"/><stop offset="1" stop-color="#D1ADE9"/></linearGradient></defs><path d="M1 2h14l5 30zM13 2h14l-7 30zM25 2h14L20 32z" fill="url(#mk)"/></svg></div>
+        <div><div class="total" id="total">00:36:00</div><div class="lbl">Working</div></div>
+      </div>
+      <div class="sub">Claude Code active · tracked</div>
+
+      <div class="cur"><s></s>
+        <div class="nm"><b id="curnm">MBS</b><span>On this project</span></div>
+        <div class="ptime" id="ptime">00:12:34</div>
+      </div>
+
+      <button class="toggle" id="toggle"><span>Today by project</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="split" id="split"></div>
+
+      <div class="btns"><button class="p">Open tracker</button><button>Minimize</button></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const COLORS=['#8C5FB1','#60A5FA','#34D399','#FBBF24'];
+// mode data: time in seconds per project today; the first is the one currently running.
+const DATA={
+  one:{total:36*60, running:0, projects:[{nm:'MBS',secs:12*60+34,running:true},{nm:'(other work)',secs:23*60+26,running:false,muted:true}]},
+  several:{total:36*60, running:0, projects:[
+    {nm:'MBS',secs:12*60+34,running:true},
+    {nm:'Acme — Website',secs:15*60,running:false},
+    {nm:'Internal Dashboard',secs:8*60+26,running:false}]},
+};
+let mode='one', t0=Date.now();
+const fmt=s=>[s/3600|0,(s/60|0)%60,s%60|0].map(n=>String(n).padStart(2,'0')).join(':');
+const hm=s=>{const m=Math.round(s/60);return m>=60?`${m/60|0}h ${String(m%60).padStart(2,'0')}m`:`${m}m`};
+
+function liveSecs(base,running){return running?base+Math.floor((Date.now()-t0)/1000):base}
+function render(){
+  const d=DATA[mode];
+  $('total').textContent=fmt(liveSecs(d.total,true));
+  const cur=d.projects.find(p=>p.running);
+  $('curnm').textContent=cur.nm;
+  $('ptime').textContent=fmt(liveSecs(cur.secs,true));
+  // breakdown
+  const max=Math.max(...d.projects.map(p=>p.secs))||1;
+  $('split').innerHTML=d.projects.map((p,i)=>{
+    const c=p.muted?'var(--f3)':COLORS[i%COLORS.length];
+    const secs=p.running?liveSecs(p.secs,true):p.secs;
+    return `<div class="bar"><s style="background:${c}"></s>
+      <div class="barwrap"><div class="nm">${p.nm}${p.running?' · now':''}</div>
+        <div class="track"><div class="fill" style="width:${Math.round(secs/max*100)}%;background:${c}"></div></div></div>
+      <div class="t">${hm(secs)}</div></div>`;
+  }).join('');
+  [...document.querySelectorAll('.toolbar button')].forEach(b=>b.classList.toggle('on',(b.id==='o1')===(mode==='one')));
+}
+$('o1').onclick=()=>{mode='one';render()};
+$('o2').onclick=()=>{mode='several';render()};
+$('toggle').onclick=()=>{$('toggle').classList.toggle('open');$('split').classList.toggle('open')};
+$('toggle').click(); // open by default for the preview
+setInterval(render,1000); render();
+const root=document.documentElement;
+$('theme').onclick=()=>{const l=root.dataset.theme!=='light';root.dataset.theme=l?'light':'dark';$('theme').textContent=l?'Dark theme':'Light theme'};
+</script>
+</body>
+</html>
