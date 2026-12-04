@@ -1,5 +1,5 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://REPLACE_WITH_YOUR_API_URL.vercel.app/api/:path*" }
+    { "source": "/api/:path*", "destination": "https://time-tracker-api-staging.vercel.app/api/:path*" }
   ]
 }
