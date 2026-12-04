@@ -5,7 +5,7 @@ import { Trash2, AlertTriangle, ChevronDown, Check, Calendar as CalendarIcon, Ch
 // Shared building blocks. Look and rules: DESIGN.md (read before changing). Colours only from theme tokens.
 
 // Employee photo, or a placeholder icon when there is none.
-export const photoUrl = p => (p ? `/api/uploads/${p}` : null)
+export const photoUrl = p => (p ? (/^https?:\/\//.test(p) ? p : `/api/uploads/${p}`) : null)
 export function Avatar({ photo, name, size = 36 }) {
   const url = photoUrl(photo)
   const ini = (name || '').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase()
