@@ -1,6 +1,6 @@
 // Shared labels and colours for the Ticketing System (theme.css colours only).
 import { toDate } from './api.js'
-import { Bug, Repeat, Sparkles, TrendingUp, CheckSquare } from 'lucide-react'
+import { Bug, Repeat, Sparkles, TrendingUp, CheckSquare, FilePlus } from 'lucide-react'
 
 export const STATUSES = [
   { v: 'open', label: 'Open', col: 'bg-indigo-50', dot: 'bg-indigo-500', pill: 'bg-indigo-100 text-indigo-700' },
@@ -16,6 +16,7 @@ export const DONE = ['completed', 'closed']
 export const STATUS = Object.fromEntries(STATUSES.map(s => [s.v, s]))
 
 export const TYPES = {
+  new_work: { label: 'New work', icon: FilePlus, cls: 'bg-violet-tint text-violet-strong' },
   bug: { label: 'Bug', icon: Bug, cls: 'bg-red-50 text-red-700' },
   change: { label: 'Change', icon: Repeat, cls: 'bg-indigo-50 text-indigo-700' },
   feature: { label: 'Feature', icon: Sparkles, cls: 'bg-indigo-100 text-indigo-700' },
@@ -28,6 +29,12 @@ export const PRIORITIES = {
   high: { label: 'High', cls: 'bg-red-50 text-red-600' },
   critical: { label: 'Critical', cls: 'bg-red-100 text-red-700' },
 }
+// What the create / edit forms offer (legacy Feature, Task and Critical stay valid for old tickets).
+export const CREATE_TYPE_OPTIONS = ['new_work', 'change', 'improvement', 'bug'].map(v => ({ value: v, label: TYPES[v].label }))
+export const CREATE_PRIORITY_OPTIONS = ['low', 'medium', 'high'].map(v => ({ value: v, label: PRIORITIES[v].label }))
+// Keep the current value selectable when editing an older ticket (e.g. a Feature or Critical one).
+export const typeOptionsWith = v => CREATE_TYPE_OPTIONS.some(o => o.value === v) ? CREATE_TYPE_OPTIONS : [...CREATE_TYPE_OPTIONS, { value: v, label: TYPES[v]?.label || v }]
+export const priorityOptionsWith = v => CREATE_PRIORITY_OPTIONS.some(o => o.value === v) ? CREATE_PRIORITY_OPTIONS : [...CREATE_PRIORITY_OPTIONS, { value: v, label: PRIORITIES[v]?.label || v }]
 export const REPORTERS = { client: 'Client', internal_testing: 'Internal testing team', internal_team: 'Internal team' }
 
 export const dur = s => {

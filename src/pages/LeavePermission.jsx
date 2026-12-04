@@ -44,10 +44,11 @@ export default function LeavePermission() {
     const q = new URLSearchParams({ scope, year, ...(type && { type }), ...(status && { status }) })
     return api(`/leaves?${q}`).then(d => setRows(d.requests)).catch(e => toast.error(e.message)).finally(() => setLoading(false))
   }
-  const admin = user?.role === 'admin' // only admins see the team's requests
+  const admin = user?.role === 'admin' // admins manage the team's requests, they don't apply themselves
   const loadTeamPending = () => admin && api(`/leaves?scope=team&status=pending&year=${year}`).then(d => setTeamPending(d.requests.length)).catch(() => {})
   const reload = () => { loadSummary(); loadRows(); loadTeamPending() }
 
+  useEffect(() => { if (admin) setScope('team') }, [admin]) // admins only ever see team requests
   useEffect(() => { loadSummary() }, [year])
   useEffect(() => { loadRows() }, [scope, year, type, status])
   useEffect(() => { loadTeamPending() }, [admin, year])
@@ -70,14 +71,14 @@ export default function LeavePermission() {
 
   return (
     <div>
-      <PageHeader title="Leave & Permission" sub="Apply for a day off or a few hours away, and keep track of your balance."
-        actions={perms.create && (<>
+      <PageHeader title="Leave & Permission" sub={admin ? "Review and act on your team's leave and permission requests." : "Apply for a day off or a few hours away, and keep track of your balance."}
+        actions={!admin && perms.create && (<>
           <Button onClick={() => setApplying('permission')}><Clock size={16} className="inline -mt-0.5 mr-1.5" />Apply permission</Button>
           <Button variant="primary" onClick={() => setApplying('leave')}><CalendarPlus size={16} className="inline -mt-0.5 mr-1.5" />Apply leave</Button>
         </>)} />
 
-      {/* Balance */}
-      <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
+      {/* Balance — personal, so admins (who manage, not apply) don't see it */}
+      {!admin && <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
         <Card className="p-4 sm:col-span-2">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -117,20 +118,14 @@ export default function LeavePermission() {
             <div className="text-xs text-slate-500">Permissions this month{summary?.permissionMinutesThisMonth ? ` · ${fmtMinutes(summary.permissionMinutesThisMonth)}` : ''}</div>
           </div>
         </Card>
-      </div>
+      </div>}
 
       {/* Scope tabs + filters */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
-        {admin && (
-          <div className="inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
-            {[{ v: 'mine', label: 'My requests' }, { v: 'team', label: 'Team requests' }].map(t => (
-              <button key={t.v} onClick={() => setScope(t.v)} aria-pressed={scope === t.v}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${scope === t.v ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}`}>
-                {t.label}
-                {t.v === 'team' && teamPending > 0 && <span className={`text-xs rounded-full px-1.5 ${scope === t.v ? 'bg-white/20' : 'bg-amber-100 text-amber-700'}`}>{teamPending}</span>}
-              </button>
-            ))}
-          </div>
+        {admin && teamPending > 0 && (
+          <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 px-3 py-1.5 text-sm font-medium">
+            {teamPending} awaiting your action
+          </span>
         )}
         <div className="inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
           {[{ v: '', label: 'All' }, { v: 'leave', label: 'Leave' }, { v: 'permission', label: 'Permission' }].map(t => (

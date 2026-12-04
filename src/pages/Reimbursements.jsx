@@ -34,14 +34,16 @@ export default function Reimbursements() {
 
   useEffect(() => { api('/permissions/me').then(p => setPerms(p.modules?.reimbursements || {})).catch(() => {}) }, [])
 
-  const loadSummary = () => api('/reimbursements/summary').then(setSummary).catch(() => {})
+  const loadSummary = () => api(`/reimbursements/summary?scope=${scope}`).then(setSummary).catch(() => {})
   const loadRows = () => {
     setLoading(true)
     const q = new URLSearchParams({ scope, ...(status && { status }) })
     return api(`/reimbursements?${q}`).then(d => setRows(d.claims)).catch(e => toast.error(e.message)).finally(() => setLoading(false))
   }
   const reload = () => { loadSummary(); loadRows() }
-  useEffect(() => { loadSummary() }, [])
+  const admin = user?.role === 'admin' // admins pay the team's claims, they don't file their own
+  useEffect(() => { if (admin) setScope('team') }, [admin]) // admins only ever see team claims
+  useEffect(() => { loadSummary() }, [scope])
   useEffect(() => { loadRows() }, [scope, status])
 
   const cancelOwn = x => setConfirming({
@@ -67,9 +69,10 @@ export default function Reimbursements() {
 
   return (
     <div>
-      <PageHeader title="Reimbursements" sub="Claim back money you spent for work, such as travel to a client meeting, with the bills attached. New claims start as Unpaid."
-        actions={perms.create && <Button variant="primary" onClick={() => setAdding(true)}><Plus size={16} className="inline -mt-0.5 mr-1" />New claim</Button>} />
+      <PageHeader title="Reimbursements" sub={admin ? "Review and settle your team's reimbursement claims." : "Claim back money you spent for work, such as travel to a client meeting, with the bills attached. New claims start as Unpaid."}
+        actions={!admin && perms.create && <Button variant="primary" onClick={() => setAdding(true)}><Plus size={16} className="inline -mt-0.5 mr-1" />New claim</Button>} />
 
+      {/* Totals — the team's for admins, the caller's own otherwise */}
       <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
         {tile('unpaid', 'Unpaid', CircleAlert, 'bg-red-100 text-red-700')}
         {tile('pending', 'Payment pending', Hourglass, 'bg-amber-100 text-amber-700')}
@@ -78,14 +81,6 @@ export default function Reimbursements() {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 mb-4">
-        {user?.role === 'admin' && (
-          <div className="inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
-            {[{ v: 'mine', label: 'My claims' }, { v: 'team', label: 'Team claims' }].map(t => (
-              <button key={t.v} onClick={() => setScope(t.v)} aria-pressed={scope === t.v}
-                className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${scope === t.v ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}`}>{t.label}</button>
-            ))}
-          </div>
-        )}
         <Dropdown className="w-44" value={status} onChange={setStatus} placeholder="All statuses"
           options={[{ value: '', label: 'All statuses' }, ...Object.entries(STATUS).map(([v, s]) => ({ value: v, label: s.label }))]} />
       </div>

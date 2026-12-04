@@ -40,7 +40,7 @@ const blank = {
   emp_no: '', name: '', email: '', date_of_birth: '', blood_group: '', phone: '', emergency_contact: '',
   emergency_contact_name: '', address: '', laptop_type: '', laptop_code: '', assets: [],
   aadhar_no: '', photo: '', role_id: '', join_date: '', last_date: '', status: 'active',
-  email: '', access_role: '',
+  is_admin: false, email: '', access_role: '',
   bank_name: '', account_no: '', ifsc: '', branch_name: '',
 }
 
@@ -115,8 +115,13 @@ export default function Employees() {
                   <td className="text-slate-600">{e.email ? <a href={`mailto:${e.email}`} className="hover:text-indigo-600 hover:underline">{e.email}</a> : '—'}</td>
                   <td className="text-slate-600">{e.role_name || '—'}</td>
                   <td className="text-slate-600">{e.phone || '—'}</td>
-                  <td className="text-slate-600">{fmtDate(e.join_date)}</td>
-                  <td><Pill tone={statusMeta(e.status).tone}>{statusMeta(e.status).label}</Pill></td>
+<td className="text-slate-600">{fmtDate(e.join_date)}</td>
+                  <td>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Pill tone={statusMeta(e.status).tone}>{statusMeta(e.status).label}</Pill>
+                      {!!e.is_admin && <Pill tone="info">Admin</Pill>}
+                    </div>
+                  </td>
                   <td className="text-right whitespace-nowrap">
                     <button onClick={() => setEditing(e)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Edit"><Pencil size={16} /></button>
                     <button onClick={() => remove(e)} className="text-slate-400 hover:text-red-600 p-1.5" title="Delete"><Trash2 size={16} /></button>
@@ -176,6 +181,8 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
     for (const k of Object.keys(blank)) if (init[k] == null) init[k] = ''
     // stored as a JSON list
     if (!Array.isArray(init.assets)) { try { init.assets = JSON.parse(init.assets || '[]') } catch { init.assets = [] } }
+    // DB stores 0/1; normalise to boolean
+    init.is_admin = !!Number(init.is_admin)
     return init
   })
   const [errors, setErrors] = useState({})
@@ -261,6 +268,14 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
               options={STATUS.map(s => ({ value: s.v, label: s.label }))} />
             <DatePicker label="Join date" req value={f.join_date} error={errors.join_date} onChange={v => set('join_date', v)} />
             <DatePicker label="Last date" value={f.last_date} onChange={v => set('last_date', v)} hint="Optional — for resigned / terminated employees" />
+            <label className="flex items-center gap-3 cursor-pointer sm:col-span-2 py-1">
+              <input type="checkbox" checked={!!f.is_admin} onChange={e => set('is_admin', e.target.checked)}
+                className="w-4 h-4 rounded border-slate-300 text-indigo-600 accent-indigo-600 cursor-pointer" />
+              <span className="text-sm text-slate-700">
+                <span className="font-medium">Admin</span>
+                <span className="ml-1.5 text-slate-400">— can add, edit and view full employee data; not tracked for daily work</span>
+              </span>
+            </label>
           </Section>
 
           <Section step="3" title="Banking Information (optional)">
@@ -276,7 +291,7 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
             {f.laptop_type === 'office'
               ? <Input label="System code" value={f.laptop_code} onChange={e => set('laptop_code', e.target.value)} maxLength={80} placeholder="e.g. service tag or asset code" />
               : <div className="hidden sm:block" />}
-            <MultiSelect label="Other assets" value={f.assets} onChange={v => set('assets', v)} placeholder="Select assets" options={ASSETS} className="sm:col-span-2" />
+<MultiSelect label="Other assets" value={f.assets} onChange={v => set('assets', v)} placeholder="Select assets" options={ASSETS} className="sm:col-span-2" />
           </Section>
         </div>
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Plus, Pencil, Trash2, UserPlus, X, Users } from 'lucide-react'
+import { Plus, Pencil, Trash2, UserPlus, X, Users, KeyRound } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
 import { Card, Pill, Button, PageHeader, Input, Table, Modal, ConfirmDialog, Dropdown, MultiSelect, Avatar } from '../components/ui.jsx'
@@ -23,6 +23,18 @@ export default function Projects() {
   // What this role may do: view / create (add) / edit (change, delete).
   const [perms, setPerms] = useState({ view: true, create: false, edit: false })
   useEffect(() => { api('/permissions/me').then(p => setPerms(p.modules?.projects || { view: true })).catch(() => {}) }, [])
+
+  const resendPins = p => setConfirming({
+    title: 'Send login PIN to clients?',
+    message: `Each client of “${p.name}” (${p.client_emails.length}) gets a fresh 4-digit PIN by email, so they can sign in and follow this project's tickets. Any previous PIN stops working.`,
+    confirmLabel: 'Send login PIN',
+    onConfirm: async () => {
+      try {
+        const d = await api(`/project-master/${p.id}/resend-client-pins`, { method: 'POST' })
+        toast.success(`Login PIN emailed to ${d.sent} of ${d.clients} client${d.clients === 1 ? '' : 's'}.`)
+      } catch (e) { toast.error(e.message) }
+    },
+  })
 
   const remove = p => setConfirming({
     title: 'Delete project?',
@@ -71,6 +83,7 @@ export default function Projects() {
                   <td><Pill tone={p.status === 'active' ? 'ok' : 'neutral'}>{p.status === 'active' ? 'Active' : 'Inactive'}</Pill></td>
                   <td className="text-right whitespace-nowrap">
                     {perms.edit && <>
+                    {p.client_emails?.length > 0 && <button onClick={() => resendPins(p)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Send login PIN to clients"><KeyRound size={16} /></button>}
                     <button onClick={() => setAssigning(p)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Assign employees"><UserPlus size={16} /></button>
                     <button onClick={() => setEditing(p)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Edit"><Pencil size={16} /></button>
                     <button onClick={() => remove(p)} className="text-slate-400 hover:text-red-600 p-1.5" title="Delete"><Trash2 size={16} /></button>

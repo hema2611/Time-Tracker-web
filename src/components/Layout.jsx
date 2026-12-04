@@ -7,7 +7,7 @@ import { useAuth } from '../auth.jsx'
 import { ThemeToggle } from '../lib/theme.jsx'
 import { api } from '../lib/api.js'
 
-const GROUPS = [
+const makeGroups = (user) => [
   {
     key: 'masters', label: 'Masters', icon: Database,
     items: [
@@ -30,7 +30,7 @@ const GROUPS = [
       { to: '/attendance', label: 'Attendance', icon: Clock, permission: 'attendance' },
       { to: '/leave', label: 'Leave & Permission', icon: CalendarOff, permission: 'leave' },
       { to: '/tickets', label: 'Ticketing System', icon: Ticket, permission: 'tickets' },
-      { to: '/work-allotment', label: 'Work Allotment', icon: Briefcase, permission: 'work_allotment' },
+      { to: '/work-allotment', label: user?.role === 'admin' ? 'Work Allotment' : 'My Tasks', icon: Briefcase, permission: 'work_allotment' },
       { to: '/reimbursements', label: 'Reimbursements', icon: Wallet, permission: 'reimbursements' },
       { to: '/download', label: 'Desktop Agent', icon: MonitorDown, always: true },
     ],
@@ -67,7 +67,7 @@ export default function Layout() {
   const [permissions, setPermissions] = useState(null)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('nav.collapsed') === 'true')
   useEffect(() => { api('/permissions/me').then(setPermissions).catch(() => setPermissions({ modules: {} })) }, [user?.id])
-  const groups = GROUPS
+  const groups = makeGroups(user)
     .map(g => ({ ...g, items: g.items.filter(i => (user.role !== 'client' || i.permission === 'tickets') && (i.always || permissions?.modules?.[i.permission]?.view)) }))
     .filter(g => g.items.length)
 
@@ -80,7 +80,7 @@ export default function Layout() {
 
   // Accordion: only the group that holds the current page stays open.
   useEffect(() => {
-    const g = GROUPS.find(g => g.items.some(i => pathname.startsWith(i.to)))
+    const g = groups.find(g => g.items.some(i => pathname.startsWith(i.to)))
     if (g) setOpen({ [g.key]: true })
   }, [pathname])
 
@@ -254,7 +254,7 @@ function MobileTabs({ groups, pathname, user, logout }) {
   const all = groups.flatMap(g => g.items)
   const tabs = TAB_ORDER.map(t => all.find(i => i.to === t)).filter(Boolean).slice(0, 4)
   const rest = groups.map(g => ({ ...g, items: g.items.filter(i => !tabs.includes(i)) })).filter(g => g.items.length)
-  const short = { 'Leave & Permission': 'Leave', 'Ticketing System': 'Tickets', 'Work Allotment': 'Work', 'Reimbursements': 'Claims' }
+  const short = { 'Leave & Permission': 'Leave', 'Ticketing System': 'Tickets', 'Work Allotment': 'Work', 'My Tasks': 'Tasks', 'Reimbursements': 'Claims' }
   const moreActive = rest.some(g => g.items.some(i => pathname.startsWith(i.to)))
   const tab = 'flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[56px] text-[11px] font-medium transition'
   return (

@@ -1,22 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer, Mic, MicOff } from 'lucide-react'
+import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer, Mic, MicOff, Sparkles } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
 import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Input, Textarea, Table, Modal, Dropdown, MultiSelect, DatePicker, Avatar } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
-import { STATUSES, CLIENT_STATUSES, clientStatus, STATUS, TYPES, PRIORITIES, REPORTERS, TypeTag, PriorityTag, StatusTag, DueTag, dueInfo, dur, clock, fmtDT } from '../lib/tickets.jsx'
+import { STATUSES, CLIENT_STATUSES, clientStatus, STATUS, TYPES, PRIORITIES, REPORTERS, CREATE_TYPE_OPTIONS, CREATE_PRIORITY_OPTIONS, TypeTag, PriorityTag, StatusTag, DueTag, dueInfo, dur, clock, fmtDT } from '../lib/tickets.jsx'
 
 const opts = obj => Object.entries(obj).map(([value, x]) => ({ value, label: typeof x === 'string' ? x : x.label }))
+const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+// First and last day of the current calendar month — the default ticket range everyone opens on.
+const monthRange = () => {
+  const d = new Date()
+  return { from: isoDate(new Date(d.getFullYear(), d.getMonth(), 1)), to: isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0)) }
+}
 
 export default function Tickets() {
   const nav = useNavigate()
   const [perms, setPerms] = useState({ view: true, create: false, edit: false })
   const [projects, setProjects] = useState([])
   const [f, setF] = useState(() => {
-    try { return { project_id: '', sort: 'desc', type: '', status: '', priority: '', q: '', mine: '', ...JSON.parse(localStorage.getItem('tickets.filters') || '{}') } }
-    catch { return { project_id: '', sort: 'desc', type: '', status: '', priority: '', q: '', mine: '' } }
+    const base = { project_id: '', sort: 'desc', type: '', status: '', priority: '', q: '', mine: '' }
+    let saved = {}
+    try { saved = JSON.parse(localStorage.getItem('tickets.filters') || '{}') } catch {}
+    // The date range always resets to the current month on open; the rest of the filters are remembered.
+    const { from, to, ...rest } = saved
+    return { ...base, ...rest, ...monthRange() }
   })
   const [view, setView] = useState(() => localStorage.getItem('tickets.view') || 'board')
   const [data, setData] = useState({ counts: {}, total: 0, tickets: [] })
@@ -28,11 +38,11 @@ export default function Tickets() {
   const isClient = user?.role === 'client'
 
   const set = (k, v) => setF(s => ({ ...s, [k]: v }))
-  useEffect(() => { localStorage.setItem('tickets.filters', JSON.stringify(f)) }, [f])
+  useEffect(() => { const { from, to, ...rest } = f; localStorage.setItem('tickets.filters', JSON.stringify(rest)) }, [f])
   useEffect(() => { localStorage.setItem('tickets.view', view) }, [view])
   useEffect(() => {
     api('/permissions/me').then(p => setPerms(p.modules?.tickets || {})).catch(() => {})
-    api('/tickets/options').then(d => setProjects(d.projects)).catch(() => {})
+    api('/tickets/options').then(d => setProjects(d.filterProjects || d.projects)).catch(() => {})
     if (!isClient) api('/tickets/timers/mine').then(d => setTimers(d.timers)).catch(() => {})
   }, [])
 
@@ -46,11 +56,13 @@ export default function Tickets() {
   const project = projects.find(p => String(p.id) === String(f.project_id))
   // Only admins see everyone's tickets; everyone else sees the tickets assigned to them.
   const manager = user?.role === 'admin'
-  // Admins/editors can switch Board ↔ List; everyone else always gets the board.
-  const mode = manager ? view : 'board'
-  // Drag only tickets you raised or are assigned to (users only see those anyway).
-  const canDrag = t => !isClient && (!manager || t.is_mine)
+  // Everyone can switch Board ↔ List — the list is easier once there are many tickets.
+  const mode = view
+  // Drag rules: clients may drag a completed ticket (to close it); the team drags its own tickets.
+  const canDrag = t => (isClient ? t.status === 'completed' : (!manager || t.is_mine))
   const LIST = isClient ? CLIENT_STATUSES : STATUSES
+  // Count cards: an All Tickets card (clears the status filter) followed by each status.
+  const statCards = [{ v: '', label: 'All Tickets', dot: 'bg-slate-400' }, ...LIST]
   const shown = mode === 'board' && f.status ? LIST.filter(s => s.v === f.status) : LIST
   const countOf = v => (isClient && v === 'in_progress' ? (data.counts.in_progress || 0) + (data.counts.in_testing || 0) : data.counts[v] ?? 0)
   const colOf = t => (isClient ? clientStatus(t.status) : t.status)
@@ -73,6 +85,11 @@ export default function Tickets() {
     const t = data.tickets.find(x => x.id === dragId)
     setDragId(null); setOver(null)
     if (!t || t.status === to) return
+    if (isClient) {
+      // A client can only close a ticket, and only once it's completed.
+      if (!(t.status === 'completed' && to === 'closed')) { toast.error('You can close a ticket only once it is marked completed.'); return }
+      setMoving({ t, to }); return
+    }
     if ((to === 'closed' || t.status === 'closed') && !manager) { toast.error('Only an admin or the client can close a ticket, and only an admin can reopen it.'); return }
     if (to === 'completed' || to === 'closed' || t.running_timers > 0) setMoving({ t, to })
     else move(t, to)
@@ -89,13 +106,13 @@ export default function Tickets() {
         </div>
       )}
 
-      {/* Status counts */}
-      <div className={`grid grid-cols-2 gap-3 mb-4 ${LIST.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
-        {LIST.map(s => (
-          <button key={s.v} type="button" onClick={() => set('status', f.status === s.v ? '' : s.v)} aria-pressed={f.status === s.v}
+      {/* Status counts — leads with an All Tickets card that clears the status filter. */}
+      <div className={`grid grid-cols-2 gap-3 mb-4 ${statCards.length === 6 ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
+        {statCards.map(s => (
+          <button key={s.v || 'all'} type="button" onClick={() => set('status', f.status === s.v ? '' : s.v)} aria-pressed={f.status === s.v}
             className={`text-left rounded-2xl border p-4 transition ${f.status === s.v ? 'border-indigo-600 ring-2 ring-indigo-200' : 'border-slate-200 hover:border-slate-300'} bg-surface`}>
             <div className="flex items-center gap-2 text-sm font-medium text-slate-600"><span className={`w-2 h-2 rounded-full ${s.dot}`} />{s.label}</div>
-            <div className="text-2xl font-semibold tabular-nums text-slate-900 mt-1">{countOf(s.v)}</div>
+            <div className="text-2xl font-semibold tabular-nums text-slate-900 mt-1">{s.v === '' ? (data.total ?? 0) : countOf(s.v)}</div>
           </button>
         ))}
       </div>
@@ -113,15 +130,18 @@ export default function Tickets() {
         <Dropdown className="w-40" value={f.priority} onChange={v => set('priority', v)} placeholder="All priorities" options={[{ value: '', label: 'All priorities' }, ...opts(PRIORITIES)]} />
         <Dropdown className="w-40" value={f.due || ''} onChange={v => set('due', v)} placeholder="Any due date"
           options={[{ value: '', label: 'Any due date' }, { value: 'overdue', label: 'Overdue' }, { value: 'nodue', label: 'No due date' }]} />
+        <div className="flex items-center gap-1.5" title="Tickets raised between these dates">
+          <DatePicker className="w-40" value={f.from || ''} onChange={v => setF(s => ({ ...s, from: v || '', to: s.to && v && s.to < v ? v : s.to }))} placeholder="From" />
+          <span className="text-slate-400 text-sm">–</span>
+          <DatePicker className="w-40" value={f.to || ''} min={f.from || undefined} onChange={v => set('to', v || '')} placeholder="To" />
+        </div>
         <label className="relative">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input value={f.q} onChange={e => set('q', e.target.value)} placeholder="Ticket no or title" aria-label="Search tickets"
             className="w-52 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
         </label>
-        {manager && <button type="button" onClick={() => set('mine', f.mine ? '' : '1')} aria-pressed={!!f.mine}
-          className={`px-3 py-2 rounded-xl border text-sm font-medium transition ${f.mine ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>Mine</button>}
-        {mode === 'board' && !isClient && <span className="ml-auto text-xs text-slate-500 inline-flex items-center gap-1.5"><Move size={13} />{manager ? 'Drag your own tickets to change their status' : 'Drag a card to another column to change its status'}</span>}
-        {manager && (
+        {mode === 'board' && <span className="ml-auto text-xs text-slate-500 inline-flex items-center gap-1.5"><Move size={13} />{isClient ? 'Drag a completed ticket to Closed to close it' : manager ? 'Drag your own tickets to change their status' : 'Drag a card to another column to change its status'}</span>}
+        {(
           <div className={`${mode === 'board' ? '' : 'ml-auto'} inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm`}>
             {[{ v: 'board', icon: LayoutGrid, label: 'Board' }, { v: 'list', icon: List, label: 'List' }].map(o => (
               <button key={o.v} type="button" onClick={() => setView(o.v)} aria-pressed={view === o.v} title={`${o.label} view`}
@@ -181,17 +201,17 @@ export default function Tickets() {
         ) : (
           <Card className="p-0 overflow-hidden">
             {!data.tickets.length ? <div className="p-10 text-center text-slate-500">No tickets match these filters.</div> : (
-              <Table head={['Ticket', 'Title', 'Project', 'Assigned', 'Type', 'Priority', 'Status', 'Time', 'Raised']}>
+              <Table head={isClient ? ['Ticket', 'Title', 'Project', 'Status', 'Raised'] : ['Ticket', 'Title', 'Project', 'Assigned', 'Type', 'Priority', 'Status', 'Time', 'Raised']}>
                 {data.tickets.map(t => (
                   <tr key={t.id} onClick={() => nav(`/tickets/${t.id}`)} className={`cursor-pointer ${dueInfo(t)?.overdue ? 'bg-red-50/60 hover:bg-red-50 shadow-[inset_3px_0_0_#ef4444]' : 'hover:bg-slate-50'}`}>
-                    <td className="font-semibold text-indigo-600 whitespace-nowrap">{t.ticket_no}{t.source === 'client' && <span className="ml-1.5 rounded-md bg-violet-tint text-violet-strong px-1.5 py-0.5 text-[11px] font-semibold">Client</span>}</td>
+                    <td className="font-semibold text-indigo-600 whitespace-nowrap">{t.ticket_no}{!isClient && t.source === 'client' && <span className="ml-1.5 rounded-md bg-violet-tint text-violet-strong px-1.5 py-0.5 text-[11px] font-semibold">Client</span>}</td>
                     <td className="max-w-[320px]"><div className="truncate text-slate-800 font-medium">{t.title}</div><DueTag t={t} /></td>
                     <td className="text-slate-600 whitespace-nowrap">{t.project_name}</td>
-                    <td>{t.assignees.length ? <div className="flex -space-x-1.5">{t.assignees.slice(0, 4).map(a => <span key={a.id} title={a.name} className="rounded-full ring-2 ring-surface"><Avatar photo={a.photo} name={a.name} size={24} /></span>)}</div> : <span className="text-slate-400">—</span>}</td>
-                    <td><TypeTag type={t.type} /></td>
-                    <td><PriorityTag priority={t.priority} /></td>
-                    <td><span className="inline-flex items-center gap-1.5"><StatusTag status={t.status} />{t.running_timers > 0 && <span className="inline-flex items-center gap-1 text-xs text-green-700"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />Timer on</span>}</span></td>
-                    <td className="tabular-nums text-slate-600 whitespace-nowrap">{t.seconds ? dur(t.seconds) : '—'}</td>
+                    {!isClient && <td>{t.assignees.length ? <div className="flex -space-x-1.5">{t.assignees.slice(0, 4).map(a => <span key={a.id} title={a.name} className="rounded-full ring-2 ring-surface"><Avatar photo={a.photo} name={a.name} size={24} /></span>)}</div> : <span className="text-slate-400">—</span>}</td>}
+                    {!isClient && <td><TypeTag type={t.type} /></td>}
+                    {!isClient && <td><PriorityTag priority={t.priority} /></td>}
+                    <td><span className="inline-flex items-center gap-1.5"><StatusTag status={isClient ? clientStatus(t.status) : t.status} />{!isClient && t.running_timers > 0 && <span className="inline-flex items-center gap-1 text-xs text-green-700"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />Timer on</span>}</span></td>
+                    {!isClient && <td className="tabular-nums text-slate-600 whitespace-nowrap">{t.seconds ? dur(t.seconds) : '—'}</td>}
                     <td className="text-slate-600 whitespace-nowrap">{fmtDT(t.created_at)}</td>
                   </tr>
                 ))}
@@ -263,11 +283,14 @@ export function AttachPicker({ files, setFiles, links, setLinks, error }) {
         )
       })}
       {links.map((l, i) => (
-        <div key={i} className="flex items-center gap-2">
-          <Link2 size={15} className="text-slate-400 shrink-0" />
-          <input value={l} onChange={e => setLinks(c => c.map((x, j) => (j === i ? e.target.value : x)))} placeholder="https://…" aria-label={`Link ${i + 1}`}
-            className={`flex-1 border rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:ring-2 ${l && !isUrl(l) ? 'border-red-300 focus:ring-red-200' : 'border-slate-200 focus:ring-indigo-200'}`} />
-          <button type="button" onClick={() => setLinks(c => c.filter((_, j) => j !== i))} className="text-slate-400 hover:text-red-600 p-0.5" aria-label="Remove link"><X size={14} /></button>
+        <div key={i} className="space-y-0.5">
+          <div className="flex items-center gap-2">
+            <Link2 size={15} className="text-slate-400 shrink-0" />
+            <input value={l} onChange={e => setLinks(c => c.map((x, j) => (j === i ? e.target.value : x)))} placeholder="https://…" aria-label={`Link ${i + 1}`}
+              className={`flex-1 border rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:ring-2 ${l && !isUrl(l) ? 'border-red-300 focus:ring-red-200' : 'border-slate-200 focus:ring-indigo-200'}`} />
+            <button type="button" onClick={() => setLinks(c => c.filter((_, j) => j !== i))} className="text-slate-400 hover:text-red-600 p-0.5" aria-label="Remove link"><X size={14} /></button>
+          </div>
+          {l && !isUrl(l) && <p className="text-xs text-red-600 pl-5">Enter a valid URL starting with https://</p>}
         </div>
       ))}
       <button type="button" onClick={() => setLinks(c => [...c, ''])} className="text-sm font-medium text-indigo-600 hover:underline inline-flex items-center gap-1"><Link2 size={14} />Add a link</button>
@@ -287,20 +310,45 @@ export async function sendForm(path, fd) {
 }
 
 function RaiseTicket({ client, projects: initialProjects, defaultProject, onClose, onSaved }) {
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'admin'
   const [projects, setProjects] = useState(initialProjects)
   const [f, setF] = useState({ project_id: defaultProject || '', title: '', description: '', type: 'bug', priority: 'medium', reported_by: 'client', reporter_name: '', due_date: '', assignee_ids: [] })
   const [employees, setEmployees] = useState([])
   const [files, setFiles] = useState([])
   const [links, setLinks] = useState([])
+  // The single voice recording for this ticket (latest recording wins; none if typed only).
+  const voiceClip = useRef(null)
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
+  const [splitting, setSplitting] = useState(false)
   const loadOptions = () => api('/tickets/options').then(d => { setEmployees(d.employees); setProjects(d.projects) }).catch(() => {})
   useEffect(() => { loadOptions() }, [])
-  const qa = useQuickAdd() // "+ Add new project / employee" inside the dropdowns
+  const qa = useQuickAdd()
   const set = (k, v) => { setF(s => ({ ...s, [k]: v })); setErrors(e => (e[k] ? { ...e, [k]: undefined } : e)) }
   const project = projects.find(p => String(p.id) === String(f.project_id))
+  // Assignee picker: when a project is chosen, its own employees come first; the rest stay available to mention.
+  const memberIds = new Set(project?.members || [])
+  const assigneeOptions = [...employees]
+    .sort((a, b) => (memberIds.has(b.id) ? 1 : 0) - (memberIds.has(a.id) ? 1 : 0))
+    .map(e => ({ value: e.id, label: `${e.role_name ? `${e.name} · ${e.role_name}` : e.name}${memberIds.has(e.id) ? ' · on this project' : ''}` }))
   // A client with one project gets it picked already.
   useEffect(() => { if (client && !f.project_id && projects.length === 1) set('project_id', projects[0].id) }, [client, projects])
+  // Non-admin: auto-assign to self once employees load.
+  const myEmployee = !isAdmin && !client ? employees.find(e => e.user_id === user?.id) : null
+  useEffect(() => {
+    if (myEmployee) setF(s => ({ ...s, assignee_ids: s.assignee_ids.length ? s.assignee_ids : [myEmployee.id] }))
+  }, [myEmployee?.id])
+
+  const splitTasks = async () => {
+    if (!f.description.trim()) { toast.error('Add a description first, then split it into tasks.'); return }
+    setSplitting(true)
+    try {
+      const { tasks } = await api('/tickets/split-tasks', { method: 'POST', body: { text: f.description } })
+      if (tasks) set('description', tasks)
+      else toast.error('Could not split tasks. Try rephrasing the description.')
+    } catch (x) { toast.error(x.message) } finally { setSplitting(false) }
+  }
 
   const submit = async e => {
     e.preventDefault()
@@ -308,14 +356,21 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
     if (!f.project_id) errs.project_id = 'Pick a project.'
     if (!f.title.trim()) errs.title = 'Issue title is required.'
     const ls = links.map(l => l.trim()).filter(Boolean)
-    if (ls.some(l => !isUrl(l))) errs.links = 'Each link must start with https://'
+    const badLinks = ls.filter(l => !isUrl(l))
+    if (badLinks.length) errs.links = `Fix invalid link${badLinks.length > 1 ? 's' : ''} before submitting.`
     if (Object.keys(errs).length) { setErrors(errs); return }
+    // Non-admin: always assign to self
+    const payload = { ...f }
+    if (!isAdmin && !client && myEmployee) payload.assignee_ids = [myEmployee.id]
     const fd = new FormData()
-    // Clients send project, issue, details and type only; the server fills in the rest.
-    Object.entries(f).filter(([k]) => !client || ['project_id', 'title', 'description', 'type'].includes(k))
+    Object.entries(payload).filter(([k]) => !client || ['project_id', 'title', 'description', 'type'].includes(k))
       .forEach(([k, v]) => fd.append(k, k === 'assignee_ids' ? JSON.stringify(v.map(Number)) : typeof v === 'string' ? v.trim() : v))
     fd.append('links', JSON.stringify(ls))
     files.forEach(x => fd.append('files', x))
+    if (voiceClip.current) {
+      const blob = voiceClip.current
+      fd.append('voice', blob, `voice.${/mp4/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : /mpeg/.test(blob.type) ? 'mp3' : /wav/.test(blob.type) ? 'wav' : 'webm'}`)
+    }
     setBusy(true)
     try { onSaved(await sendForm('/tickets', fd)) } catch (x) { setBusy(false); toast.error(x.message) }
   }
@@ -330,26 +385,43 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
         <div>
           <div className="flex items-center justify-between mb-1">
             <span className="text-xs font-medium text-slate-600">Details (optional)</span>
-            <VoiceInput onText={t => setF(s => ({ ...s, description: (s.description ? `${s.description.replace(/\s+$/, '')} ` : '') + t }))} />
+            <div className="flex items-center gap-1.5">
+              <button type="button" onClick={splitTasks} disabled={splitting || busy}
+                title="Use AI to split the description into task points"
+                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium border border-slate-200 text-violet-600 hover:bg-violet-50 transition disabled:opacity-60">
+                {splitting ? <><span className="w-3 h-3 rounded-full border-2 border-violet-300 border-t-violet-600 animate-spin" />Splitting…</>
+                  : <><Sparkles size={13} />Split tasks</>}
+              </button>
+              <VoiceInput onAudio={b => { voiceClip.current = b }} onText={t => setF(s => ({ ...s, description: (s.description ? `${s.description.replace(/\s+$/, '')} ` : '') + t }))} />
+            </div>
           </div>
           <Textarea rows={4} value={f.description} onChange={e => set('description', e.target.value)} maxLength={5000} placeholder="Steps to reproduce, what was expected, what happened…" />
-          <p className="mt-1 text-xs text-slate-500 flex items-center gap-1.5"><Mic size={12} className="shrink-0" />Prefer to speak? Click Voice and describe the issue; your words will be typed into the details for you. Click again when you have finished.</p>
+          <p className="mt-1 text-xs text-slate-500 flex items-center gap-1.5"><Mic size={12} className="shrink-0" />Speak in any Indian language — Tamil, Hindi, Telugu, Kannada, Malayalam, Marathi, English — your words convert to English text automatically.</p>
         </div>
-        {client ? (
-          <Dropdown label="Type" value={f.type} onChange={v => set('type', v)} options={opts(TYPES)} className="sm:w-1/2" />
-        ) : <>
+        {client ? null : <>
         <div className="grid sm:grid-cols-3 gap-3">
-          <Dropdown label="Type" value={f.type} onChange={v => set('type', v)} options={opts(TYPES)} />
-          <Dropdown label="Priority" value={f.priority} onChange={v => set('priority', v)} options={opts(PRIORITIES)} />
+          <Dropdown label="Type" value={f.type} onChange={v => set('type', v)} options={CREATE_TYPE_OPTIONS} />
+          <Dropdown label="Priority" value={f.priority} onChange={v => set('priority', v)} options={CREATE_PRIORITY_OPTIONS} />
           <Dropdown label="Reported by" value={f.reported_by} onChange={v => set('reported_by', v)} options={opts(REPORTERS)} />
         </div>
         <div className="grid sm:grid-cols-2 gap-3">
           <Input label="Reporter name (optional)" value={f.reporter_name} onChange={e => set('reporter_name', e.target.value)} maxLength={160} placeholder="Who reported it" />
-          <DatePicker label="Due date (optional)" value={f.due_date} onChange={v => set('due_date', v || '')} />
+          <DatePicker label="Due date (optional)" value={f.due_date} min={isoDate(new Date())} onChange={v => set('due_date', v || '')} hint="Today or later" />
         </div>
-        <MultiSelect label="Assign to (optional)" value={f.assignee_ids} onChange={v => set('assignee_ids', v)} placeholder="Select employees"
-          options={employees.map(e => ({ value: e.id, label: e.role_name ? `${e.name} · ${e.role_name}` : e.name }))}
-          {...qa.props('employee', async id => { await loadOptions(); setF(s => ({ ...s, assignee_ids: [...s.assignee_ids, id] })) })} />
+        {isAdmin ? (
+          <MultiSelect label="Assign to (optional)" value={f.assignee_ids} onChange={v => set('assignee_ids', v)} placeholder="Select employees"
+            options={assigneeOptions}
+            {...qa.props('employee', async id => { await loadOptions(); setF(s => ({ ...s, assignee_ids: [...s.assignee_ids, id] })) })} />
+        ) : myEmployee ? (
+          <div className="text-sm text-slate-600">
+            <span className="text-xs font-medium text-slate-500 block mb-1">Assigned to</span>
+            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+              <Avatar photo={myEmployee.photo} name={myEmployee.name} size={24} />
+              <span className="font-medium text-slate-800">{myEmployee.name}</span>
+              {myEmployee.role_name && <span className="text-slate-400">· {myEmployee.role_name}</span>}
+            </div>
+          </div>
+        ) : null}
         </>}
         <div>
           <span className="block text-xs font-medium text-slate-600 mb-1">Attachments (optional)</span>
@@ -357,7 +429,7 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
         </div>
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Raising…' : 'Raise ticket'}</Button>
+          <Button type="submit" variant="primary" disabled={busy || splitting}>{busy ? 'Raising…' : 'Raise ticket'}</Button>
         </div>
       </form>
       {qa.node}
@@ -365,30 +437,18 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
   )
 }
 
-// Voice typing for every browser.
-// Chrome / Edge: the browser's own live recogniser. Everything else (Firefox, Safari, iPhone…):
-// record with the microphone, then our server turns the recording into text.
+// Voice typing — always records and sends to the server so Whisper can handle any Indian language
+// (Tamil, Hindi, Telugu, Kannada, Malayalam, Marathi, etc.) and translate it to English text.
 const MAX_REC_MS = 2 * 60 * 1000
-export function VoiceInput({ onText }) {
-  const Native = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
+export function VoiceInput({ onText, onAudio }) {
   const canRecord = typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof window.MediaRecorder !== 'undefined'
   const rec = useRef(null)
   const timer = useRef(null)
   const [state, setState] = useState('idle') // idle | listening | working
-  useEffect(() => () => { clearTimeout(timer.current); try { rec.current?.abort?.() } catch {} try { rec.current?.stop?.() } catch {} }, [])
-  const micError = e => toast.error(e?.name === 'NotAllowedError' || e?.error === 'not-allowed' || e?.error === 'service-not-allowed'
+  useEffect(() => () => { clearTimeout(timer.current); try { rec.current?.stop?.() } catch {} }, [])
+  const micError = e => toast.error(e?.name === 'NotAllowedError'
     ? 'Allow microphone access in the browser to use voice typing.' : e?.name === 'NotFoundError' ? 'No microphone found on this device.' : 'Voice typing stopped. Please try again.')
   const add = t => { t = (t || '').trim(); if (t) onText(t.charAt(0).toUpperCase() + t.slice(1)) }
-
-  const startNative = () => {
-    const r = new Native()
-    r.lang = 'en-IN'; r.continuous = true; r.interimResults = false
-    r.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) add(e.results[i][0].transcript) }
-    r.onerror = e => { if (e.error === 'no-speech') toast.error('No speech heard. Click the microphone and try again.'); else if (e.error !== 'aborted') micError(e) }
-    r.onend = () => setState('idle')
-    rec.current = r
-    try { r.start(); setState('listening') } catch { setState('idle') }
-  }
 
   const startRecording = async () => {
     let stream
@@ -402,6 +462,8 @@ export function VoiceInput({ onText }) {
       stream.getTracks().forEach(t => t.stop())
       const blob = new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' })
       if (blob.size < 1000) { setState('idle'); toast.error('No speech heard. Click the microphone and try again.'); return }
+      // Hand the raw recording up so it can be stored with the ticket (no UI shown for it).
+      try { onAudio?.(blob) } catch {}
       setState('working')
       try {
         const fd = new FormData()
@@ -413,20 +475,20 @@ export function VoiceInput({ onText }) {
     rec.current = mr
     mr.start()
     setState('listening')
-    timer.current = setTimeout(() => { if (mr.state === 'recording') mr.stop() }, MAX_REC_MS) // at most 2 minutes per recording
+    timer.current = setTimeout(() => { if (mr.state === 'recording') mr.stop() }, MAX_REC_MS)
   }
 
-  if (!Native && !canRecord) return <span className="text-[11px] text-slate-400">Voice typing needs microphone access, which this browser does not allow.</span>
+  if (!canRecord) return <span className="text-[11px] text-slate-400">Voice typing needs microphone access, which this browser does not allow.</span>
   const toggle = () => {
     if (state === 'working') return
     if (state === 'listening') { try { rec.current?.stop() } catch {} return }
-    if (Native) startNative(); else startRecording()
+    startRecording()
   }
   return (
-    <button type="button" onClick={toggle} aria-pressed={state === 'listening'} disabled={state === 'working'} title={state === 'listening' ? 'Stop voice typing' : 'Speak to type'}
+    <button type="button" onClick={toggle} aria-pressed={state === 'listening'} disabled={state === 'working'} title={state === 'listening' ? 'Stop recording' : 'Speak in any language — Tamil, Hindi, Telugu, Kannada, Malayalam, Marathi, English…'}
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium border transition disabled:opacity-70 ${state === 'listening' ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200 text-indigo-600 hover:bg-indigo-50'}`}>
-      {state === 'listening' ? <><span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" /><MicOff size={13} />{Native ? 'Listening…' : 'Recording…'} click to stop</>
-        : state === 'working' ? <><span className="w-3 h-3 rounded-full border-2 border-indigo-300 border-t-indigo-600 animate-spin" />Converting to text…</>
+      {state === 'listening' ? <><span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" /><MicOff size={13} />Recording… click to stop</>
+        : state === 'working' ? <><span className="w-3 h-3 rounded-full border-2 border-indigo-300 border-t-indigo-600 animate-spin" />Converting…</>
         : <><Mic size={13} />Voice</>}
     </button>
   )

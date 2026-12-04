@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
-import { ChevronRight, Play, Pause, Square, PlusCircle, Pencil, Trash2, Link2, Download, MessageSquare, Clock, History as HistoryIcon, FileText, Send, StickyNote } from 'lucide-react'
+import { ChevronRight, Play, Pause, Square, PlusCircle, Pencil, Trash2, Link2, Download, MessageSquare, Clock, History as HistoryIcon, FileText, Send, StickyNote, Mic, Upload, ListChecks, Sparkles } from 'lucide-react'
 import { api, fmtDate, localDay } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
 import { useAuth } from '../auth.jsx'
 import { Card, Button, Input, Textarea, Table, Modal, ConfirmDialog, Dropdown, MultiSelect, DatePicker, Avatar } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
-import { STATUSES, clientStatus, STATUS, TYPES, PRIORITIES, REPORTERS, TypeTag, PriorityTag, StatusTag, DueTag, dueInfo, dur, clock, fmtDT } from '../lib/tickets.jsx'
-import { AttachPicker, sendForm, fileIcon } from './Tickets.jsx'
+import { STATUSES, clientStatus, STATUS, TYPES, PRIORITIES, REPORTERS, typeOptionsWith, priorityOptionsWith, TypeTag, PriorityTag, StatusTag, DueTag, dueInfo, dur, clock, fmtDT } from '../lib/tickets.jsx'
+import { AttachPicker, sendForm, fileIcon, VoiceInput } from './Tickets.jsx'
 
 const opts = obj => Object.entries(obj).map(([value, x]) => ({ value, label: typeof x === 'string' ? x : x.label }))
 const ACTION = {
@@ -37,6 +37,7 @@ export default function TicketDetail() {
   }
   const [logging, setLogging] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [changing, setChanging] = useState(false)
   const [confirming, setConfirming] = useState(null)
   const fetchedAt = useRef(Date.now())
   const [, tick] = useState(0)
@@ -74,17 +75,26 @@ export default function TicketDetail() {
       },
     })
   }
+  const pending = t.approval === 'pending'
+  const approve = async () => {
+    setBusy(true)
+    try { await api(`/tickets/${t.id}/approve`, { method: 'POST' }); toast.success(`${t.ticket_no} approved. The team can start work now.`); load() }
+    catch (e) { toast.error(e.message) } finally { setBusy(false) }
+  }
   const closed = ['completed', 'closed'].includes(t.status)
   const removeTicket = () => setConfirming({
-    title: `Delete ${t.ticket_no}?`, message: 'The ticket, its time logs, comments and attachments will be removed permanently.', confirmLabel: 'Delete ticket',
+    title: `Delete ${t.ticket_no}?`, message: 'The ticket will be hidden from everyone. Its time logs and records are kept, and any running timer on it is stopped.', confirmLabel: 'Delete ticket',
     onConfirm: async () => { try { await api(`/tickets/${t.id}`, { method: 'DELETE' }); toast.success(`${t.ticket_no} deleted.`); nav('/tickets') } catch (e) { toast.error(e.message) } },
   })
 
   // Clients see details, comments and history; no timers, time logs or due dates.
   const client = !!d.client
-  const TABS = [
+  // Admins manage tickets but don't run their own timer, so the personal timer card is hidden for them.
+  const admin = user?.role === 'admin'
+  // Clients see only the Details tab (no time logs, comments or history).
+  const TABS = client ? [{ v: 'details', label: 'Details' }] : [
     { v: 'details', label: 'Details' },
-    ...(client ? [] : [{ v: 'time', label: 'Time Logs', n: d.time_logs.length }]),
+    { v: 'time', label: 'Time Logs', n: d.time_logs.length },
     { v: 'comments', label: 'Comments', n: d.comments.length },
     { v: 'history', label: 'History' },
   ]
@@ -111,9 +121,10 @@ export default function TicketDetail() {
               {d.can.status
                 ? <Dropdown className="w-44" value={t.status} onChange={setStatus} options={STATUSES.filter(s => d.can.close || s.v !== 'closed' || t.status === 'closed').map(s => ({ value: s.v, label: s.label }))} />
                 : d.client
-                  ? <div className="flex items-center gap-2">
+                  ? <div className="flex items-center gap-2 flex-wrap">
                       <StatusTag status={clientStatus(t.status)} />
                       {t.status === 'in_testing' && <span className="rounded-md bg-green-100 text-green-700 px-1.5 py-0.5 text-xs font-semibold">Testing</span>}
+                      {d.can.change && <Button variant="ghost" onClick={() => setChanging(true)}>Not working / Request changes</Button>}
                       {d.can.close && <Button onClick={() => setStatus('closed')}>Close ticket</Button>}
                     </div>
                   : <StatusTag status={t.status} />}
@@ -134,6 +145,21 @@ export default function TicketDetail() {
               </div>
             )}
           </Card>
+
+          {/* New-work approval */}
+          {pending && (
+            <Card className="p-4 border-amber-300 bg-amber-50">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="text-sm text-amber-800"><b>New work — waiting for approval.</b> The assigned team can't start work on this ticket until an admin approves it.</div>
+                {d.can.approve && <Button variant="primary" disabled={busy} onClick={approve}>{busy ? 'Approving…' : 'Approve'}</Button>}
+              </div>
+            </Card>
+          )}
+          {t.approval === 'approved' && (
+            <div className="text-xs text-green-700 inline-flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-green-500" />Approved{t.approved_by_name ? ` by ${t.approved_by_name}` : ''}{t.approved_at ? ` · ${fmtDT(t.approved_at)}` : ''}
+            </div>
+          )}
 
           {/* Tabs */}
           <Card className="p-0 overflow-hidden">
@@ -156,20 +182,21 @@ export default function TicketDetail() {
 
         {/* Timer side card */}
         {!client && <div className="space-y-4 lg:sticky lg:top-6">
-          <Card className="p-5">
+          {!admin && <Card className="p-5">
             <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Your timer</div>
             <div className={`mt-2 font-mono text-4xl font-semibold tabular-nums ${running ? 'text-green-700' : d.my_timer.state === 'paused' ? 'text-amber-700' : 'text-slate-800'}`}>{clock(session)}</div>
             <div className="text-xs text-slate-500 mt-1">{running ? 'Running' : d.my_timer.state === 'paused' ? 'Paused, resume when you are back' : closed ? 'Completed' : 'Not started'}</div>
             <div className="mt-4 flex flex-wrap gap-2">
-              {closed && d.my_timer.state === 'idle' && <p className="w-full text-sm text-slate-500">This ticket is {t.status === 'closed' ? 'closed' : 'completed'}. Move it back to another status to start a timer.</p>}
-              {!closed && d.my_timer.state === 'idle' && !d.can.timer && <p className="w-full text-sm text-slate-500">Only the people assigned to this ticket can start its timer.</p>}
-              {!closed && d.my_timer.state === 'idle' && d.can.timer && <Button variant="primary" disabled={busy} onClick={() => ask('start')}><Play size={15} className="inline -mt-0.5 mr-1" />Start timer</Button>}
+              {pending && d.my_timer.state === 'idle' && <p className="w-full text-sm text-amber-700">Waiting for admin approval — the timer can't start until this New work ticket is approved.</p>}
+              {!pending && closed && d.my_timer.state === 'idle' && <p className="w-full text-sm text-slate-500">This ticket is {t.status === 'closed' ? 'closed' : 'completed'}. Move it back to another status to start a timer.</p>}
+              {!pending && !closed && d.my_timer.state === 'idle' && !d.can.timer && <p className="w-full text-sm text-slate-500">Only the people assigned to this ticket can start its timer.</p>}
+              {!pending && !closed && d.my_timer.state === 'idle' && d.can.timer && <Button variant="primary" disabled={busy} onClick={() => ask('start')}><Play size={15} className="inline -mt-0.5 mr-1" />Start timer</Button>}
               {running && <Button disabled={busy} onClick={() => ask('pause')}><Pause size={15} className="inline -mt-0.5 mr-1" />Pause</Button>}
               {d.my_timer.state === 'paused' && <Button variant="primary" disabled={busy} onClick={() => ask('resume')}><Play size={15} className="inline -mt-0.5 mr-1" />Resume</Button>}
               {d.my_timer.state !== 'idle' && <Button variant="danger" disabled={busy} onClick={() => setStopping(true)}><Square size={14} className="inline -mt-0.5 mr-1" />Stop</Button>}
-              <Button variant="ghost" onClick={() => setLogging(true)}><PlusCircle size={15} className="inline -mt-0.5 mr-1" />Log time</Button>
+              {!pending && <Button variant="ghost" onClick={() => setLogging(true)}><PlusCircle size={15} className="inline -mt-0.5 mr-1" />Log time</Button>}
             </div>
-          </Card>
+          </Card>}
           <Card className="p-5">
             <div className="flex items-baseline justify-between">
               <span className="text-sm font-medium text-slate-600">Total time spent</span>
@@ -208,6 +235,7 @@ export default function TicketDetail() {
       {stopping && <StopDialog onClose={() => setStopping(false)} onStop={async note => { if (await timer('stop', note)) { setStopping(false); toast.success('Timer stopped and time saved.') } }} session={session} />}
       {logging && <LogTimeDialog ticket={t} onClose={() => setLogging(false)} onDone={() => { setLogging(false); load() }} />}
       {editing && <EditTicket d={d} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load() }} />}
+      {changing && <ClientChangeDialog t={t} onClose={() => setChanging(false)} onDone={() => { setChanging(false); toast.success('Sent to the team. The ticket is reopened.'); load() }} />}
       {confirming && <ConfirmDialog {...confirming} onClose={() => setConfirming(null)} />}
     </div>
   )
@@ -223,6 +251,26 @@ function Details({ d, reload, me }) {
   const [links, setLinks] = useState([])
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState(false)
+  // Timeline (New work): admins add manual work+time rows or upload reference files.
+  const [tlWork, setTlWork] = useState('')
+  const [tlMin, setTlMin] = useState('')
+  const [tlBusy, setTlBusy] = useState(false)
+  const addTlManual = async () => {
+    if (!tlWork.trim()) { toast.error('Describe the work.'); return }
+    setTlBusy(true)
+    try { await api(`/tickets/${d.ticket.id}/timeline`, { method: 'POST', body: { work: tlWork.trim(), minutes: Number(tlMin) || 0 } }); setTlWork(''); setTlMin(''); reload() }
+    catch (e) { toast.error(e.message) } finally { setTlBusy(false) }
+  }
+  const addTlFile = async file => {
+    if (!file) return
+    setTlBusy(true)
+    const fd = new FormData(); fd.append('file', file)
+    try { await sendForm(`/tickets/${d.ticket.id}/timeline`, fd); toast.success('Added to timeline.'); reload() }
+    catch (e) { toast.error(e.message) } finally { setTlBusy(false) }
+  }
+  const removeTl = async e => { try { await api(`/tickets/${d.ticket.id}/timeline/${e.id}`, { method: 'DELETE' }); reload() } catch (x) { toast.error(x.message) } }
+  const timeline = d.timeline || []
+  const showTimeline = !d.client && (d.ticket.type === 'new_work' || timeline.length > 0)
   const save = async () => {
     const ls = links.map(l => l.trim()).filter(Boolean)
     if (!files.length && !ls.length) { toast.error('Choose a file or enter a link.'); return }
@@ -261,6 +309,22 @@ function Details({ d, reload, me }) {
           })}
         </div>
         {!d.attachments.length && !adding && <p className="text-sm text-slate-400">No attachments.</p>}
+        {!!d.voice_notes?.length && (
+          <div className="mt-4">
+            <h3 className="text-sm font-semibold text-slate-800 flex items-center gap-1.5 mb-2">
+              <Mic size={14} className="text-slate-500" />Voice recordings <span className="text-slate-400 font-normal">({d.voice_notes.length})</span>
+            </h3>
+            <p className="text-xs text-slate-500 mb-2">The original speech behind the auto-translated details. Internal only — not visible to clients.</p>
+            <div className="space-y-2">
+              {d.voice_notes.map((v, i) => (
+                <div key={v.id} className="flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-2">
+                  <audio controls preload="none" src={`/api/tickets/voice-notes/${v.id}`} className="h-9 min-w-0 flex-1" />
+                  <a href={`/api/tickets/voice-notes/${v.id}?download=1`} className="text-slate-400 hover:text-indigo-600 p-0.5 shrink-0" title="Download recording"><Download size={14} /></a>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {adding && (
           <div className="mt-3 space-y-3">
             <AttachPicker files={files} setFiles={setFiles} links={links} setLinks={setLinks} />
@@ -271,6 +335,43 @@ function Details({ d, reload, me }) {
           </div>
         )}
       </section>
+      {showTimeline && (
+        <section>
+          <h3 className="text-sm font-semibold text-slate-800 flex items-center gap-1.5 mb-1"><ListChecks size={15} className="text-slate-500" />Timeline <span className="text-slate-400 font-normal">({timeline.length})</span></h3>
+          <p className="text-xs text-slate-500 mb-2">Planned works and times for this New work, with any reference files. Managed by admins.</p>
+          <div className="space-y-2">
+            {timeline.map(e => {
+              const I = e.kind === 'file' ? fileIcon(e.mime_type) : FileText
+              const href = `/api/tickets/timeline-files/${e.id}`
+              return (
+                <div key={e.id} className="flex items-center gap-2.5 rounded-xl border border-slate-200 px-3 py-2">
+                  <I size={16} className="text-slate-500 shrink-0" />
+                  {e.kind === 'file'
+                    ? <a href={href} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 text-sm text-indigo-600 hover:underline truncate" title={e.original_name}>{e.original_name}</a>
+                    : <span className="min-w-0 flex-1 text-sm text-slate-800 break-words">{e.work}</span>}
+                  {e.kind === 'manual' && e.minutes > 0 && <span className="text-xs tabular-nums text-slate-500 shrink-0">{dur(e.minutes * 60)}</span>}
+                  {e.kind === 'file' && <a href={`${href}?download=1`} className="text-slate-400 hover:text-indigo-600 p-0.5" title="Download"><Download size={14} /></a>}
+                  {d.can.timeline && <button onClick={() => removeTl(e)} className="text-slate-400 hover:text-red-600 p-0.5" title="Remove"><Trash2 size={14} /></button>}
+                </div>
+              )
+            })}
+            {!timeline.length && <p className="text-sm text-slate-400">No timeline entries yet.</p>}
+          </div>
+          {d.can.timeline && (
+            <div className="mt-3 rounded-xl border border-slate-200 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-end gap-2">
+                <input value={tlWork} onChange={e => setTlWork(e.target.value)} maxLength={500} placeholder="Work / task" className="flex-1 min-w-[180px] border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+                <input value={tlMin} onChange={e => setTlMin(e.target.value.replace(/[^\d]/g, ''))} inputMode="numeric" placeholder="Minutes" className="w-28 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+                <Button variant="primary" disabled={tlBusy} onClick={addTlManual}>Add</Button>
+              </div>
+              <label className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 cursor-pointer">
+                <Upload size={14} />{tlBusy ? 'Uploading…' : 'Upload file (image, PDF or Excel)'}
+                <input type="file" className="hidden" disabled={tlBusy} accept="image/*,application/pdf,.xls,.xlsx,.csv" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; addTlFile(f) }} />
+              </label>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   )
 }
@@ -426,6 +527,58 @@ function StopDialog({ onClose, onStop, session }) {
   )
 }
 
+// Client "not working / request changes": a note (with voice typing) + the voice recording, which
+// reopens the ticket to Open and is stored on it for the team.
+function ClientChangeDialog({ t, onClose, onDone }) {
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [splitting, setSplitting] = useState(false)
+  const voiceClip = useRef(null)
+  const splitTasks = async () => {
+    if (!note.trim()) { toast.error('Add a description first, then split it into tasks.'); return }
+    setSplitting(true)
+    try {
+      const { tasks } = await api('/tickets/split-tasks', { method: 'POST', body: { text: note } })
+      if (tasks) setNote(tasks)
+      else toast.error('Could not split tasks. Try rephrasing the description.')
+    } catch (x) { toast.error(x.message) } finally { setSplitting(false) }
+  }
+  const submit = async () => {
+    if (!note.trim() && !voiceClip.current) { toast.error('Describe what needs changing, or record a voice note.'); return }
+    const fd = new FormData()
+    if (note.trim()) fd.append('note', note.trim())
+    const blob = voiceClip.current
+    if (blob) fd.append('voice', blob, `voice.${/mp4/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : /mpeg/.test(blob.type) ? 'mp3' : /wav/.test(blob.type) ? 'wav' : 'webm'}`)
+    setBusy(true)
+    try { await sendForm(`/tickets/${t.id}/client-change`, fd); onDone() }
+    catch (e) { setBusy(false); toast.error(e.message) }
+  }
+  return (
+    <Modal title={`Request changes on ${t.ticket_no}`} sub="Tell the team what isn't working. This reopens the ticket." onClose={busy ? () => {} : onClose} size="max-w-lg">
+      <div className="p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-medium text-slate-600">What needs to change?</span>
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={splitTasks} disabled={splitting || busy}
+              title="Use AI to split the description into task points"
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium border border-slate-200 text-violet-600 hover:bg-violet-50 transition disabled:opacity-60">
+              {splitting ? <><span className="w-3 h-3 rounded-full border-2 border-violet-300 border-t-violet-600 animate-spin" />Splitting…</>
+                : <><Sparkles size={13} />Split tasks</>}
+            </button>
+            <VoiceInput onAudio={b => { voiceClip.current = b }} onText={x => setNote(s => (s ? `${s.replace(/\s+$/, '')} ` : '') + x)} />
+          </div>
+        </div>
+        <Textarea rows={4} value={note} onChange={e => setNote(e.target.value)} maxLength={5000} placeholder="e.g. The totals on the report screen are wrong when…" />
+        <p className="text-xs text-slate-500 flex items-center gap-1.5"><Mic size={12} className="shrink-0" />Speak in any language — it's converted to English, and your recording is saved for the team.</p>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="primary" onClick={submit} disabled={busy}>{busy ? 'Sending…' : 'Send & reopen'}</Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
 function LogTimeDialog({ ticket, onClose, onDone }) {
   const today = new Date(); const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
   const [f, setF] = useState({ date: iso, h: '', m: '', note: '' })
@@ -464,9 +617,14 @@ function EditTicket({ d, onClose, onSaved }) {
   const t = d.ticket
   const [f, setF] = useState({ title: t.title, description: t.description || '', type: t.type, priority: t.priority, reported_by: t.reported_by, reporter_name: t.reporter_name || '', due_date: t.due_date ? String(t.due_date).slice(0, 10) : '', assignee_ids: d.assignees.map(a => a.id) })
   const [employees, setEmployees] = useState([])
+  const [memberIds, setMemberIds] = useState(new Set())
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const loadEmployees = () => api('/tickets/options').then(x => setEmployees(x.employees)).catch(() => {})
+  const loadEmployees = () => api('/tickets/options').then(x => {
+    setEmployees(x.employees)
+    const proj = x.projects.find(p => p.id === t.project_id)
+    setMemberIds(new Set(proj?.members || []))
+  }).catch(() => {})
   useEffect(() => { loadEmployees() }, [])
   const qa = useQuickAdd() // "+ Add new employee" inside the assignee list
   const set = (k, v) => setF(s => ({ ...s, [k]: v }))
@@ -483,8 +641,8 @@ function EditTicket({ d, onClose, onSaved }) {
         <Input label="Issue" req value={f.title} error={err} onChange={e => { setErr(''); set('title', e.target.value) }} maxLength={200} />
         <Textarea label="Details (optional)" rows={4} value={f.description} onChange={e => set('description', e.target.value)} maxLength={5000} />
         <div className="grid sm:grid-cols-3 gap-3">
-          <Dropdown label="Type" value={f.type} onChange={v => set('type', v)} options={opts(TYPES)} />
-          <Dropdown label="Priority" value={f.priority} onChange={v => set('priority', v)} options={opts(PRIORITIES)} />
+          <Dropdown label="Type" value={f.type} onChange={v => set('type', v)} options={typeOptionsWith(f.type)} />
+          <Dropdown label="Priority" value={f.priority} onChange={v => set('priority', v)} options={priorityOptionsWith(f.priority)} />
           <Dropdown label="Reported by" value={f.reported_by} onChange={v => set('reported_by', v)} options={opts(REPORTERS)} />
         </div>
         <div className="grid sm:grid-cols-2 gap-3">
@@ -492,7 +650,7 @@ function EditTicket({ d, onClose, onSaved }) {
           <DatePicker label="Due date (optional)" value={f.due_date} onChange={v => set('due_date', v || '')} />
         </div>
         <MultiSelect label="Assign to (optional)" value={f.assignee_ids} onChange={v => set('assignee_ids', v)} placeholder="Select employees"
-          options={employees.map(e => ({ value: e.id, label: e.role_name ? `${e.name} · ${e.role_name}` : e.name }))}
+          options={[...employees].sort((a, b) => (memberIds.has(b.id) ? 1 : 0) - (memberIds.has(a.id) ? 1 : 0)).map(e => ({ value: e.id, label: `${e.role_name ? `${e.name} · ${e.role_name}` : e.name}${memberIds.has(e.id) ? ' · on this project' : ''}` }))}
           {...qa.props('employee', async id => { await loadEmployees(); setF(s => ({ ...s, assignee_ids: [...s.assignee_ids, id] })) })} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>

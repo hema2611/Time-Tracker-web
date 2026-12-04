@@ -103,7 +103,7 @@ function PermissionsEditor({ role, onClose }) {
 }
 
 export function RoleForm({ role, onClose, onSaved }) {
-  const [f, setF] = useState({ name: role.name || '', team: role.team || '', status: role.status || 'active' })
+  const [f, setF] = useState({ name: role.name || '', team: role.team || '', is_qa: role.is_qa ? 1 : 0, status: role.status || 'active' })
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const set = (k, v) => { setF(s => ({ ...s, [k]: v })); setErrors(e => (e[k] ? { ...e, [k]: undefined } : e)) }
@@ -125,6 +125,10 @@ export function RoleForm({ role, onClose, onSaved }) {
       <form onSubmit={submit} noValidate className="p-5 space-y-4">
         <Input label="Role name" req value={f.name} error={errors.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Developer" />
         <Dropdown label="Team" value={f.team} onChange={v => set('team', v)} placeholder="Select team" options={[{ value: '', label: '—' }, ...ROLE_TEAMS]} />
+        <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-surface-2 px-3 py-2.5 cursor-pointer">
+          <input type="checkbox" checked={!!f.is_qa} onChange={e => set('is_qa', e.target.checked ? 1 : 0)} className="mt-0.5 h-4 w-4 accent-indigo-600" />
+          <span className="text-sm text-slate-700">QA / testing team<span className="block text-xs text-slate-400">People in this role can move a ticket from In Testing to Completed, or back to In Progress.</span></span>
+        </label>
         <Dropdown label="Status" value={f.status} onChange={v => set('status', v)}
           options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} />
         <div className="flex justify-end gap-2 pt-1">
