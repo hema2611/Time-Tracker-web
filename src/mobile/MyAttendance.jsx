@@ -7,6 +7,7 @@ import { Monitor, Coffee, Moon, Briefcase, ShieldAlert, X, LogIn, LogOut } from 
 import { api } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
 import { AwayGroups } from '../pages/MyDay.jsx'
+import AgentStatus from '../components/AgentStatus.jsx'
 
 const p2 = n => String(n).padStart(2, '0')
 const hm = m => `${Math.floor((m || 0) / 60)}h ${p2((m || 0) % 60)}m`
@@ -208,15 +209,19 @@ export function TodayCards({ t, grid = false }) {
   )
 }
 
-// Today's breaks grouped by the reason given in the agent's "What was this break?" question.
+// Today's breaks grouped by the reason given in the agent's "What was this break?" question,
+// with the tracker-health card above it when the agent stopped, was killed, uninstalled or reinstalled.
 function TodayBreaks({ reloadKey }) {
   const { user } = useAuth()
-  const [pieces, setPieces] = useState(null)
-  useEffect(() => { api(`/attendance/day?userId=${user.id}`).then(d => setPieces(d.day?.pieces || [])).catch(() => setPieces([])) }, [user.id, reloadKey])
-  if (!pieces) return null
-  return <section className="rounded-[28px] border border-line bg-surface px-4 pb-1 shadow-card pb-2">
-    <AwayGroups pieces={pieces} first="mt-4" />
-  </section>
+  const [day, setDay] = useState(null)
+  useEffect(() => { api(`/attendance/day?userId=${user.id}`).then(d => setDay(d.day || {})).catch(() => setDay({})) }, [user.id, reloadKey])
+  if (!day) return null
+  return <>
+    <AgentStatus day={day} mine className="!rounded-[28px]" />
+    <section className="rounded-[28px] border border-line bg-surface px-4 pb-1 shadow-card pb-2">
+      <AwayGroups pieces={day.pieces || []} first="mt-4" />
+    </section>
+  </>
 }
 
 export default function MyAttendance() {

@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MapPin, Pause, LogIn, LogOut, ChevronRight, Undo2 } from 'lucide-react'
+import AgentStatus from '../components/AgentStatus.jsx'
 
 const p2 = n => String(n).padStart(2, '0')
 const hm = m => { m = Math.max(0, Math.round(m || 0)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${p2(m % 60)}m` }
@@ -298,6 +299,9 @@ export default function MyDay({ data, rows, isToday, checkedOut, punch, saving, 
       </div>
 
       <Hero d={d} isToday={isToday} checkedOut={checkedOut} />
+
+      {/* Tracker health: shown only when the agent stopped, was killed, uninstalled or reinstalled today. */}
+      <AgentStatus day={d} mine className="mt-7" />
 
       <div className="grid lg:grid-cols-[1.35fr_1fr] gap-7 mt-7">
         <section className="rounded-[18px] border border-line bg-surface shadow-card px-7 py-7">

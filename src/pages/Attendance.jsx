@@ -6,6 +6,7 @@ import { useAuth } from '../auth.jsx'
 import { useMyDays } from '../mobile/MyAttendance.jsx'
 import MyDay from './MyDay.jsx'
 import { Card, Pill, PageHeader, Table, Button, Chip, StatusDot, Avatar, KpiCard, Drawer, ProgressRing, Skeleton, EmptyState, Modal, Dropdown } from '../components/ui.jsx'
+import AgentStatus, { AGENT_CODES } from '../components/AgentStatus.jsx'
 
 // Attendance (DESIGN.md §8, design/tracker-light-prototype.html). Hours and breaks come from the desktop agent.
 const KIND = {
@@ -627,14 +628,21 @@ function DayDetail({ data, lead, isToday, hideRing = false, admin = false, onCha
       <div className="flex flex-wrap items-center gap-2">
         {d.claudeMinutes > 0 && <Chip title="Claude Code was working; counted as work"><Sparkles size={12} strokeWidth={1.5} />Claude {hm(d.claudeMinutes)}</Chip>}
         {d.extension && <Chip tone={d.extension === 'on' ? 'neutral' : 'warn'}><Puzzle size={12} strokeWidth={1.5} />{EXT[d.extension][1]}</Chip>}
-        {lead && d.flags?.length > 0 && (
-          <details className="group basis-full">
-            <summary className="list-none cursor-pointer w-fit"><Chip tone="warn"><ShieldAlert size={12} strokeWidth={1.5} />{d.flags.length === 1 ? '1 thing to look at' : `${d.flags.length} things to look at`}</Chip></summary>
-            <ul className="mt-2 text-sm text-fg-2 space-y-1">{d.flags.map(f => <li key={f.code}>• {f.text}</li>)}</ul>
-            <p className="text-xs text-fg-3 mt-1">Hints from the activity pattern, not proof. Ask the person if unsure.</p>
-          </details>
-        )}
+        {lead && (() => {
+          // Agent-running flags are shown in the AgentStatus card below; the rest stay here as review hints.
+          const other = (d.flags || []).filter(f => !AGENT_CODES.includes(f.code))
+          return other.length > 0 && (
+            <details className="group basis-full">
+              <summary className="list-none cursor-pointer w-fit"><Chip tone="warn"><ShieldAlert size={12} strokeWidth={1.5} />{other.length === 1 ? '1 thing to look at' : `${other.length} things to look at`}</Chip></summary>
+              <ul className="mt-2 text-sm text-fg-2 space-y-1">{other.map(f => <li key={f.code}>• {f.text}</li>)}</ul>
+              <p className="text-xs text-fg-3 mt-1">Hints from the activity pattern, not proof. Ask the person if unsure.</p>
+            </details>
+          )
+        })()}
       </div>
+
+      {/* Whether the tracker stopped, was killed, uninstalled or reinstalled this day. */}
+      <AgentStatus day={d} className="mt-5" />
       <div className="mt-7"><DayBar pieces={withManual(d)} lastSeen={isToday ? d.lastOut : null} /></div>
       <ProjectSplit d={d} />
       {/* Unproductive: hidden for now
