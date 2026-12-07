@@ -50,7 +50,7 @@ export function StatusPill({ d, checkedOut }) {
 }
 
 function Hero({ d, isToday, checkedOut }) {
-  const target = d.officeDayMinutes || 480, done = d.workMinutes || 0, left = Math.max(0, target - done)
+  const target = d.officeDayMinutes || 480, done = d.workMinutes || 0
   const live = isToday && !checkedOut && d.stillWorking
   const start = d.official?.start || d.firstIn
   const title = !start ? 'Not started yet'
@@ -71,9 +71,7 @@ function Hero({ d, isToday, checkedOut }) {
       <div className="min-w-0">
         <h2 className="font-display font-light text-[26px] text-fg">{title}</h2>
         <p className="text-sm text-fg-2 mt-2 mb-4">
-          {checkedOut && isToday ? <>Hours stop until you check in again</>
-            : left ? <>Worked time so far</>
-            : <span className="font-medium" style={{ color: c('--t-ok') }}>{Math.round(target / 60)}h day complete</span>}
+          {checkedOut && isToday ? <>Hours stop until you check in again</> : <>Worked time so far</>}
           <span tabIndex={0} title="Worked time counts at desk and away work. Breaks and idle are not counted."
             className="inline-grid place-items-center w-4 h-4 ml-1.5 rounded-full border border-line text-fg-3 text-[10px] cursor-help align-[1px]">i</span>
         </p>
@@ -202,7 +200,7 @@ function Overview({ rows, today, d }) {
         label: mode === 'week' ? dt.toLocaleDateString('en-GB', { weekday: 'short' }) : String(dt.getDate()), v })
     }
     const max = Math.max(600, ...r.map(x => x.v))
-    return { r, max, goal: 480, goalLabel: '8h', last: n - 1, tip: v => hm(v), val: v => hm(v), labelEvery: mode === 'week' ? 1 : 5 }
+    return { r, max, goal: 480, goalLabel: '', last: n - 1, tip: v => hm(v), val: v => hm(v), labelEvery: mode === 'week' ? 1 : 5 }
   }, [mode, d, byDate, today])
 
   const { r, max, goal, goalLabel, last } = data
@@ -222,7 +220,7 @@ function Overview({ rows, today, d }) {
   const past = r.slice(0, -1).filter(p => p.v > 0)
   const avg = past.length ? past.reduce((t, p) => t + p.v, 0) / past.length : 0
   const note = mode === 'day' ? 'Each bar is one hour. The dashed line is a full hour.'
-    : past.length ? `Average ${hm(avg)} per working day · ${past.filter(p => p.v < goal).length} of ${past.length} under the 8h goal (today not counted)` : 'No earlier days yet.'
+    : past.length ? `Average ${hm(avg)} per working day (today not counted)` : 'No earlier days yet.'
 
   return (
     <section className="rounded-[18px] border border-line bg-surface shadow-card px-7 py-7">
@@ -282,7 +280,8 @@ export default function MyDay({ data, rows, isToday, checkedOut, punch, saving, 
     if (await punch('out')) { setUndo(true); clearTimeout(undoTimer.current); undoTimer.current = setTimeout(() => setUndo(false), 10000) }
   }
   const undoOut = async () => { setUndo(false); await punch('undo') }
-  const tools = [d.claudeMinutes > 0 && `Claude ${hm(d.claudeMinutes)}`/* Extension: hidden for now */, false && d.extension && `Extension ${d.extension === 'on' ? 'on' : d.extension === 'off' ? 'off' : 'not supported'}`].filter(Boolean)
+  // Claude + Extension indicators: hidden for now (not deleted).
+  const tools = [false && d.claudeMinutes > 0 && `Claude ${hm(d.claudeMinutes)}`, false && d.extension && `Extension ${d.extension === 'on' ? 'on' : d.extension === 'off' ? 'off' : 'not supported'}`].filter(Boolean)
   const btn = 'inline-flex items-center gap-1.5 rounded-[11px] px-3.5 py-2 text-sm font-medium transition disabled:opacity-60'
   return (
     <div className="mb-7">

@@ -102,12 +102,10 @@ function DayBar({ pieces, lastSeen }) {
 // The 8-hour working day as a thin gradient ring.
 function DayRing({ d, size = 128 }) {
   const target = d.officeDayMinutes || 480
-  const done = d.workMinutes >= target
   return (
     <ProgressRing value={d.workMinutes / target} size={size}>
       <div className="font-display font-light text-2xl text-fg">{hm(d.workMinutes)}</div>
-      <div className="text-[10px] uppercase tracking-[0.18em] text-fg-3">of {Math.round(target / 60)}h day</div>
-      <div className={`text-[11px] mt-0.5 ${done ? 'text-ok' : 'text-fg-3'}`}>{done ? 'Day complete' : ''}</div>
+      <div className="text-[10px] uppercase tracking-[0.18em] text-fg-3">Worked</div>
     </ProgressRing>
   )
 }
@@ -417,12 +415,12 @@ function TeamRow({ p, isToday, active, onOpen, admin = false, onChanged }) {
         </div>
         <div className="min-w-0">
           {p.firstIn ? <>
-            <div className="flex items-baseline justify-between gap-2"><span className="font-mono text-[13px] text-fg">{hm(p.workMinutes)}</span><span className="text-[11px] text-fg-3">of {Math.round(target / 60)}h</span></div>
+            <div className="flex items-baseline justify-between gap-2"><span className="font-mono text-[13px] text-fg">{hm(p.workMinutes)}</span><span className="text-[11px] text-fg-3">worked</span></div>
             <div className="mt-1.5 h-[5px] rounded-full bg-surface-2 overflow-hidden flex" title={`At desk ${hm(p.deskWorkMinutes)} · Away work ${hm(p.awayWorkMinutes)}`}>
               <i className="block h-full bg-ok" style={{ width: `${Math.min(100, p.deskWorkMinutes / target * 100)}%` }} />
               <i className="block h-full bg-away" style={{ width: `${Math.min(100, p.awayWorkMinutes / target * 100)}%` }} />
             </div>
-          </> : !p.hasAgent ? <span className="text-xs font-medium text-violet">Install agent →</span> : <span className="text-fg-3">–</span>}
+          </> : <span className="text-fg-3">–</span>}
         </div>
         <div className="flex flex-wrap gap-1.5 sm:justify-end items-center">
           {/* Unproductive: hidden for now */ false && p.unproductiveMinutes > 0 && <Chip tone="bad" title={unpTitle(p.unproductive)}>Unproductive {hm(p.unproductiveMinutes)}</Chip>}
@@ -626,7 +624,7 @@ function DayDetail({ data, lead, isToday, hideRing = false, admin = false, onCha
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {d.claudeMinutes > 0 && <Chip title="Claude Code was working; counted as work"><Sparkles size={12} strokeWidth={1.5} />Claude {hm(d.claudeMinutes)}</Chip>}
+        {/* Claude indicator: hidden for now (not deleted) */ false && d.claudeMinutes > 0 && <Chip title="Claude Code was working; counted as work"><Sparkles size={12} strokeWidth={1.5} />Claude {hm(d.claudeMinutes)}</Chip>}
         {d.extension && <Chip tone={d.extension === 'on' ? 'neutral' : 'warn'}><Puzzle size={12} strokeWidth={1.5} />{EXT[d.extension][1]}</Chip>}
         {lead && (() => {
           // Agent-running flags are shown in the AgentStatus card below; the rest stay here as review hints.

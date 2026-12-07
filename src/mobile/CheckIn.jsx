@@ -165,7 +165,7 @@ export default function CheckIn() {
               {!started && <span className="text-lg text-white/60 ml-1">{now.getHours() < 12 ? 'AM' : 'PM'}</span>}
               {mode === 'tracking' && <span className="text-xl text-white/60 ml-0.5 tabular-nums">:{secs}</span>}
             </div>
-            <div className="text-[11px] text-white/60 mt-1">{mode === 'paused' ? `Not tracking since ${clock(st.out)}` : waitingForPc ? 'since check-in · PC not on yet' : started ? `worked on PC of ${Math.round(target / 60)}h day` : now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</div>
+            <div className="text-[11px] text-white/60 mt-1">{mode === 'paused' ? `Not tracking since ${clock(st.out)}` : waitingForPc ? 'since check-in · PC not on yet' : started ? 'worked on PC' : now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</div>
             {!st ? <Loader2 size={22} className="mt-4 text-white/70 animate-spin" aria-label="Loading" /> : (
             <motion.button type="button" whileTap={{ scale: 0.9 }} disabled={busy}
               onClick={() => kind === 'out' ? setConfirmOut(true) : go('in')}
