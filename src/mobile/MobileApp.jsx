@@ -20,6 +20,8 @@ import Download from '../pages/Download.jsx'
 import { useAuth } from '../auth.jsx'
 import { ThemeToggle } from '../lib/theme.jsx'
 import { FingerprintSetting } from '../components/Fingerprint.jsx'
+import { ProfileForm } from '../components/ProfileForm.jsx'
+import { Modal } from '../components/ui.jsx'
 import MyAttendance from './MyAttendance.jsx'
 import CheckIn from './CheckIn.jsx'
 import LeavePermission from '../pages/LeavePermission.jsx'
@@ -61,6 +63,7 @@ function AllPages() {
 
 function Me() {
   const { user, logout } = useAuth()
+  const [profileOpen, setProfileOpen] = useState(false)
   const initial = (user.name || user.email || '?').trim()[0]?.toUpperCase()
   return (
     <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))]">
@@ -70,12 +73,14 @@ function Me() {
         <div className="text-sm text-fg-3">{user.email}</div>
       </div>
       <div className="mt-8 rounded-2xl border border-line bg-surface divide-y divide-line">
+        <button type="button" onClick={() => setProfileOpen(true)} className="w-full flex items-center justify-between px-4 py-3.5 text-fg">Edit my profile<ChevronRight size={18} className="text-fg-3" /></button>
         <div className="flex items-center justify-between px-4 py-3.5"><span className="text-fg">Theme</span><ThemeToggle /></div>
         <div className="px-4 py-3.5"><span className="text-fg">Check-in reminders</span><Reminders /></div>
         <div className="px-4 py-3.5"><FingerprintSetting /></div>
         <button type="button" onClick={logout} className="w-full flex items-center gap-3 px-4 py-3.5 text-off"><LogOut size={18} />Sign out</button>
       </div>
       <AllPages />
+      {profileOpen && <Modal title="My profile" onClose={() => setProfileOpen(false)}><ProfileForm onClose={() => setProfileOpen(false)} /></Modal>}
     </div>
   )
 }

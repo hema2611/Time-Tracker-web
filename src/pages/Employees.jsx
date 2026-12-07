@@ -9,7 +9,7 @@ const MAX_FILE = 2 * 1024 * 1024
 import { useQuickAdd } from '../components/QuickAdd.jsx'
 
 // Stored as the short code; shown with the full name.
-const BLOOD = [
+export const BLOOD = [
   ['A+', 'A Positive (A+)'], ['A-', 'A Negative (A−)'],
   ['A1+', 'A1 Positive (A1+)'], ['A1-', 'A1 Negative (A1−)'],
   ['A2+', 'A2 Positive (A2+)'], ['A2-', 'A2 Negative (A2−)'],
@@ -158,7 +158,6 @@ function validateEmployee(f) {
   if (!f.name.trim()) e.name = 'Full name is required.'
   if (!f.email.trim()) e.email = 'Email is required.'
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) e.email = 'Enter a valid email address.'
-  if (!f.photo) e.photo = 'Please upload a photo.'
   if (!f.date_of_birth) e.date_of_birth = 'Date of birth is required.'
   if (!f.blood_group) e.blood_group = 'Select a blood group.'
   if (!/^\d{10}$/.test(f.phone)) e.phone = 'Enter a 10-digit mobile number.'
@@ -181,8 +180,6 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
     for (const k of Object.keys(blank)) if (init[k] == null) init[k] = ''
     // stored as a JSON list
     if (!Array.isArray(init.assets)) { try { init.assets = JSON.parse(init.assets || '[]') } catch { init.assets = [] } }
-    // DB stores 0/1; normalise to boolean
-    init.is_admin = !!Number(init.is_admin)
     return init
   })
   const [errors, setErrors] = useState({})
@@ -238,7 +235,7 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
                   <Upload size={18} />
                 </span>
               </button>
-              <div className="mt-2 text-xs font-medium text-indigo-600">{uploading ? 'Uploading…' : f.photo ? 'Change photo' : 'Upload photo *'}</div>
+              <div className="mt-2 text-xs font-medium text-indigo-600">{uploading ? 'Uploading…' : f.photo ? 'Change photo' : 'Upload photo (optional)'}</div>
               {errors.photo && <div className="text-xs text-red-600 mt-0.5">{errors.photo}</div>}
             </div>
             <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3.5 flex-1 w-full">
@@ -268,14 +265,6 @@ export function EmployeeForm({ emp, roles: initialRoles, onClose, onSaved, onNot
               options={STATUS.map(s => ({ value: s.v, label: s.label }))} />
             <DatePicker label="Join date" req value={f.join_date} error={errors.join_date} onChange={v => set('join_date', v)} />
             <DatePicker label="Last date" value={f.last_date} onChange={v => set('last_date', v)} hint="Optional — for resigned / terminated employees" />
-            <label className="flex items-center gap-3 cursor-pointer sm:col-span-2 py-1">
-              <input type="checkbox" checked={!!f.is_admin} onChange={e => set('is_admin', e.target.checked)}
-                className="w-4 h-4 rounded border-slate-300 text-indigo-600 accent-indigo-600 cursor-pointer" />
-              <span className="text-sm text-slate-700">
-                <span className="font-medium">Admin</span>
-                <span className="ml-1.5 text-slate-400">— can add, edit and view full employee data; not tracked for daily work</span>
-              </span>
-            </label>
           </Section>
 
           <Section step="3" title="Banking Information (optional)">
