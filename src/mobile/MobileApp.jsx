@@ -29,8 +29,8 @@ import TicketDetail from '../pages/TicketDetail.jsx'
 const TABS = [
   { to: '/home', label: 'Home', icon: Home },
   { to: '/attendance', label: 'Attendance', icon: Clock },
-  { to: '/leave', label: 'Leave', icon: CalendarOff },
-  { to: '/tickets', label: 'Tasks', icon: ListChecks },
+  { to: '/leave', label: 'Leave', icon: CalendarOff, badge: 'leave' },
+  { to: '/tickets', label: 'Tasks', icon: ListChecks, badge: 'tasks' },
   { to: '/me', label: 'More', icon: User },
 ]
 
@@ -106,9 +106,23 @@ function PausedBanner() {
   )
 }
 
+// Red numbers on the tabs: leave requests waiting, open tasks. Refreshed every minute and when the app comes back.
+function useBadges(pathname) {
+  const [b, setB] = useState({})
+  useEffect(() => {
+    const load = () => api('/badges').then(setB).catch(() => {})
+    load(); const t = setInterval(load, 60000)
+    const onShow = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', onShow)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onShow) }
+  }, [pathname])
+  return b
+}
+
 export default function MobileApp() {
   const { user } = useAuth()
   const { pathname } = useLocation()
+  const badges = useBadges(pathname)
   const navigate = useNavigate()
   // The installed app always opens on Home, whatever start page an older install saved
   // (early installs saved /attendance). Only on a fresh start, not when moving between tabs.
@@ -148,12 +162,14 @@ export default function MobileApp() {
       </AnimatePresence>
 
       <nav aria-label="Main" className="fixed bottom-0 inset-x-0 z-30 flex border-t border-line bg-surface/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
-        {TABS.map(({ to, label, icon: Icon }) => (
+        {TABS.map(({ to, label, icon: Icon, badge }) => (
           <NavLink key={to} to={to} className={({ isActive }) => `flex-1 h-16 flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${isActive ? 'text-violet-strong' : 'text-fg-3'}`}>
             {({ isActive }) => <>
               <span className="relative grid place-items-center w-14 h-7">
                 {isActive && <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-full bg-violet-tint" transition={{ type: 'spring', damping: 30, stiffness: 400 }} />}
                 <Icon size={20} className="relative" />
+                {badges[badge] > 0 && <span aria-label={`${badges[badge]} waiting`}
+                  className="absolute -top-1 right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-semibold leading-[18px] text-center">{badges[badge] > 99 ? '99+' : badges[badge]}</span>}
               </span>
               {label}
             </>}
