@@ -9,9 +9,17 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
   const [offline, setOffline] = useState(false)
   // Only a real "not signed in" answer (401) shows the sign-in screen. A server that is down or restarting is not a sign-out.
-  const check = () => {
+  // A brief outage (e.g. the API restarting on a file save) is retried a few times with backoff before we give up and
+  // show the "Can't reach the server" gate, so a one-second blip never surfaces to the user.
+  const check = (attempt = 0) => {
     setLoading(true); setOffline(false)
-    api('/auth/me').then(d => setUser(d.user)).catch(e => { if (e.status === 401) setUser(null); else setOffline(true) }).finally(() => setLoading(false))
+    api('/auth/me')
+      .then(d => { setUser(d.user); setLoading(false) })
+      .catch(e => {
+        if (e.status === 401) { setUser(null); setLoading(false); return }
+        if (attempt < 4) { setTimeout(() => check(attempt + 1), 600 * (attempt + 1)); return } // ~0.6s, 1.2s, 1.8s, 2.4s
+        setOffline(true); setLoading(false)
+      })
   }
 
   useEffect(() => {
@@ -29,5 +37,5 @@ export function AuthProvider({ children }) {
     setUser(u => ({ ...u, mustChangePassword: false }))
   }
 
-  return <Ctx.Provider value={{ user, loading, offline, retry: check, login, signedIn: setUser, logout, changePassword }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ user, loading, offline, retry: () => check(), login, signedIn: setUser, logout, changePassword }}>{children}</Ctx.Provider>
 }
