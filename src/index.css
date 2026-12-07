@@ -5,6 +5,17 @@
 
 .rise { animation: rise 0.25s ease-out; }
 @keyframes rise { from { transform: translateY(6px); opacity: 0; } }
+
+/* The how-to accordion caret flips when the <details> is open. */
+.acc-caret { transition: transform .2s ease; }
+details[open] .acc-caret { transform: rotate(180deg); }
+
+/* Brief highlight when the update banner jumps the visitor to an installer card. */
+.flash-ring { animation: flash-ring 1.6s ease-out; }
+@keyframes flash-ring {
+  0%, 15% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-violet) 55%, transparent); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
 @keyframes toast-bar { from { width: 100%; } to { width: 0%; } }
 
 /* Every button and link behaves like a button under the cursor. */

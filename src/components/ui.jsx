@@ -461,8 +461,8 @@ export function MonthPicker({ value, onChange, className = '' }) {
   )
 }
 
-export const Card = ({ className = '', children }) => (
-  <div className={`bg-surface border border-line rounded-lg shadow-card ${className}`}>{children}</div>
+export const Card = ({ className = '', children, id }) => (
+  <div id={id} className={`bg-surface border border-line rounded-lg shadow-card ${className}`}>{children}</div>
 )
 
 // A centred dialog used by both masters for create / edit.
