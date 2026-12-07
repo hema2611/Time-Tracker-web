@@ -143,13 +143,13 @@ function InstallHelp({ mine }) {
         'Open the downloaded .dmg and drag Time Tracker into Applications.',
         'First open: right-click the app → Open, then confirm (macOS may warn it’s from an unidentified developer).',
         'Grant Accessibility and Screen Recording when asked, so activity can be tracked.',
-        'Sign in once with your work email and password — after that it stays signed in.',
+        'Sign in once with your 4-digit PIN — after that it stays signed in.',
       ]
     : [
         'Run the downloaded Time-Tracker-Setup file.',
         'If Windows shows a blue “unknown publisher” screen, click More info → Run anyway.',
         'It installs and starts automatically — look for the icon in the system tray.',
-        'Sign in once with your work email and password — after that it stays signed in.',
+        'Sign in once with your 4-digit PIN — after that it stays signed in.',
       ]
   return (
     <Card className="p-5">
