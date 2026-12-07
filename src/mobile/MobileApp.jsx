@@ -6,7 +6,17 @@ import Attendance, { Reminders } from '../pages/Attendance.jsx'
 // Home is the full-screen check-in. Screens not rebuilt for phones yet show the existing page in the app frame.
 import { NavLink, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Home, Clock, CalendarOff, ListChecks, User, LogOut, Monitor } from 'lucide-react'
+import { Home, Clock, CalendarOff, ListChecks, User, LogOut, ChevronRight } from 'lucide-react'
+import { makeGroups } from '../components/Layout.jsx'
+import Employees from '../pages/Employees.jsx'
+import Roles from '../pages/Roles.jsx'
+import Projects from '../pages/Projects.jsx'
+import ProjectRepository from '../pages/ProjectRepository.jsx'
+import HolidayCalendar from '../pages/HolidayCalendar.jsx'
+import Events from '../pages/Events.jsx'
+import Reimbursements from '../pages/Reimbursements.jsx'
+import WorkAllotment from '../pages/WorkAllotment.jsx'
+import Download from '../pages/Download.jsx'
 import { useAuth } from '../auth.jsx'
 import { ThemeToggle } from '../lib/theme.jsx'
 import { FingerprintSetting } from '../components/Fingerprint.jsx'
@@ -21,11 +31,33 @@ const TABS = [
   { to: '/attendance', label: 'Attendance', icon: Clock },
   { to: '/leave', label: 'Leave', icon: CalendarOff },
   { to: '/tickets', label: 'Tasks', icon: ListChecks },
-  { to: '/me', label: 'Me', icon: User },
+  { to: '/me', label: 'More', icon: User },
 ]
 
 // Existing desktop page inside the phone frame, until it gets its own phone screen.
-const Framed = ({ children }) => <div className="px-4 pt-[max(1rem,env(safe-area-inset-top))]">{children}</div>
+const Framed = ({ children }) => <div className="px-4 pt-[max(1rem,env(safe-area-inset-top))] overflow-x-auto">{children}</div>
+
+// Every page the person can open on a computer, so nothing is missing on the phone.
+const TAB_PATHS = new Set(TABS.map(t => t.to))
+function AllPages() {
+  const { user } = useAuth()
+  const [permissions, setPermissions] = useState(null)
+  useEffect(() => { api('/permissions/me').then(setPermissions).catch(() => setPermissions({ modules: {} })) }, [user?.id])
+  if (!permissions) return null
+  const groups = makeGroups(user)
+    .map(g => ({ ...g, items: g.items.filter(i => !TAB_PATHS.has(i.to) && (i.always || permissions.modules?.[i.permission]?.view)) }))
+    .filter(g => g.items.length)
+  return groups.map(g => (
+    <div key={g.key} className="mt-6">
+      <div className="px-1 mb-2 text-[11px] uppercase tracking-[0.16em] text-fg-3">{g.label}</div>
+      <div className="rounded-2xl border border-line bg-surface divide-y divide-line">
+        {g.items.map(({ to, label, icon: Icon }) => (
+          <NavLink key={to} to={to} className="flex items-center gap-3 px-4 py-3.5 text-fg"><Icon size={18} className="text-fg-3" /><span className="flex-1">{label}</span><ChevronRight size={16} className="text-fg-3" /></NavLink>
+        ))}
+      </div>
+    </div>
+  ))
+}
 
 function Me() {
   const { user, logout } = useAuth()
@@ -41,9 +73,9 @@ function Me() {
         <div className="flex items-center justify-between px-4 py-3.5"><span className="text-fg">Theme</span><ThemeToggle /></div>
         <div className="px-4 py-3.5"><span className="text-fg">Check-in reminders</span><Reminders /></div>
         <div className="px-4 py-3.5"><FingerprintSetting /></div>
-        <div className="flex items-center gap-3 px-4 py-3.5 text-sm text-fg-2"><Monitor size={18} />Admin setup (employees, roles, rules) is on a computer.</div>
         <button type="button" onClick={logout} className="w-full flex items-center gap-3 px-4 py-3.5 text-off"><LogOut size={18} />Sign out</button>
       </div>
+      <AllPages />
     </div>
   )
 }
@@ -101,6 +133,15 @@ export default function MobileApp() {
             {staff && <Route path="/tickets" element={<Framed><Tickets /></Framed>} />}
             {staff && <Route path="/tickets/:id" element={<Framed><TicketDetail /></Framed>} />}
             <Route path="/me" element={<Me />} />
+            {user.role === 'admin' && <Route path="/employees" element={<Framed><Employees /></Framed>} />}
+            {staff && <Route path="/roles" element={<Framed><Roles /></Framed>} />}
+            {staff && <Route path="/projects" element={<Framed><Projects /></Framed>} />}
+            {staff && <Route path="/project-repository" element={<Framed><ProjectRepository /></Framed>} />}
+            {staff && <Route path="/holiday-calendar" element={<Framed><HolidayCalendar /></Framed>} />}
+            {staff && <Route path="/events" element={<Framed><Events /></Framed>} />}
+            {staff && <Route path="/work-allotment" element={<Framed><WorkAllotment /></Framed>} />}
+            {staff && <Route path="/reimbursements" element={<Framed><Reimbursements /></Framed>} />}
+            {staff && <Route path="/download" element={<Framed><Download /></Framed>} />}
             <Route path="*" element={<Navigate to="/home" replace />} />
           </Routes>
         </motion.main>

@@ -7,7 +7,7 @@ import { useAuth } from '../auth.jsx'
 import { ThemeToggle } from '../lib/theme.jsx'
 import { api } from '../lib/api.js'
 
-const makeGroups = (user) => [
+export const makeGroups = (user) => [
   {
     key: 'masters', label: 'Masters', icon: Database,
     items: [
