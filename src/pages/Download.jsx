@@ -28,7 +28,7 @@ const RELEASES_URL = `https://github.com/${GH_OWNER}/${GH_REPO}/releases/latest`
 // Which installer is which, by file extension.
 const PLATFORMS = {
   windows: { label: 'Windows', ext: '.exe', icon: WindowsIcon, note: 'Windows 10 or 11 · 64-bit' },
-  mac: { label: 'macOS', ext: '.dmg', icon: AppleIcon, note: 'macOS 11 or later' },
+  mac: { label: 'macOS', ext: '.dmg', icon: AppleIcon, note: 'macOS 12 or later · Apple chip and Intel' },
 }
 
 function detectOS() {
