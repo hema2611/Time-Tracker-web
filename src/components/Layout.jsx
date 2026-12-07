@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket, Fingerprint, MonitorDown } from 'lucide-react'
 import { Modal } from './ui.jsx'
+import UpdateBanner from './UpdateBanner.jsx'
 import { FingerprintSetting } from './Fingerprint.jsx'
 import { useAuth } from '../auth.jsx'
 import { ThemeToggle } from '../lib/theme.jsx'
@@ -241,7 +242,7 @@ export default function Layout() {
       </header>
       <MobileTabs groups={groups} pathname={pathname} user={user} logout={logout} />
 
-      <main className="flex-1 min-w-0 w-full px-4 md:px-8 pt-5 md:pt-7 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-7 fade-up"><Outlet /></main>
+      <main className="flex-1 min-w-0 w-full px-4 md:px-8 pt-5 md:pt-7 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-7 fade-up"><UpdateBanner /><Outlet /></main>
     </div>
   )
 }
