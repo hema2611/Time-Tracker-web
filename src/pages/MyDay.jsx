@@ -281,7 +281,7 @@ export default function MyDay({ data, rows, isToday, checkedOut, punch, saving, 
     if (await punch('out')) { setUndo(true); clearTimeout(undoTimer.current); undoTimer.current = setTimeout(() => setUndo(false), 10000) }
   }
   const undoOut = async () => { setUndo(false); await punch('undo') }
-  const tools = [d.claudeMinutes > 0 && `Claude ${hm(d.claudeMinutes)}`, d.extension && `Extension ${d.extension === 'on' ? 'on' : d.extension === 'off' ? 'off' : 'not supported'}`].filter(Boolean)
+  const tools = [d.claudeMinutes > 0 && `Claude ${hm(d.claudeMinutes)}`/* Extension: hidden for now */, false && d.extension && `Extension ${d.extension === 'on' ? 'on' : d.extension === 'off' ? 'off' : 'not supported'}`].filter(Boolean)
   const btn = 'inline-flex items-center gap-1.5 rounded-[11px] px-3.5 py-2 text-sm font-medium transition disabled:opacity-60'
   return (
     <div className="mb-7">

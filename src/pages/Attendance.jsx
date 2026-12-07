@@ -183,7 +183,7 @@ function ProjectSplit({ d }) {
 function Tabs({ tab, setTab, admin }) {
   return (
     <div className="flex rounded-md border border-line bg-surface p-1 gap-0.5" role="tablist">
-      {[['day', 'Day'], ['month', 'Month'], ...(admin ? [['rules', 'Site rules']] : [])].map(([k, l]) => (
+      {[['day', 'Day'], ['month', 'Month'], ...(admin ? [/* Site rules: hidden for now ['rules', 'Site rules'] */] : [])].map(([k, l]) => (
         <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
           className={`px-3 py-1.5 rounded-md text-sm transition duration-150 ${tab === k ? 'bg-violet-tint text-violet-strong font-medium' : 'text-fg-2 hover:text-fg'}`}>{l}</button>
       ))}
@@ -227,7 +227,7 @@ function MonthView({ tabs }) {
       {err && <p className="text-off mb-4" role="alert">{err}</p>}
       {data && (
         <Card>
-          <Table head={['Name', 'Days worked', 'Working (total)', 'At desk', 'Away work', 'Idle', 'Breaks', 'Offline', 'Unproductive', 'Avg per day', '']}>
+          <Table head={['Name', 'Days worked', 'Working (total)', 'At desk', 'Away work', 'Idle', 'Breaks', 'Offline', /* 'Unproductive', */ 'Avg per day', '']}>
             {data.people.map(p => (
               <Fragment key={p.userId}>
                 <tr>
@@ -239,7 +239,8 @@ function MonthView({ tabs }) {
                   <td className="tabular-nums">{hm(p.idleMinutes)}</td>
                   <td className="tabular-nums">{hm(p.breakMinutes)}</td>
                   <td className={`tabular-nums ${p.offlineMinutes ? 'text-amber-600' : ''}`}>{hm(p.offlineMinutes)}</td>
-                  <td className={`tabular-nums ${p.unproductiveMinutes ? 'text-rose-500' : ''}`}>{hm(p.unproductiveMinutes)}</td>
+                  {/* Unproductive: hidden for now
+                  <td className={`tabular-nums ${p.unproductiveMinutes ? 'text-rose-500' : ''}`}>{hm(p.unproductiveMinutes)}</td> */}
                   <td className="tabular-nums">{p.daysWorked ? hm(p.avgWorkMinutes) : '–'}</td>
                   <td className="text-right">
                     {p.daysWorked > 0 && <Button variant="ghost" onClick={() => setOpen(open === p.userId ? null : p.userId)}>{open === p.userId ? 'Hide days' : 'Show days'}</Button>}
@@ -255,7 +256,8 @@ function MonthView({ tabs }) {
                     <td className="tabular-nums">{hm(r.idleMinutes)}</td>
                     <td className="tabular-nums">{hm(r.breakMinutes)}</td>
                     <td className={`tabular-nums ${r.offlineMinutes ? 'text-amber-600' : ''}`}>{hm(r.offlineMinutes)}</td>
-                    <td className={`tabular-nums ${r.unproductiveMinutes ? 'text-rose-500' : ''}`} title={unpTitle(r.unproductive)}>{hm(r.unproductiveMinutes)}</td>
+                    {/* Unproductive: hidden for now
+                    <td className={`tabular-nums ${r.unproductiveMinutes ? 'text-rose-500' : ''}`} title={unpTitle(r.unproductive)}>{hm(r.unproductiveMinutes)}</td> */}
                     <td>{r.checks ? <span className="inline-flex items-center gap-1 text-amber-600"><ShieldAlert size={13} />{r.checks} to review</span> : ''}</td>
                     <td />
                   </tr>
@@ -422,7 +424,7 @@ function TeamRow({ p, isToday, active, onOpen, admin = false, onChanged }) {
           </> : !p.hasAgent ? <span className="text-xs font-medium text-violet">Install agent →</span> : <span className="text-fg-3">–</span>}
         </div>
         <div className="flex flex-wrap gap-1.5 sm:justify-end items-center">
-          {p.unproductiveMinutes > 0 && <Chip tone="bad" title={unpTitle(p.unproductive)}>Unproductive {hm(p.unproductiveMinutes)}</Chip>}
+          {/* Unproductive: hidden for now */ false && p.unproductiveMinutes > 0 && <Chip tone="bad" title={unpTitle(p.unproductive)}>Unproductive {hm(p.unproductiveMinutes)}</Chip>}
           {p.flags?.length > 0 && <Chip tone="warn" title={p.flags.map(f => f.text).join('\n')}>{p.flags.length} to review</Chip>}
           {admin && p.hasAgent && (
             <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={e => { e.stopPropagation(); setManage(true) }}>
@@ -635,7 +637,8 @@ function DayDetail({ data, lead, isToday, hideRing = false, admin = false, onCha
       </div>
       <div className="mt-7"><DayBar pieces={withManual(d)} lastSeen={isToday ? d.lastOut : null} /></div>
       <ProjectSplit d={d} />
-      <Unproductive d={d} />
+      {/* Unproductive: hidden for now
+      <Unproductive d={d} /> */}
       {d.pieces.some(away) && (
         <Card className="mt-5 overflow-hidden">
           <div className="px-5 py-3.5 border-b border-line text-sm font-medium text-fg">Time away from the desk ({d.pieces.filter(away).length})</div>
