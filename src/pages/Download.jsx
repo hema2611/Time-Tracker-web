@@ -61,7 +61,7 @@ export default function Download() {
   useEffect(load, [])
 
   return (
-    <div className="max-w-[760px]">
+    <div className="max-w-[960px]">
       <PageHeader
         title="Desktop agent"
         sub="Install Time Tracker on your computer. It runs quietly in the background and records your work time."
