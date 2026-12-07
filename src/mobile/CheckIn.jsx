@@ -245,7 +245,7 @@ export default function CheckIn() {
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 30, stiffness: 320 }}>
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line" />
             <h2 className="text-xl text-fg">Check out now?</h2>
-            <p className="text-sm text-fg-2 mt-1">Your hours stop counting until you check in again. It's {clock(now)}. You've worked {hm(worked)} today{worked < target ? `, ${hm(target - worked)} short of the ${Math.round(target / 60)}h day` : ''}.</p>
+            <p className="text-sm text-fg-2 mt-1">Your hours stop counting until you check in again. It's {clock(now)}. You've worked {hm(worked)} today.</p>
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button type="button" onClick={() => setConfirmOut(false)} className="rounded-xl border border-line py-3.5 text-fg font-medium">Not yet</button>
               <button type="button" onClick={() => go('out')} className="rounded-xl py-3.5 text-white font-semibold grad-brand">Check out</button>

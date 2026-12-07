@@ -106,7 +106,7 @@ function DayRing({ d, size = 128 }) {
     <ProgressRing value={d.workMinutes / target} size={size}>
       <div className="font-display font-light text-2xl text-fg">{hm(d.workMinutes)}</div>
       <div className="text-[10px] uppercase tracking-[0.18em] text-fg-3">of {Math.round(target / 60)}h day</div>
-      <div className={`text-[11px] mt-0.5 ${done ? 'text-ok' : 'text-fg-3'}`}>{done ? 'Day complete' : `${hm(d.remainingMinutes)} left`}</div>
+      <div className={`text-[11px] mt-0.5 ${done ? 'text-ok' : 'text-fg-3'}`}>{done ? 'Day complete' : ''}</div>
     </ProgressRing>
   )
 }

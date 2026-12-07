@@ -70,8 +70,8 @@ function Hero({ d, isToday, checkedOut }) {
       <div className="min-w-0">
         <h2 className="font-display font-light text-[26px] text-fg">{title}</h2>
         <p className="text-sm text-fg-2 mt-2 mb-4">
-          {checkedOut && isToday ? <>Hours stop until you check in again · <b className="text-fg font-medium">{hm(left)}</b> left</>
-            : left ? <><b className="text-fg font-medium">{hm(left)}</b> left</>
+          {checkedOut && isToday ? <>Hours stop until you check in again</>
+            : left ? <>Worked time so far</>
             : <span className="font-medium" style={{ color: c('--t-ok') }}>{Math.round(target / 60)}h day complete</span>}
           <span tabIndex={0} title="Worked time counts at desk and away work. Breaks and idle are not counted."
             className="inline-grid place-items-center w-4 h-4 ml-1.5 rounded-full border border-line text-fg-3 text-[10px] cursor-help align-[1px]">i</span>
@@ -321,7 +321,7 @@ export default function MyDay({ data, rows, isToday, checkedOut, punch, saving, 
               initial={{ scale: 0.95, y: 8 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, y: 8 }}
               className="w-full max-w-sm rounded-[18px] border border-line bg-surface shadow-card p-6">
               <h2 id="co-title" className="font-display text-xl text-fg">Check out now?</h2>
-              <p className="text-sm text-fg-2 mt-2">You've worked <b className="text-fg font-medium">{hm(d.workMinutes)}</b> today{left ? <>, <b className="text-fg font-medium">{hm(left)}</b> short of the {Math.round(target / 60)}h day</> : ''}.</p>
+              <p className="text-sm text-fg-2 mt-2">You've worked <b className="text-fg font-medium">{hm(d.workMinutes)}</b> today.</p>
               <p className="text-sm text-fg-2 mt-1">Your hours stop counting until you check in again.</p>
               <div className="mt-6 grid grid-cols-2 gap-3">
                 <button type="button" autoFocus className={`${btn} justify-center border border-line text-fg hover:bg-surface-2`} onClick={() => setAskOut(false)}>Not yet</button>
