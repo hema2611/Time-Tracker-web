@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../auth.jsx'
 import { Link } from 'react-router-dom'
 import {
-  Plus, Pencil, Trash2, X, Copy, Layers, Building2, Briefcase, Globe, Smartphone,
+  Plus, Pencil, Trash2, X, Copy, Building2, Briefcase,
   ListChecks, Play, Pause, Square, Timer, Ticket, ClipboardCheck, Send,
   CheckCircle2, Circle, AlertTriangle, Clock, ChevronDown, ChevronUp, Sparkles,
 } from 'lucide-react'
@@ -12,7 +12,6 @@ import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Input, Modal, ConfirmDialog, Dropdown, MultiSelect, Avatar, DatePicker } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
 
-const TEAM_ICON = { website: Globe, application: Smartphone, both: Layers, administration: Building2 }
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const blankItem = () => ({ key: Math.random().toString(36).slice(2), project_id: '', employee_ids: [], works: [{ text: '', priority: null }] })
 
@@ -46,9 +45,9 @@ export default function WorkAllotment() {
 // ============================================================
 function AdminView({ user }) {
   const [perms, setPerms] = useState({ view: true, create: false, edit: false })
-  const [teams, setTeams] = useState({ website: 'Website Team', application: 'Application Development' })
+  const [departments, setDepartments] = useState({}) // { id: name }
   const [scope, setScope] = useState('all')
-  const [team, setTeam] = useState('')
+  const [dept, setDept] = useState('') // department filter
   const [emp, setEmp] = useState('')
   const [date, setDate] = useState(todayISO())
   const [rows, setRows] = useState([])
@@ -60,12 +59,12 @@ function AdminView({ user }) {
 
   const load = () => {
     setLoading(true)
-    const q = new URLSearchParams({ ...(date && { date }), ...(team && { team }), ...(scope === 'mine' && { scope: 'mine' }) })
-    return api(`/work-allotments?${q}`).then(d => { setRows(d.allotments); setTeams(d.teams) }).catch(e => toast.error(e.message)).finally(() => setLoading(false))
+    const q = new URLSearchParams({ ...(date && { date }), ...(dept && { department_id: dept }), ...(scope === 'mine' && { scope: 'mine' }) })
+    return api(`/work-allotments?${q}`).then(d => { setRows(d.allotments); setDepartments(d.departments || {}) }).catch(e => toast.error(e.message)).finally(() => setLoading(false))
   }
-  useEffect(() => { load() }, [date, team, scope])
+  useEffect(() => { load() }, [date, dept, scope])
 
-  const edit = a => setEditing({ id: a.id, team: a.team, items: a.items.map(i => ({ key: String(i.id), project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works.length ? i.works : [{ text: '', priority: null }] })) })
+  const edit = a => setEditing({ id: a.id, department_id: a.department_id, items: a.items.map(i => ({ key: String(i.id), project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works.length ? i.works : [{ text: '', priority: null }] })) })
   const removeFrom = (a, item, person) => {
     const items = a.items.map(i => (i.id === item.id ? { ...i, employees: i.employees.filter(e => e.id !== person.id) } : i)).filter(i => i.employees.length)
     setConfirming({
@@ -75,7 +74,7 @@ function AdminView({ user }) {
       onConfirm: async () => {
         try {
           if (!items.length) await api(`/work-allotments/${a.id}`, { method: 'DELETE' })
-          else await api(`/work-allotments/${a.id}`, { method: 'PUT', body: { team: a.team, items: items.map(i => ({ project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works })) } })
+          else await api(`/work-allotments/${a.id}`, { method: 'PUT', body: { department_id: a.department_id, items: items.map(i => ({ project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works })) } })
           toast.success(`${person.name} removed from ${item.project_name}.`); load()
         } catch (e) { toast.error(e.message) }
       },
@@ -90,7 +89,7 @@ function AdminView({ user }) {
       onConfirm: async () => {
         try {
           if (!items.length) await api(`/work-allotments/${a.id}`, { method: 'DELETE' })
-          else await api(`/work-allotments/${a.id}`, { method: 'PUT', body: { team: a.team, items: items.map(i => ({ project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works })) } })
+          else await api(`/work-allotments/${a.id}`, { method: 'PUT', body: { department_id: a.department_id, items: items.map(i => ({ project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works })) } })
           toast.success(`${item.project_name} removed.`); load()
         } catch (e) { toast.error(e.message) }
       },
@@ -116,7 +115,7 @@ function AdminView({ user }) {
 
   const remove = a => setConfirming({
     title: 'Remove this allotment?',
-    message: `The ${teams[a.team] || 'No team'} allotment with ${a.items.length} project${a.items.length === 1 ? '' : 's'} will be removed.`,
+    message: `The ${departments[a.department_id] || 'No department'} allotment with ${a.items.length} project${a.items.length === 1 ? '' : 's'} will be removed.`,
     confirmLabel: 'Remove',
     onConfirm: async () => {
       try { await api(`/work-allotments/${a.id}`, { method: 'DELETE' }); toast.success('Allotment removed.'); load() }
@@ -126,14 +125,14 @@ function AdminView({ user }) {
 
   return (
     <div>
-      <PageHeader title="Work Allotment" sub="Assign works on projects to employees, team by team."
-        actions={perms.create && <Button variant="primary" onClick={() => setEditing({ team: '', items: [blankItem()] })}><Plus size={16} className="inline -mt-0.5 mr-1" />Allot work</Button>} />
+      <PageHeader title="Work Allotment" sub="Assign works on projects to employees, department by department."
+        actions={perms.create && <Button variant="primary" onClick={() => setEditing({ department_id: '', items: [blankItem()] })}><Plus size={16} className="inline -mt-0.5 mr-1" />Allot work</Button>} />
 
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <DatePicker className="w-52" value={date} onChange={v => setDate(v || todayISO())} />
         {date !== todayISO() && <button onClick={() => setDate(todayISO())} className="text-sm font-medium text-indigo-600 hover:underline">Back to today</button>}
-        <Dropdown className="w-52" value={team} onChange={setTeam} placeholder="All teams"
-          options={[{ value: '', label: 'All teams' }, ...Object.entries(teams).map(([v, label]) => ({ value: v, label }))]} />
+        <Dropdown className="w-52" value={dept} onChange={setDept} placeholder="All departments"
+          options={[{ value: '', label: 'All departments' }, ...Object.entries(departments).map(([v, label]) => ({ value: v, label }))]} />
         {scope === 'all' && <Dropdown className="w-56" value={emp} onChange={setEmp} placeholder="All employees" options={empOptions} />}
       </div>
 
@@ -144,9 +143,9 @@ function AdminView({ user }) {
             <p className="text-slate-500">{date === todayISO() ? (scope === 'all' ? 'No work allotted today.' : 'No work allotted to you today.') : `No allotments on ${fmtDate(date)}.`}</p>
             {perms.create && date === todayISO() && scope === 'all' && <p className="text-sm text-slate-400 mt-1">Use <b>Allot work</b> above.</p>}
           </Card>
-        ) : <ByEmployee rows={visibleRows} teams={teams} onEdit={edit} onRemove={removeFrom} me={user} onChanged={load} />}
+        ) : <ByEmployee rows={visibleRows} departments={departments} onEdit={edit} onRemove={removeFrom} me={user} onChanged={load} />}
 
-      {editing && <AllotForm item={editing} teams={teams} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
+      {editing && <AllotForm item={editing} departments={departments} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
       {confirming && <ConfirmDialog {...confirming} onClose={() => setConfirming(null)} />}
     </div>
   )
@@ -602,10 +601,10 @@ function EditWorksModal({ aid, pid, item_id, project_name, works: initWorks, onC
 // ============================================================
 // ADMIN: AllotForm, ByEmployee, ByProject, ProjectWork
 // ============================================================
-function AllotForm({ item, teams, onClose, onSaved }) {
-  const [team, setTeam] = useState(item.team)
+function AllotForm({ item, onClose, onSaved }) {
+  const [dept, setDept] = useState(item.department_id ? String(item.department_id) : '')
   const [items, setItems] = useState(item.items)
-  const [opts, setOpts] = useState({ projects: [], employees: [] })
+  const [opts, setOpts] = useState({ projects: [], employees: [], departments: [] })
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
 
@@ -623,12 +622,21 @@ function AllotForm({ item, teams, onClose, onSaved }) {
     const taken = new Set(items.filter((_, i) => i !== idx).map(i => String(i.project_id)).filter(Boolean))
     return opts.projects.filter(p => !taken.has(String(p.id))).map(p => ({ value: p.id, label: p.client_name ? `${p.name} · ${p.client_name}` : p.name }))
   }
-  const employeeOptions = opts.employees.map(e => ({ value: e.id, label: e.emp_no ? `${e.name} (${e.emp_no})` : e.name }))
+  // Only the chosen department's people (every role in it); someone already picked stays listed.
+  const employeeOptions = idx => opts.employees
+    .filter(e => (dept && String(e.department_id) === String(dept)) || items[idx].employee_ids.map(String).includes(String(e.id)))
+    .map(e => ({ value: e.id, label: `${e.name}${e.emp_no ? ` (${e.emp_no})` : ''}${e.role_name ? ` · ${e.role_name}` : ''}` }))
+  // A new department: drop the people who are not in it.
+  const pickDept = v => {
+    setDept(v); clear('department_id')
+    const inDept = new Set(opts.employees.filter(e => String(e.department_id) === String(v)).map(e => String(e.id)))
+    setItems(list => list.map(it => ({ ...it, employee_ids: it.employee_ids.filter(id => inDept.has(String(id))) })))
+  }
 
   const submit = async e => {
     e.preventDefault()
     const errs = {}
-    if (!team) errs.team = 'Pick a team.'
+    if (!dept) errs.department_id = 'Select a department.'
     items.forEach((it, i) => {
       if (!it.project_id) errs[`${i}.project_id`] = 'Pick a project.'
       if (!it.employee_ids.length) errs[`${i}.employee_ids`] = 'Pick at least one employee.'
@@ -640,7 +648,7 @@ function AllotForm({ item, teams, onClose, onSaved }) {
     })
     if (Object.keys(errs).length) { setErrors(errs); toast.error('Fill in the highlighted fields.'); return }
     setBusy(true)
-    const body = { team, items: items.map(it => ({ project_id: Number(it.project_id), employee_ids: it.employee_ids.map(Number), works: it.works.map(w => typeof w === 'string' ? { text: w, priority: null } : w).filter(w => w.text.trim()) })) }
+    const body = { department_id: Number(dept), items: items.map(it => ({ project_id: Number(it.project_id), employee_ids: it.employee_ids.map(Number), works: it.works.map(w => typeof w === 'string' ? { text: w, priority: null } : w).filter(w => w.text.trim()) })) }
     try {
       if (item.id) { await api(`/work-allotments/${item.id}`, { method: 'PUT', body }); toast.success('Allotment updated.') }
       else { await api('/work-allotments', { method: 'POST', body }); toast.success('Work allotted.') }
@@ -656,7 +664,7 @@ function AllotForm({ item, teams, onClose, onSaved }) {
       for (let back = 1; back <= 7; back++) {
         const d = new Date(); d.setDate(d.getDate() - back)
         const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-        const { allotments } = await api(`/work-allotments?date=${day}${team ? `&team=${team}` : ''}`)
+        const { allotments } = await api(`/work-allotments?date=${day}${dept ? `&department_id=${dept}` : ''}`)
         if (!allotments?.length) continue
         const seen = new Set(), copied = []
         for (const a of allotments) for (const i of a.items) {
@@ -665,7 +673,7 @@ function AllotForm({ item, teams, onClose, onSaved }) {
           copied.push({ key: Math.random().toString(36).slice(2), project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works.length ? [...i.works] : [{ text: '', priority: null }] })
         }
         if (!copied.length) continue
-        if (!team) setTeam(allotments[0].team)
+        if (!dept && allotments[0].department_id) setDept(String(allotments[0].department_id))
         setItems(copied); setErrors({})
         toast.success(back === 1 ? `Copied yesterday's allotment (${copied.length} project${copied.length === 1 ? '' : 's'}).` : `Copied from ${fmtDate(day)}.`)
         return
@@ -675,7 +683,7 @@ function AllotForm({ item, teams, onClose, onSaved }) {
   }
 
   return (
-    <Modal title={item.id ? 'Edit allotment' : 'Allot work'} sub="Pick the team, project, employees and works. Add more projects below." onClose={onClose} size="max-w-3xl">
+    <Modal title={item.id ? 'Edit allotment' : 'Allot work'} sub="Pick the department, project, employees and works. Add more projects below." onClose={onClose} size="max-w-3xl">
       <form onSubmit={submit} noValidate className="p-5 space-y-4">
         {!item.id && (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2.5">
@@ -683,8 +691,8 @@ function AllotForm({ item, teams, onClose, onSaved }) {
             <Button type="button" onClick={copyYesterday} disabled={copying}><Copy size={14} className="inline -mt-0.5 mr-1" />{copying ? 'Cloning…' : 'Clone yesterday'}</Button>
           </div>
         )}
-        <Dropdown label="Team" required value={team} error={errors.team} onChange={v => { setTeam(v); clear('team') }} placeholder="Select a team"
-          options={Object.entries(teams).map(([v, label]) => ({ value: v, label }))} />
+        <Dropdown label="Department" required value={dept} error={errors.department_id} onChange={pickDept} placeholder="Select department"
+          options={opts.departments.map(d => ({ value: String(d.id), label: d.name }))} />
 
         {items.map((it, idx) => (
           <div key={it.key} className="rounded-xl border border-slate-200 p-4 space-y-3">
@@ -701,7 +709,7 @@ function AllotForm({ item, teams, onClose, onSaved }) {
                 placeholder={opts.projects.length ? 'Select a project' : 'No active projects'} options={projectOptions(idx)}
                 {...qa.props('project', async id => { await loadOpts(); setItem(idx, 'project_id', id) })} />
               <MultiSelect label="Employees" req value={it.employee_ids} error={errors[`${idx}.employee_ids`]} onChange={v => setItem(idx, 'employee_ids', v)}
-                placeholder="Select employees" options={employeeOptions}
+                placeholder={dept ? 'Select employees' : 'Select department first'} options={employeeOptions(idx)}
                 {...qa.props('employee', async id => { await loadOpts(); setItem(idx, 'employee_ids', [...it.employee_ids, id]) })} />
             </div>
             <div>
@@ -757,10 +765,10 @@ function AllotForm({ item, teams, onClose, onSaved }) {
 }
 
 // One day's allotment for a project: a collapsed summary row that expands to the full detail.
-function DateEntry({ a, i, employees, teams, me, onEdit, onRemove, onChanged, showNames }) {
+function DateEntry({ a, i, employees, departments, me, onEdit, onRemove, onChanged, showNames }) {
   const [open, setOpen] = useState(false)
   const [, tick] = useState(0)
-  const Icon = TEAM_ICON[a.team] || Briefcase
+  const Icon = Building2
   // Live-tick the summary total while any timer (project or ticket) is still open.
   const anyLive = employees.some(e => e.timer?.state === 'running' || (e.timeline || []).some(x => !x.ended_at))
   useEffect(() => { if (!anyLive) return; const t = setInterval(() => tick(n => n + 1), 1000); return () => clearInterval(t) }, [anyLive])
@@ -780,7 +788,7 @@ function DateEntry({ a, i, employees, teams, me, onEdit, onRemove, onChanged, sh
           <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${a.carry_over ? 'bg-amber-100 text-amber-700' : a.is_today ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}`}>
             {a.carry_over && <Clock size={10} />}{label}
           </span>
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-400 whitespace-nowrap"><Icon size={11} />{teams[a.team] || 'No team'}</span>
+          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-400 whitespace-nowrap"><Icon size={11} />{departments[a.department_id] || 'No department'}</span>
           <span className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${running ? 'bg-green-50 text-green-700' : paused ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>
             {running && <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />}{running ? 'Working' : paused ? 'Paused' : 'Idle'}
           </span>
@@ -806,7 +814,7 @@ function DateEntry({ a, i, employees, teams, me, onEdit, onRemove, onChanged, sh
 
 const todayFirst = (x, y) => (y.a.is_today ? 1 : 0) - (x.a.is_today ? 1 : 0) || String(y.a.allot_date || '').localeCompare(String(x.a.allot_date || ''))
 
-function ByEmployee({ rows, teams, onEdit, onRemove, me, onChanged }) {
+function ByEmployee({ rows, departments, onEdit, onRemove, me, onChanged }) {
   const people = new Map()
   for (const a of rows) for (const i of a.items) for (const e of i.employees) {
     // On carry-over rows, hide the works this person already finished; skip the job if nothing is left for them.
@@ -851,7 +859,7 @@ function ByEmployee({ rows, teams, onEdit, onRemove, me, onChanged }) {
                     </div>
                     <div className="space-y-2">
                       {entries.map(en => (
-                        <DateEntry key={`${en.a.id}-${en.i.id}`} a={en.a} i={en.i} employees={[en.emp]} teams={teams} me={me}
+                        <DateEntry key={`${en.a.id}-${en.i.id}`} a={en.a} i={en.i} employees={[en.emp]} departments={departments} me={me}
                           showNames={false} onEdit={onEdit} onRemove={() => onRemove(en.a, en.i, p)} onChanged={onChanged} />
                       ))}
                     </div>
@@ -866,7 +874,7 @@ function ByEmployee({ rows, teams, onEdit, onRemove, me, onChanged }) {
   )
 }
 
-function ByProject({ rows, teams, onEdit, onRemove, me, onChanged }) {
+function ByProject({ rows, departments, onEdit, onRemove, me, onChanged }) {
   const projects = new Map()
   for (const a of rows) for (const i of a.items) {
     if (!projects.has(i.project_id)) projects.set(i.project_id, { id: i.project_id, name: i.project_name, client: i.client_name, entries: [] })
@@ -889,7 +897,7 @@ function ByProject({ rows, teams, onEdit, onRemove, me, onChanged }) {
             </div>
             <div className="px-3 py-3 space-y-2">
               {entries.map(en => (
-                <DateEntry key={`${en.a.id}-${en.i.id}`} a={en.a} i={en.i} employees={en.i.employees} teams={teams} me={me}
+                <DateEntry key={`${en.a.id}-${en.i.id}`} a={en.a} i={en.i} employees={en.i.employees} departments={departments} me={me}
                   showNames onEdit={onEdit} onRemove={() => onRemove(en.a, en.i)} onChanged={onChanged} />
               ))}
             </div>
@@ -1134,7 +1142,7 @@ function SelfAllotForm({ onClose, onSaved }) {
   }
 
   return (
-    <Modal title="Assign yourself work" sub={opts?.team_label ? `Today's work · ${opts.team_label}` : "Today's work"} onClose={onClose} size="max-w-2xl">
+    <Modal title="Assign yourself work" sub={opts?.department_label ? `Today's work · ${opts.department_label}` : "Today's work"} onClose={onClose} size="max-w-2xl">
       {!opts ? <div className="p-8 text-center text-slate-400">Loading…</div>
         : !projects.length ? (
           <div className="p-8 text-center">

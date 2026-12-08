@@ -161,8 +161,8 @@ export function ResetPassword() {
   return (
     <Shell title="Choose a new password" sub="At least 10 characters. Use something you don’t use anywhere else.">
       <form onSubmit={submit} className="space-y-3.5">
-        <Input label="New password" type="password" autoComplete="new-password" required autoFocus value={f.next} onChange={e => setF({ ...f, next: e.target.value })} />
-        <Input label="New password again" type="password" autoComplete="new-password" required error={err} value={f.again} onChange={e => setF({ ...f, again: e.target.value })} />
+        <Input label="New Password" type="password" autoComplete="new-password" required autoFocus value={f.next} onChange={e => setF({ ...f, next: e.target.value })} />
+        <Input label="New Password Again" type="password" autoComplete="new-password" required error={err} value={f.again} onChange={e => setF({ ...f, again: e.target.value })} />
         <Button variant="primary" type="submit" disabled={busy} className="w-full py-3">{busy ? 'Saving…' : 'Save new password'}</Button>
       </form>
     </Shell>
@@ -185,9 +185,9 @@ export function ChangePassword() {
   return (
     <Shell title="Choose your own password" sub="Your current password is temporary. Set a new one to continue.">
       <form onSubmit={submit} className="space-y-3.5">
-        <Input label="Temporary password" type="password" autoComplete="current-password" required value={f.current} onChange={e => setF({ ...f, current: e.target.value })} />
-        <Input label="New password" type="password" autoComplete="new-password" required hint="At least 10 characters" value={f.next} onChange={e => setF({ ...f, next: e.target.value })} />
-        <Input label="New password again" type="password" autoComplete="new-password" required value={f.again} onChange={e => setF({ ...f, again: e.target.value })} />
+        <Input label="Temporary Password" type="password" autoComplete="current-password" required value={f.current} onChange={e => setF({ ...f, current: e.target.value })} />
+        <Input label="New Password" type="password" autoComplete="new-password" required hint="At least 10 characters" value={f.next} onChange={e => setF({ ...f, next: e.target.value })} />
+        <Input label="New Password Again" type="password" autoComplete="new-password" required value={f.again} onChange={e => setF({ ...f, again: e.target.value })} />
         {err && <p className="text-red-600 text-xs" role="alert">{err}</p>}
         <Button variant="primary" type="submit" disabled={busy} className="w-full py-2.5">{busy ? 'Saving…' : 'Save and continue'}</Button>
         <Button variant="ghost" type="button" onClick={logout} className="w-full">Sign out</Button>

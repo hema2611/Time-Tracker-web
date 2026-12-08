@@ -643,13 +643,13 @@ function EditTicket({ d, onClose, onSaved }) {
         <div className="grid sm:grid-cols-3 gap-3">
           <Dropdown label="Type" value={f.type} onChange={v => set('type', v)} options={typeOptionsWith(f.type)} />
           <Dropdown label="Priority" value={f.priority} onChange={v => set('priority', v)} options={priorityOptionsWith(f.priority)} />
-          <Dropdown label="Reported by" value={f.reported_by} onChange={v => set('reported_by', v)} options={opts(REPORTERS)} />
+          <Dropdown label="Reported By" value={f.reported_by} onChange={v => set('reported_by', v)} options={opts(REPORTERS)} />
         </div>
         <div className="grid sm:grid-cols-2 gap-3">
-          <Input label="Reporter name (optional)" value={f.reporter_name} onChange={e => set('reporter_name', e.target.value)} maxLength={160} />
-          <DatePicker label="Due date (optional)" value={f.due_date} onChange={v => set('due_date', v || '')} />
+          <Input label="Reporter Name (optional)" value={f.reporter_name} onChange={e => set('reporter_name', e.target.value)} maxLength={160} />
+          <DatePicker label="Due Date (optional)" value={f.due_date} onChange={v => set('due_date', v || '')} />
         </div>
-        <MultiSelect label="Assign to (optional)" value={f.assignee_ids} onChange={v => set('assignee_ids', v)} placeholder="Select employees"
+        <MultiSelect label="Assign To (optional)" value={f.assignee_ids} onChange={v => set('assignee_ids', v)} placeholder="Select employees"
           options={[...employees].sort((a, b) => (memberIds.has(b.id) ? 1 : 0) - (memberIds.has(a.id) ? 1 : 0)).map(e => ({ value: e.id, label: `${e.role_name ? `${e.name} · ${e.role_name}` : e.name}${memberIds.has(e.id) ? ' · on this project' : ''}` }))}
           {...qa.props('employee', async id => { await loadEmployees(); setF(s => ({ ...s, assignee_ids: [...s.assignee_ids, id] })) })} />
         <div className="flex justify-end gap-2">

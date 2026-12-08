@@ -86,7 +86,6 @@ export default function Projects() {
                     {p.client_emails?.length > 0 && <button onClick={() => resendPins(p)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Send login PIN to clients"><KeyRound size={16} /></button>}
                     <button onClick={() => setAssigning(p)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Assign employees"><UserPlus size={16} /></button>
                     <button onClick={() => setEditing(p)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Edit"><Pencil size={16} /></button>
-                    <button onClick={() => remove(p)} className="text-slate-400 hover:text-red-600 p-1.5" title="Delete"><Trash2 size={16} /></button>
                     </>}
                   </td>
                 </tr>
@@ -188,14 +187,14 @@ export function ProjectForm({ project, onClose, onSaved }) {
     <Modal title={project.id ? 'Edit project' : 'Add project'} onClose={onClose} size="max-w-xl">
       <form onSubmit={submit} noValidate className="p-5 space-y-4">
         <div className="grid sm:grid-cols-3 gap-4">
-          <Input label="Project name" req value={f.name} error={errors.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Travel Management App" className="sm:col-span-2" />
-          <Input label="Ticket abbreviation" value={f.ticket_prefix} error={errors.ticket_prefix} maxLength={10}
+          <Input label="Project Name" req value={f.name} error={errors.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Travel Management App" className="sm:col-span-2" />
+          <Input label="Ticket Abbreviation" value={f.ticket_prefix} error={errors.ticket_prefix} maxLength={10}
             onChange={e => set('ticket_prefix', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="e.g. TMA" hint="Optional. Tickets: TMA-1, TMA-2 …" />
         </div>
-        <Input label="Client name" req value={f.client_name} error={errors.client_name} onChange={e => set('client_name', e.target.value)} placeholder="Client company" />
+        <Input label="Client Name" req value={f.client_name} error={errors.client_name} onChange={e => set('client_name', e.target.value)} placeholder="Client company" />
         <div className="grid sm:grid-cols-2 gap-4">
-          <Input label="Contact person" req value={f.contact_person} error={errors.contact_person} onChange={e => set('contact_person', e.target.value)} placeholder="Name" />
-          <Input label="Contact person no" inputMode="tel" value={f.contact_phone} maxLength={20} onChange={e => set('contact_phone', e.target.value.replace(/[^\d+\s-]/g, ''))} placeholder="e.g. 98765 43210" />
+          <Input label="Contact Person" req value={f.contact_person} error={errors.contact_person} onChange={e => set('contact_person', e.target.value)} placeholder="Name" />
+          <Input label="Contact Person No" inputMode="tel" value={f.contact_phone} maxLength={20} onChange={e => set('contact_phone', e.target.value.replace(/[^\d+\s-]/g, ''))} placeholder="e.g. 98765 43210" />
         </div>
         <EmailsField value={f.client_emails} onChange={v => set('client_emails', v)} error={errors.client_emails} onError={m => setErrors(e => ({ ...e, client_emails: m }))} />
         <Dropdown label="Status" value={f.status} onChange={v => set('status', v)}

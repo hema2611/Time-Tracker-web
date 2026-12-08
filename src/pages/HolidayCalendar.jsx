@@ -505,7 +505,7 @@ function HolidayForm({ holiday, year, onClose, onSaved }) {
     <Modal title={holiday.id ? 'Edit holiday' : 'Add holiday'} sub="Pick the date and name the festival or occasion." onClose={onClose} size="max-w-md">
       <form onSubmit={submit} noValidate className="p-5 space-y-4">
         <DatePicker label="Date" req value={f.holiday_date} error={errors.holiday_date} onChange={v => set('holiday_date', v)} min={todayISO()} maxYear={year + 5} hint="Today or a later date. Past days can be viewed but not changed." />
-        <Input label="Holiday / festival name" req value={f.name} error={errors.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Pongal, Diwali, Christmas" />
+        <Input label="Holiday / Festival Name" req value={f.name} error={errors.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Pongal, Diwali, Christmas" />
         <IconField name={f.name} value={f.icon} onChange={v => set('icon', v)} />
         <Dropdown label="Status" value={f.status} onChange={v => set('status', v)}
           options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} />

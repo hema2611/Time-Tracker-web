@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket, Fingerprint, MonitorDown } from 'lucide-react'
+import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket, Fingerprint, MonitorDown, Building2 } from 'lucide-react'
 import { Modal } from './ui.jsx'
 import UpdateBanner from './UpdateBanner.jsx'
 import { FingerprintSetting } from './Fingerprint.jsx'
@@ -14,6 +14,7 @@ export const makeGroups = (user) => [
     key: 'masters', label: 'Masters', icon: Database,
     items: [
       { to: '/employees', label: 'Employees', icon: Users, permission: 'employees' },
+      { to: '/departments', label: 'Departments', icon: Building2, permission: 'departments' },
       { to: '/roles', label: 'Roles', icon: Shield, permission: 'roles' },
       { to: '/projects', label: 'Projects', icon: FolderKanban, permission: 'projects' },
       { to: '/project-repository', label: 'Project Repository', icon: FolderGit2, permission: 'project_repository' },

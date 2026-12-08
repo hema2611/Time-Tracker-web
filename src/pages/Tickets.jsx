@@ -402,14 +402,14 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
         <div className="grid sm:grid-cols-3 gap-3">
           <Dropdown label="Type" value={f.type} onChange={v => set('type', v)} options={CREATE_TYPE_OPTIONS} />
           <Dropdown label="Priority" value={f.priority} onChange={v => set('priority', v)} options={CREATE_PRIORITY_OPTIONS} />
-          <Dropdown label="Reported by" value={f.reported_by} onChange={v => set('reported_by', v)} options={opts(REPORTERS)} />
+          <Dropdown label="Reported By" value={f.reported_by} onChange={v => set('reported_by', v)} options={opts(REPORTERS)} />
         </div>
         <div className="grid sm:grid-cols-2 gap-3">
-          <Input label="Reporter name (optional)" value={f.reporter_name} onChange={e => set('reporter_name', e.target.value)} maxLength={160} placeholder="Who reported it" />
-          <DatePicker label="Due date (optional)" value={f.due_date} min={isoDate(new Date())} onChange={v => set('due_date', v || '')} hint="Today or later" />
+          <Input label="Reporter Name (optional)" value={f.reporter_name} onChange={e => set('reporter_name', e.target.value)} maxLength={160} placeholder="Who reported it" />
+          <DatePicker label="Due Date (optional)" value={f.due_date} min={isoDate(new Date())} onChange={v => set('due_date', v || '')} hint="Today or later" />
         </div>
         {isAdmin ? (
-          <MultiSelect label="Assign to (optional)" value={f.assignee_ids} onChange={v => set('assignee_ids', v)} placeholder="Select employees"
+          <MultiSelect label="Assign To (optional)" value={f.assignee_ids} onChange={v => set('assignee_ids', v)} placeholder="Select employees"
             options={assigneeOptions}
             {...qa.props('employee', async id => { await loadOptions(); setF(s => ({ ...s, assignee_ids: [...s.assignee_ids, id] })) })} />
         ) : myEmployee ? (

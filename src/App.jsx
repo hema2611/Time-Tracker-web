@@ -8,6 +8,7 @@ import Toaster from './components/Toaster.jsx'
 import { Login, ChangePassword, ResetPassword } from './pages/Login.jsx'
 import Employees from './pages/Employees.jsx'
 import Roles from './pages/Roles.jsx'
+import Departments from './pages/Departments.jsx'
 import Projects from './pages/Projects.jsx'
 import ProjectRepository from './pages/ProjectRepository.jsx'
 import HolidayCalendar from './pages/HolidayCalendar.jsx'
@@ -73,6 +74,7 @@ export default function App() {
           <Route path="/" element={<Navigate to={home} replace />} />
           {admin && <Route path="/employees" element={<Employees />} />}
           {/* Clients get the Ticketing System only. */}
+          {!client && <Route path="/departments" element={<Departments />} />}
           {!client && <Route path="/roles" element={<Roles />} />}
           {!client && <Route path="/projects" element={<Projects />} />}
           {!client && <Route path="/project-repository" element={<ProjectRepository />} />}

@@ -276,7 +276,7 @@ function ApplyLeave({ summary, onClose, onSaved }) {
               <span className="text-slate-600">You have taken <b className="text-slate-800">{plural(summary.used, 'day')}</b> this year. <b className="text-slate-800">{summary.remaining} of {summary.quota}</b> left.</span>
             </div>
           )}
-          <Dropdown label="Leave type" required value={f.leave_type_id} error={errors.leave_type_id} placeholder={types.length ? 'Select a leave type' : 'No leave types set up yet'}
+          <Dropdown label="Leave Type" required value={f.leave_type_id} error={errors.leave_type_id} placeholder={types.length ? 'Select a leave type' : 'No leave types set up yet'}
             onChange={v => { set('leave_type_id', v) }}
             options={types.map(t => ({ value: String(t.id), label: `${t.name} · ${t.remaining} of ${t.quota} left` }))} />
           {picked && (
@@ -286,9 +286,9 @@ function ApplyLeave({ summary, onClose, onSaved }) {
             </div>
           )}
           <div className="grid sm:grid-cols-2 gap-4">
-            <DatePicker label="From date" req value={f.from_date} error={errors.from_date} min={todayISO()} maxYear={year + 1}
+            <DatePicker label="From Date" req value={f.from_date} error={errors.from_date} min={todayISO()} maxYear={year + 1}
               onChange={v => { set('from_date', v); if (!f.to_date || f.to_date < v) set('to_date', v) }} />
-            <DatePicker label="To date" req value={f.to_date} error={errors.to_date} min={f.from_date || todayISO()} maxYear={year + 1}
+            <DatePicker label="To Date" req value={f.to_date} error={errors.to_date} min={f.from_date || todayISO()} maxYear={year + 1}
               hint={f.from_date ? 'Same day as "from" for a one-day leave' : undefined} onChange={v => set('to_date', v)} />
           </div>
 
@@ -383,9 +383,9 @@ function ApplyPermission({ onClose, onSaved }) {
         <div className="p-5 space-y-4 overflow-y-auto">
           <DatePicker label="Date" req value={f.date} error={errors.date} min={todayISO()} maxYear={year + 1} onChange={pickDate} />
           <div className="grid sm:grid-cols-2 gap-4">
-            <TimeSelect label="From time" req value={f.start_time} error={errors.start_time} onChange={pickStart} min={startMin}
+            <TimeSelect label="From Time" req value={f.start_time} error={errors.start_time} onChange={pickStart} min={startMin}
               hint={isToday ? `Today: from ${fmtTime(nowHM())} onwards` : undefined} />
-            <TimeSelect label="To time" req value={f.end_time} error={errors.end_time} onChange={v => set('end_time', v)} min={f.start_time || startMin} />
+            <TimeSelect label="To Time" req value={f.end_time} error={errors.end_time} onChange={v => set('end_time', v)} min={f.start_time || startMin} />
           </div>
           {minutes > 0 && (
             <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">
@@ -497,7 +497,7 @@ function LeaveTypes({ onClose, onChanged }) {
           <div className="text-sm font-semibold text-slate-800">{f.id ? 'Edit leave type' : 'Add leave type'}</div>
           <div className="grid grid-cols-[1fr_120px] gap-3">
             <Input label="Name" req value={f.name} error={errors.name} onChange={e => set('name', e.target.value)} maxLength={80} placeholder="e.g. Casual Leave" />
-            <Input label="Days / year" req inputMode="numeric" value={f.days_per_year} error={errors.days_per_year} onChange={e => set('days_per_year', e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="12" />
+            <Input label="Days / Year" req inputMode="numeric" value={f.days_per_year} error={errors.days_per_year} onChange={e => set('days_per_year', e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="12" />
           </div>
           {f.id && <Dropdown label="Status" value={f.status} onChange={v => set('status', v)} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive (hidden when applying)' }]} />}
           <div className="flex justify-end gap-2">

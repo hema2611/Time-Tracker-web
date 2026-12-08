@@ -10,6 +10,7 @@ import { Home, Clock, CalendarOff, ListChecks, User, LogOut, ChevronRight } from
 import { makeGroups } from '../components/Layout.jsx'
 import Employees from '../pages/Employees.jsx'
 import Roles from '../pages/Roles.jsx'
+import Departments from '../pages/Departments.jsx'
 import Projects from '../pages/Projects.jsx'
 import ProjectRepository from '../pages/ProjectRepository.jsx'
 import HolidayCalendar from '../pages/HolidayCalendar.jsx'
@@ -153,6 +154,7 @@ export default function MobileApp() {
             {staff && <Route path="/tickets/:id" element={<Framed><TicketDetail /></Framed>} />}
             <Route path="/me" element={<Me />} />
             {user.role === 'admin' && <Route path="/employees" element={<Framed><Employees /></Framed>} />}
+            {staff && <Route path="/departments" element={<Framed><Departments /></Framed>} />}
             {staff && <Route path="/roles" element={<Framed><Roles /></Framed>} />}
             {staff && <Route path="/projects" element={<Framed><Projects /></Framed>} />}
             {staff && <Route path="/project-repository" element={<Framed><ProjectRepository /></Framed>} />}

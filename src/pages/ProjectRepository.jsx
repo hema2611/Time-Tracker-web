@@ -90,7 +90,6 @@ export default function ProjectRepository() {
                   <td className="text-right whitespace-nowrap">
                     {perms.edit && (<>
                       <button onClick={() => setEditing({ ...x, description: x.description || '' })} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Edit"><Pencil size={16} /></button>
-                      <button onClick={() => remove(x)} className="text-slate-400 hover:text-red-600 p-1.5" title="Remove"><Trash2 size={16} /></button>
                     </>)}
                   </td>
                 </tr>
@@ -134,7 +133,7 @@ function RepoForm({ item, options: initialOptions, onClose, onSaved }) {
       <form onSubmit={submit} noValidate className="p-5 space-y-4">
         <Dropdown label="Project" required value={f.project_id} error={errors.project_id} onChange={v => set('project_id', v)} placeholder="Select a project" options={options}
           {...qa.props('project', async id => { const d = await api('/project-repositories/projects'); setOptions(d.projects.map(p => ({ value: p.id, label: p.status === 'active' ? p.name : `${p.name} (inactive)` }))); set('project_id', id) })} />
-        <Input label="Drive link" req value={f.drive_link} error={errors.drive_link} onChange={e => set('drive_link', e.target.value)} placeholder="https://drive.google.com/…" />        <Textarea label="Description (optional)" rows={3} value={f.description} onChange={e => set('description', e.target.value)} maxLength={2000} placeholder="e.g. Design files and client documents" />
+        <Input label="Drive Link" req value={f.drive_link} error={errors.drive_link} onChange={e => set('drive_link', e.target.value)} placeholder="https://drive.google.com/…" />        <Textarea label="Description (optional)" rows={3} value={f.description} onChange={e => set('description', e.target.value)} maxLength={2000} placeholder="e.g. Design files and client documents" />
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>

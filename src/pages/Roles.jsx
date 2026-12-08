@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Plus, Pencil, Trash2, ShieldCheck } from 'lucide-react'
+import { Plus, Pencil, ShieldCheck } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
-import { Card, Pill, Button, PageHeader, Input, Table, Modal, ConfirmDialog, Dropdown } from '../components/ui.jsx'
+import { Card, Pill, Button, PageHeader, Input, Table, Modal, Dropdown } from '../components/ui.jsx'
 import { useAuth } from '../auth.jsx'
+import { useQuickAdd } from '../components/QuickAdd.jsx'
 
-const blank = { name: '', team: '', status: 'active' }
-// Team of this role: work people in it allot to themselves is filed under it.
-export const ROLE_TEAMS = [{ value: 'website', label: 'Website Team' }, { value: 'application', label: 'Application Team' }, { value: 'both', label: 'Both (Website & Application)' }, { value: 'administration', label: 'Administration' }]
+const blank = { department_id: '', name: '', status: 'active' }
 
 export default function Roles() {
   const { user } = useAuth()
@@ -15,7 +14,6 @@ export default function Roles() {
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
   const [editing, setEditing] = useState(null) // null = closed, {} = new, {id,...} = edit
-  const [confirming, setConfirming] = useState(null)
   const [permissionsRole, setPermissionsRole] = useState(null)
 
   const load = () => {
@@ -24,20 +22,10 @@ export default function Roles() {
   }
   useEffect(load, [])
 
-  const remove = r => setConfirming({
-    title: 'Delete role?',
-    message: `“${r.name}” will be permanently removed.`,
-    confirmLabel: 'Delete role',
-    onConfirm: async () => {
-      try { await api(`/roles/${r.id}`, { method: 'DELETE' }); toast.success(`Role “${r.name}” deleted.`); load() }
-      catch (e) { toast.error(e.message) }
-    },
-  })
-
   return (
     <div>
-      <PageHeader title="Role Master" sub="Job roles used in the employee form. Only active roles appear in the dropdown."
-        actions={<Button variant="primary" onClick={() => setEditing({ ...blank })}><Plus size={16} className="inline -mt-0.5 mr-1" />Add role</Button>} />
+      <PageHeader title="Role Master" sub="The roles in each department. The employee form shows the active roles of the chosen department."
+        actions={<Button variant="primary" onClick={() => setEditing({ ...blank })}><Plus size={16} className="inline -mt-0.5 mr-1" />Add Role</Button>} />
 
       {err && <p className="text-red-600 text-sm mb-3">{err}</p>}
 
@@ -45,18 +33,17 @@ export default function Roles() {
         {loading ? <div className="p-8 text-center text-slate-400">Loading…</div>
           : roles.length === 0 ? <div className="p-8 text-center text-slate-400">No roles yet. Add the first one.</div>
           : (
-            <Table head={['Role', 'Team', 'Status', '']}>
+            <Table head={['Department', 'Role', 'Status', '']}>
               {roles.map(r => (
                 <tr key={r.id} className="hover:bg-slate-50">
+                  <td className="text-slate-600">{r.department_name || '—'}</td>
                   <td className="font-medium text-slate-800">{r.name}</td>
-                  <td className="text-slate-600">{ROLE_TEAMS.find(t => t.value === r.team)?.label || '—'}</td>
                   <td><Pill tone={r.status === 'active' ? 'ok' : 'neutral'}>{r.status === 'active' ? 'Active' : 'Inactive'}</Pill></td>
                   <td className="text-right whitespace-nowrap">
                     {user.role === 'admin' && (
                       <button onClick={() => setPermissionsRole(r)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Manage permissions" aria-label={`Manage permissions for ${r.name}`}><ShieldCheck size={16} /></button>
                     )}
                     <button onClick={() => setEditing(r)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Edit"><Pencil size={16} /></button>
-                    <button onClick={() => remove(r)} className="text-slate-400 hover:text-red-600 p-1.5" title="Delete"><Trash2 size={16} /></button>
                   </td>
                 </tr>
               ))}
@@ -66,7 +53,6 @@ export default function Roles() {
 
       {editing && <RoleForm role={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
       {permissionsRole && <PermissionsEditor role={permissionsRole} onClose={() => setPermissionsRole(null)} />}
-      {confirming && <ConfirmDialog {...confirming} onClose={() => setConfirming(null)} />}
     </div>
   )
 }
@@ -103,14 +89,21 @@ function PermissionsEditor({ role, onClose }) {
 }
 
 export function RoleForm({ role, onClose, onSaved }) {
-  const [f, setF] = useState({ name: role.name || '', team: role.team || '', is_qa: role.is_qa ? 1 : 0, status: role.status || 'active' })
+  const [f, setF] = useState({ department_id: role.department_id || '', name: role.name || '', is_qa: role.is_qa ? 1 : 0, status: role.status || 'active' })
+  const [departments, setDepartments] = useState([])
+  const loadDepartments = () => api('/departments?status=active').then(d => setDepartments(d.departments)).catch(() => {})
+  useEffect(() => { loadDepartments() }, [])
+  const qa = useQuickAdd() // "+ Add new department" inside the Department list
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const set = (k, v) => { setF(s => ({ ...s, [k]: v })); setErrors(e => (e[k] ? { ...e, [k]: undefined } : e)) }
 
   const submit = async e => {
     e.preventDefault()
-    if (!f.name.trim()) { setErrors({ name: 'Role name is required.' }); return }
+    const errs = {}
+    if (!f.department_id) errs.department_id = 'Select a department.'
+    if (!f.name.trim()) errs.name = 'Role Name is required.'
+    if (Object.keys(errs).length) { setErrors(errs); return }
     setBusy(true)
     try {
       let id = role.id
@@ -121,10 +114,12 @@ export function RoleForm({ role, onClose, onSaved }) {
   }
 
   return (
-    <Modal title={role.id ? 'Edit role' : 'Add role'} onClose={onClose} size="max-w-md">
+    <Modal title={role.id ? 'Edit Role' : 'Add Role'} onClose={onClose} size="max-w-md">
       <form onSubmit={submit} noValidate className="p-5 space-y-4">
-        <Input label="Role name" req value={f.name} error={errors.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Developer" />
-        <Dropdown label="Team" value={f.team} onChange={v => set('team', v)} placeholder="Select team" options={[{ value: '', label: '—' }, ...ROLE_TEAMS]} />
+        <Dropdown label="Department" required value={f.department_id} error={errors.department_id} onChange={v => set('department_id', v)} placeholder="Select department"
+          options={departments.map(d => ({ value: d.id, label: d.name }))}
+          {...qa.props('department', async id => { await loadDepartments(); set('department_id', id) })} />
+        <Input label="Role Name" req value={f.name} error={errors.name} onChange={e => set('name', e.target.value)} placeholder="Enter role name" />
         <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-surface-2 px-3 py-2.5 cursor-pointer">
           <input type="checkbox" checked={!!f.is_qa} onChange={e => set('is_qa', e.target.checked ? 1 : 0)} className="mt-0.5 h-4 w-4 accent-indigo-600" />
           <span className="text-sm text-slate-700">QA / testing team<span className="block text-xs text-slate-400">People in this role can move a ticket from In Testing to Completed, or back to In Progress.</span></span>
@@ -136,6 +131,7 @@ export function RoleForm({ role, onClose, onSaved }) {
           <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
         </div>
       </form>
+      {qa.node}
     </Modal>
   )
 }

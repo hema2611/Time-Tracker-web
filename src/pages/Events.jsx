@@ -227,12 +227,12 @@ function EventForm({ ev, types, employees: initialEmployees, onClose, onSaved })
       <form onSubmit={submit} noValidate className="flex flex-col max-h-[80vh]">
         <div className="p-6 space-y-5 overflow-y-auto">
           <div className="grid sm:grid-cols-2 gap-x-4 gap-y-4">
-            <Dropdown label="Event type" req value={f.event_type_id} error={errors.event_type_id} onChange={pickType} placeholder="Select event type"
+            <Dropdown label="Event Type" req value={f.event_type_id} error={errors.event_type_id} onChange={pickType} placeholder="Select event type"
               options={types.map(t => ({ value: t.id, label: t.label }))} />
-            <Input label="Event title" req value={f.title} error={errors.title} onChange={e => set('title', e.target.value)} placeholder="e.g. December Fun Friday" />
-            <DatePicker label="Event date" req value={f.event_date} error={errors.event_date} onChange={v => set('event_date', v)} min={todayISO()} />
-            <Input label="Venue / location" value={f.location} onChange={e => set('location', e.target.value)} placeholder="e.g. Cafeteria, 3rd floor" />
-            <TimeSelect label="Start time" req value={f.start_time} error={errors.start_time} onChange={v => {
+            <Input label="Event Title" req value={f.title} error={errors.title} onChange={e => set('title', e.target.value)} placeholder="e.g. December Fun Friday" />
+            <DatePicker label="Event Date" req value={f.event_date} error={errors.event_date} onChange={v => set('event_date', v)} min={todayISO()} />
+            <Input label="Venue / Location" value={f.location} onChange={e => set('location', e.target.value)} placeholder="e.g. Cafeteria, 3rd floor" />
+            <TimeSelect label="Start Time" req value={f.start_time} error={errors.start_time} onChange={v => {
               set('start_time', v)
               // Suggest a one-hour slot when the end time is empty or no longer after the start.
               if (v && (!f.end_time || f.end_time <= v)) {
@@ -241,7 +241,7 @@ function EventForm({ ev, types, employees: initialEmployees, onClose, onSaved })
                 set('end_time', `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`)
               }
             }} />
-            <TimeSelect label="End time" req value={f.end_time} error={errors.end_time} onChange={v => set('end_time', v)} />
+            <TimeSelect label="End Time" req value={f.end_time} error={errors.end_time} onChange={v => set('end_time', v)} />
             <Dropdown label="Status" req value={f.status} onChange={v => { setStatusTouched(true); set('status', v) }}
               hint={!statusTouched && suggested ? 'Set automatically from the date and time' : (suggested && suggested !== f.status ? `Suggested: ${statusMeta(suggested).label}` : undefined)}
               options={STATUS.map(s => ({ value: s.v, label: s.label }))} />
@@ -252,7 +252,7 @@ function EventForm({ ev, types, employees: initialEmployees, onClose, onSaved })
             options={people.map(e => ({ value: e.id, label: e.name, sub: e.role_name || e.emp_no }))}
             {...qa.props('employee', async id => { const d = await api('/employees'); setEmployees(d.employees); setF(s => ({ ...s, employee_ids: [...s.employee_ids, id] })) })} />
 
-          <Textarea label="Description / notes" value={f.description} onChange={e => set('description', e.target.value)} placeholder="Agenda, highlights, games played, food ordered…" />
+          <Textarea label="Description / Notes" value={f.description} onChange={e => set('description', e.target.value)} placeholder="Agenda, highlights, games played, food ordered…" />
 
           {f.status === 'completed' && f.employee_ids.length > 0 && (
             <div className="flex items-center gap-2 text-sm text-green-700 bg-green-50 border border-green-100 rounded-xl px-3 py-2">
