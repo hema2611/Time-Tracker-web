@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Pencil, Trash2, MapPin, Clock, Search, CalendarDays, Users, PartyPopper, CircleCheck } from 'lucide-react'
+import { Plus, Pencil, Trash2, MapPin, Clock, Search, CalendarDays, Users, PartyPopper, CircleCheck, Gamepad2, Link2, Timer, Trophy } from 'lucide-react'
 import { api, fmtDate } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
 import { Card, Pill, Button, PageHeader, Input, Textarea, Table, Modal, ConfirmDialog, Dropdown, DatePicker, TimeSelect, MultiSelect, Avatar, fmtTime } from '../components/ui.jsx'
@@ -28,9 +28,27 @@ function suggestStatus(date, start, end) {
   return 'ongoing'
 }
 
-const blank = { title: '', event_type_id: '', event_date: '', start_time: '', end_time: '', location: '', description: '', status: 'upcoming', employee_ids: [] }
+const blank = { title: '', event_type_id: '', event_date: '', start_time: '', end_time: '', location: '', description: '', game_link: '', status: 'upcoming', employee_ids: [] }
 
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+
+const DAY = 86400000
+// Next upcoming event and how soon it is.
+function nextEventKpi(events) {
+  const today = todayISO()
+  const next = events.filter(e => String(e.event_date).slice(0, 10) >= today && e.status !== 'completed')
+    .sort((a, b) => `${a.event_date}${a.start_time}`.localeCompare(`${b.event_date}${b.start_time}`))[0]
+  if (!next) return { label: 'Next event', value: '—', icon: Timer }
+  const days = Math.round((Date.parse(String(next.event_date).slice(0, 10)) - Date.parse(today)) / DAY)
+  return { label: `Next: ${next.title}`, title: next.title, value: days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`, icon: Timer }
+}
+// The event type held most often.
+function topTypeKpi(events) {
+  const n = {}
+  for (const e of events) if (e.event_type) n[e.event_type] = (n[e.event_type] || 0) + 1
+  const [type, count] = Object.entries(n).sort((a, b) => b[1] - a[1])[0] || []
+  return { label: type ? `Most held · ${count} time${count === 1 ? '' : 's'}` : 'Most held type', title: type, value: type || '—', icon: Trophy }
+}
 
 export default function Events() {
   const [events, setEvents] = useState([])
@@ -60,10 +78,10 @@ export default function Events() {
   const now = new Date()
   const thisMonth = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`
   const kpis = [
-    { label: 'Total events', value: events.length, icon: PartyPopper },
     { label: 'Upcoming', value: events.filter(e => e.status === 'upcoming').length, icon: CalendarDays },
     { label: 'This month', value: events.filter(e => e.event_date?.startsWith(thisMonth)).length, icon: Clock },
-    { label: 'Total participation', value: events.reduce((n, e) => n + e.employee_ids.length, 0), icon: Users },
+    nextEventKpi(events),
+    topTypeKpi(events),
   ]
 
   const shown = events.filter(e =>
@@ -91,11 +109,11 @@ export default function Events() {
         {kpis.map(k => {
           const Icon = k.icon
           return (
-            <Card key={k.label} className="p-4 flex items-center gap-3">
+            <Card key={k.label} className="p-4 flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 grid place-items-center shrink-0"><Icon size={19} /></div>
-              <div>
-                <div className="text-2xl font-semibold text-slate-900 leading-none">{k.value}</div>
-                <div className="text-xs text-slate-500 mt-1">{k.label}</div>
+              <div className="min-w-0">
+                <div className="text-2xl font-semibold text-slate-900 leading-none truncate" title={k.title}>{k.value}</div>
+                <div className="text-xs text-slate-500 mt-1 truncate" title={k.title}>{k.label}</div>
               </div>
             </Card>
           )
@@ -136,7 +154,8 @@ export default function Events() {
                   <tr key={ev.id} className="hover:bg-slate-50">
                     <td>
                       <div className="font-medium text-slate-800">{ev.title}</div>
-                      <div className="text-xs text-indigo-600 font-medium mt-0.5">{ev.event_type || '—'}</div>
+                      <div className="text-xs text-indigo-600 font-medium mt-0.5 flex items-center gap-2">{ev.event_type || '—'}
+                        {ev.game_link && <a href={ev.game_link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 hover:underline"><Gamepad2 size={12} />Game link</a>}</div>
                     </td>
                     <td className="whitespace-nowrap">
                       <div className="text-slate-700">{fmtDate(ev.event_date)}</div>
@@ -173,7 +192,9 @@ export default function Events() {
   )
 }
 
-function EventForm({ ev, types, employees: initialEmployees, onClose, onSaved }) {
+function EventForm({ ev, types: initialTypes, employees: initialEmployees, onClose, onSaved }) {
+  const [types, setTypes] = useState(initialTypes)
+  const [newType, setNewType] = useState(null) // null = hidden, '' = typing
   const [employees, setEmployees] = useState(initialEmployees)
   const qa = useQuickAdd() // "+ Add new employee" inside Participants
   const [f, setF] = useState(() => {
@@ -200,6 +221,18 @@ function EventForm({ ev, types, employees: initialEmployees, onClose, onSaved })
     setErrors(e => ({ ...e, event_type_id: undefined, title: undefined }))
   }
 
+  const typeLabel = types.find(t => String(t.id) === String(f.event_type_id))?.label
+  const isFunFriday = typeLabel === 'Fun Friday'
+  const addType = async () => {
+    const label = (newType || '').trim()
+    if (!label) return
+    try {
+      const { option } = await api('/config', { method: 'POST', body: { category: 'event_type', label } })
+      setTypes(t => (t.some(x => x.id === option.id) ? t : [...t, option]))
+      pickType(option.id); setNewType(null); toast.success(`Event type “${option.label}” added.`)
+    } catch (x) { toast.error(x.message) }
+  }
+
   const people = employees.filter(e => !LEFT.includes(e.status) || f.employee_ids.some(id => String(id) === String(e.id)))
   const suggested = suggestStatus(f.event_date, f.start_time, f.end_time)
 
@@ -212,12 +245,17 @@ function EventForm({ ev, types, employees: initialEmployees, onClose, onSaved })
     if (!f.start_time) errs.start_time = 'Pick a start time.'
     if (!f.end_time) errs.end_time = 'Pick an end time.'
     else if (f.start_time && f.end_time <= f.start_time) errs.end_time = 'End time must be after start time.'
+    if (isFunFriday && f.game_link.trim() && !/^https?:\/\/\S+\.\S+/i.test(f.game_link.trim())) errs.game_link = 'Enter a full link starting with https://'
     if (!f.employee_ids.length) errs.employee_ids = 'Select at least one participant.'
     if (Object.keys(errs).length) { setErrors(errs); toast.error('Please fix the highlighted fields.'); return }
     setBusy(true)
     try {
-      if (ev.id) { await api(`/events/${ev.id}`, { method: 'PUT', body: f }); toast.success(`Event “${f.title}” updated.`) }
-      else { await api('/events', { method: 'POST', body: f }); toast.success(`Event “${f.title}” added.`) }
+      const body = { ...f, game_link: isFunFriday ? f.game_link.trim() : '' }
+      const r = ev.id ? await api(`/events/${ev.id}`, { method: 'PUT', body }) : await api('/events', { method: 'POST', body })
+      const parts = [`Event “${f.title}” ${ev.id ? 'updated' : 'added'}.`]
+      if (r.invited) parts.push(r.mailed === r.invited ? `Invitation emailed to ${r.mailed} participant${r.mailed === 1 ? '' : 's'}.` : `Invitation emailed to ${r.mailed} of ${r.invited} participants.`)
+      if (r.chat) parts.push('Posted in Google Chat.')
+      if (r.invited && r.mailed < r.invited) toast.error(parts.join(' ')); else toast.success(parts.join(' '))
       onSaved()
     } catch (x) { setBusy(false); toast.error(x.message) }
   }
@@ -227,8 +265,18 @@ function EventForm({ ev, types, employees: initialEmployees, onClose, onSaved })
       <form onSubmit={submit} noValidate className="flex flex-col max-h-[80vh]">
         <div className="p-6 space-y-5 overflow-y-auto">
           <div className="grid sm:grid-cols-2 gap-x-4 gap-y-4">
-            <Dropdown label="Event Type" req value={f.event_type_id} error={errors.event_type_id} onChange={pickType} placeholder="Select event type"
-              options={types.map(t => ({ value: t.id, label: t.label }))} />
+            <div>
+              <Dropdown label="Event Type" req value={f.event_type_id} error={errors.event_type_id} onChange={pickType} placeholder="Select event type"
+                options={types.map(t => ({ value: t.id, label: t.label }))} />
+              {newType === null
+                ? <button type="button" onClick={() => setNewType('')} className="mt-1.5 text-xs font-medium text-indigo-600 hover:underline inline-flex items-center gap-1"><Plus size={12} />Add new type</button>
+                : <div className="mt-2 flex gap-2">
+                    <Input value={newType} onChange={e => setNewType(e.target.value)} maxLength={120} placeholder="Enter event type" className="flex-1" autoFocus
+                      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addType() } }} />
+                    <Button type="button" variant="primary" onClick={addType}>Add</Button>
+                    <Button type="button" variant="ghost" onClick={() => setNewType(null)}>Cancel</Button>
+                  </div>}
+            </div>
             <Input label="Event Title" req value={f.title} error={errors.title} onChange={e => set('title', e.target.value)} placeholder="e.g. December Fun Friday" />
             <DatePicker label="Event Date" req value={f.event_date} error={errors.event_date} onChange={v => set('event_date', v)} min={todayISO()} />
             <Input label="Venue / Location" value={f.location} onChange={e => set('location', e.target.value)} placeholder="e.g. Cafeteria, 3rd floor" />
@@ -251,6 +299,13 @@ function EventForm({ ev, types, employees: initialEmployees, onClose, onSaved })
             placeholder="Select employees" hint="Employees who attended (or are invited to) this event."
             options={people.map(e => ({ value: e.id, label: e.name, sub: e.role_name || e.emp_no }))}
             {...qa.props('employee', async id => { const d = await api('/employees'); setEmployees(d.employees); setF(s => ({ ...s, employee_ids: [...s.employee_ids, id] })) })} />
+
+          {isFunFriday && (
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
+              <Input label="Fun Friday Game Link" value={f.game_link} error={errors.game_link} onChange={e => set('game_link', e.target.value)}
+                placeholder="e.g. https://skribbl.io/?abc123" hint="Optional. Emailed to participants with the invitation." />
+            </div>
+          )}
 
           <Textarea label="Description / Notes" value={f.description} onChange={e => set('description', e.target.value)} placeholder="Agenda, highlights, games played, food ordered…" />
 
