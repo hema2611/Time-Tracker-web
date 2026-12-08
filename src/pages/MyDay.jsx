@@ -274,7 +274,7 @@ export default function MyDay({ data, rows, isToday, checkedOut, punch, saving, 
     const esc = e => { if (e.key === 'Escape') setAskOut(false) }
     window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc)
   }, [askOut])
-  const target = d.officeDayMinutes || 480, left = Math.max(0, target - (d.workMinutes || 0))
+  const target = d.officeDayMinutes || 480
   const checkOut = async () => {
     setAskOut(false)
     if (await punch('out')) { setUndo(true); clearTimeout(undoTimer.current); undoTimer.current = setTimeout(() => setUndo(false), 10000) }
