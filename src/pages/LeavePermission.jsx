@@ -36,7 +36,8 @@ export default function LeavePermission() {
   const [deciding, setDeciding] = useState(null)
   const [configuring, setConfiguring] = useState(false)
 
-  useEffect(() => { api('/permissions/me').then(p => setPerms(p.modules?.leave || {})).catch(() => {}) }, [])
+  const [canTypes, setCanTypes] = useState(false) // Leave Types edit: separate from approving requests
+  useEffect(() => { api('/permissions/me').then(p => { setPerms(p.modules?.leave || {}); setCanTypes(!!p.modules?.leave_types?.edit) }).catch(() => {}) }, [])
 
   const loadSummary = () => api(`/leaves/summary?year=${year}`).then(setSummary).catch(e => toast.error(e.message))
   const loadRows = () => {
@@ -45,13 +46,15 @@ export default function LeavePermission() {
     return api(`/leaves?${q}`).then(d => setRows(d.requests)).catch(e => toast.error(e.message)).finally(() => setLoading(false))
   }
   const admin = user?.role === 'admin' // admins manage the team's requests, they don't apply themselves
-  const loadTeamPending = () => admin && api(`/leaves?scope=team&status=pending&year=${year}`).then(d => setTeamPending(d.requests.length)).catch(() => {})
+  // Leave managers: anyone given Leave "edit" on Manage Roles. They apply for their own leave AND manage the team's.
+  const manager = admin || !!perms.edit
+  const loadTeamPending = () => manager && api(`/leaves?scope=team&status=pending&year=${year}`).then(d => setTeamPending(d.requests.length)).catch(() => {})
   const reload = () => { loadSummary(); loadRows(); loadTeamPending() }
 
   useEffect(() => { if (admin) setScope('team') }, [admin]) // admins only ever see team requests
   useEffect(() => { loadSummary() }, [year])
   useEffect(() => { loadRows() }, [scope, year, type, status])
-  useEffect(() => { loadTeamPending() }, [admin, year])
+  useEffect(() => { loadTeamPending() }, [manager, year])
 
   const cancel = x => setConfirming({
     title: `Cancel this ${x.type}?`,
@@ -96,14 +99,13 @@ export default function LeavePermission() {
           <p className="text-xs text-slate-500 mt-2">
             {summary ? <>You have taken <b className="text-slate-700">{plural(used, 'day')}</b> this year{summary.pending ? <> ({summary.pending} still awaiting approval)</> : null}.</> : 'Loading…'}
           </p>
-          {(summary?.types?.length > 0 || perms.edit) && (
+          {summary?.types?.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1.5">
               {(summary?.types || []).map(t => (
                 <span key={t.id} className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium ${t.remaining <= 0 ? 'bg-red-50 text-red-700' : 'bg-indigo-50 text-indigo-700'}`}>
                   {t.name} <b className="tabular-nums">{t.remaining}/{t.quota}</b>
                 </span>
               ))}
-              {perms.edit && <button type="button" onClick={() => setConfiguring(true)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"><Settings2 size={13} />Leave types</button>}
             </div>
           )}
         </Card>
@@ -122,7 +124,15 @@ export default function LeavePermission() {
 
       {/* Scope tabs + filters */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
-        {admin && teamPending > 0 && (
+        {manager && !admin && (
+          <div className="inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
+            {[{ v: 'mine', label: 'My requests' }, { v: 'team', label: 'Team requests' }].map(t => (
+              <button key={t.v} onClick={() => setScope(t.v)} aria-pressed={scope === t.v}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${scope === t.v ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}`}>{t.label}</button>
+            ))}
+          </div>
+        )}
+        {manager && teamPending > 0 && (
           <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 px-3 py-1.5 text-sm font-medium">
             {teamPending} awaiting your action
           </span>
@@ -135,7 +145,8 @@ export default function LeavePermission() {
         </div>
         <Dropdown className="w-44" value={status} onChange={setStatus} placeholder="All statuses"
           options={[{ value: '', label: 'All statuses' }, ...Object.entries(STATUS).map(([v, s]) => ({ value: v, label: s.label }))]} />
-        <div className="ml-auto inline-flex items-center gap-1 bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
+        {canTypes && <Button className="ml-auto" onClick={() => setConfiguring(true)}><Settings2 size={15} className="inline -mt-0.5 mr-1.5" />Manage leave types</Button>}
+        <div className={`${canTypes ? '' : 'ml-auto '}inline-flex items-center gap-1 bg-surface border border-slate-200 rounded-xl p-1 shadow-sm`}>
           <button onClick={() => setYear(y => y - 1)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500" aria-label="Previous year"><ChevronLeft size={16} /></button>
           <span className="px-2 font-semibold text-slate-800 tabular-nums">{year}</span>
           <button onClick={() => setYear(y => y + 1)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500" aria-label="Next year"><ChevronRight size={16} /></button>

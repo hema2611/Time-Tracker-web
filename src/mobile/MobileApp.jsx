@@ -48,7 +48,7 @@ function AllPages() {
   useEffect(() => { api('/permissions/me').then(setPermissions).catch(() => setPermissions({ modules: {} })) }, [user?.id])
   if (!permissions) return null
   const groups = makeGroups(user)
-    .map(g => ({ ...g, items: g.items.filter(i => !TAB_PATHS.has(i.to) && (i.always || permissions.modules?.[i.permission]?.view)) }))
+    .map(g => ({ ...g, items: g.items.filter(i => !TAB_PATHS.has(i.to) && (i.adminOnly ? user.role === 'admin' : (i.always || permissions.modules?.[i.permission]?.view))) }))
     .filter(g => g.items.length)
   return groups.map(g => (
     <div key={g.key} className="mt-6">
@@ -98,7 +98,7 @@ function PausedBanner() {
     return () => { clearInterval(t); window.removeEventListener('tracker:checkin', load); document.removeEventListener('visibilitychange', onShow) }
   }, [])
   if (!out) return null
-  const at = new Date(out).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const at = new Date(out).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
   const checkIn = async () => {
     setBusy(true)
     try { await api('/attendance/checkin', { method: 'POST', body: { kind: 'in' } }); window.dispatchEvent(new Event('tracker:checkin')) } catch { /* Home shows errors */ } finally { setBusy(false) }

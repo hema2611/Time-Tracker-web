@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket, Fingerprint, MonitorDown, Building2 } from 'lucide-react'
+import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket, Fingerprint, MonitorDown, Building2, Settings, ShieldCheck } from 'lucide-react'
 import { Modal } from './ui.jsx'
 import UpdateBanner from './UpdateBanner.jsx'
 import { FingerprintSetting } from './Fingerprint.jsx'
@@ -38,6 +38,12 @@ export const makeGroups = (user) => [
       { to: '/download', label: 'Desktop Agent', icon: MonitorDown, always: true },
     ],
   },
+  {
+    key: 'config', label: 'Configuration', icon: Settings,
+    items: [
+      { to: '/manage-roles', label: 'Manage Roles', icon: ShieldCheck, adminOnly: true },
+    ],
+  },
 ]
 
 // ImagiNET Ventures logo (public/brand): Brand = full logo with the name; Mark = the W icon wherever a single icon is needed.
@@ -72,7 +78,7 @@ export default function Layout() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('nav.collapsed') === 'true')
   useEffect(() => { api('/permissions/me').then(setPermissions).catch(() => setPermissions({ modules: {} })) }, [user?.id])
   const groups = makeGroups(user)
-    .map(g => ({ ...g, items: g.items.filter(i => (user.role !== 'client' || i.permission === 'tickets') && (i.always || permissions?.modules?.[i.permission]?.view)) }))
+    .map(g => ({ ...g, items: g.items.filter(i => (user.role !== 'client' || i.permission === 'tickets') && (i.adminOnly ? user.role === 'admin' : (i.always || permissions?.modules?.[i.permission]?.view))) }))
     .filter(g => g.items.length)
 
   // Which groups are expanded; remembered on this computer. Default: all open.
@@ -81,6 +87,8 @@ export default function Layout() {
   })
   useEffect(() => { localStorage.setItem('nav.groups', JSON.stringify(open)) }, [open])
   useEffect(() => { localStorage.setItem('nav.collapsed', String(collapsed)) }, [collapsed])
+  // Sidebar width for panels that fill the rest of the screen (full-screen drawer keeps the menu visible).
+  useEffect(() => { document.documentElement.style.setProperty('--nav-w', collapsed ? '72px' : '230px') }, [collapsed])
 
   // Accordion: only the group that holds the current page stays open.
   useEffect(() => {
