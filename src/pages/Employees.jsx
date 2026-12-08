@@ -117,7 +117,7 @@ function StatusLog({ empId, version }) {
       <div className="text-sm font-semibold text-slate-800 mb-2">Profile History</div>
       <ul className="text-xs text-slate-500 space-y-1">
         {log.map((l, i) => <li key={i}><b className={l.action === 'deactivated' ? 'text-red-600' : 'text-emerald-600'}>{l.action === 'deactivated' ? 'Deactivated' : 'Activated'}</b>
-          {' '}on {new Date(l.at.replace(' ', 'T') + 'Z').toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}{l.by_name ? ` by ${l.by_name}` : ''}</li>)}
+          {' '}on {new Date(l.at.replace(' ', 'T') + 'Z').toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}{l.by_name ? ` by ${l.by_name}` : ''}</li>)}
       </ul>
     </div>
   )

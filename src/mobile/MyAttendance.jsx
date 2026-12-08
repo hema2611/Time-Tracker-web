@@ -1,9 +1,9 @@
 // Phone Attendance tab: today first, then an overview chart, history on request.
-// Layout: "Today" cards you can swipe (desk / away / breaks / idle), a review banner when needed,
+// Layout: "Today" cards you can swipe (desk / breaks / idle), a review banner when needed,
 // an Overview curve (Week | Month) with the tapped day's hours, and "See history" for the day list.
 import { useEffect, useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Monitor, Coffee, Moon, Briefcase, ShieldAlert, X, LogIn, LogOut } from 'lucide-react'
+import { Monitor, Coffee, Moon, ShieldAlert, X, LogIn, LogOut } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
 import { AwayGroups } from '../pages/MyDay.jsx'
@@ -63,8 +63,8 @@ export function Overview({ rows, today, fill = false }) {
       for (let h = from; h <= to; h++) {
         const a = day0.getTime() + h * 36e5, b = a + 36e5
         const min = Math.round(work.reduce((t, [s, e]) => t + Math.max(0, Math.min(e, b) - Math.max(s, a)), 0) / 6e4)
-        const lbl = new Date(a).toLocaleTimeString([], { hour: 'numeric' }).replace(/\s/g, '').toLowerCase()
-        pts.push({ label: lbl, title: `${lbl} – ${new Date(b).toLocaleTimeString([], { hour: 'numeric' }).replace(/\s/g, '').toLowerCase()}`, minutes: min, future: a > now })
+        const lbl = new Date(a).toLocaleTimeString([], { hour: 'numeric', hour12: true }).replace(/\s/g, '').toLowerCase()
+        pts.push({ label: lbl, title: `${lbl} – ${new Date(b).toLocaleTimeString([], { hour: 'numeric', hour12: true }).replace(/\s/g, '').toLowerCase()}`, minutes: min, future: a > now })
       }
       return { points: pts, target: 60 }
     }
@@ -186,12 +186,11 @@ export function useMyDays() {
 export function TodayCards({ t, grid = false }) {
   const cards = [
     { key: 'desk', icon: Monitor, title: 'At desk', min: t?.deskWorkMinutes, of: TARGET, tone: 'ok' },
-    { key: 'away', icon: Briefcase, title: 'Away work', min: t?.awayWorkMinutes, of: 120, tone: 'away' },
     { key: 'break', icon: Coffee, title: 'Breaks', min: t?.breakMinutes, of: 60, tone: 'brk' },
     { key: 'idle', icon: Moon, title: 'Idle', min: t?.idleMinutes, of: 60, tone: 'idle' },
   ]
   return (
-    <div className={grid ? 'grid grid-cols-2 xl:grid-cols-4 gap-3 h-full' : 'flex gap-3 overflow-x-auto snap-x snap-mandatory px-5 scroll-px-5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'}>
+    <div className={grid ? 'grid grid-cols-3 gap-3 h-full' : 'flex gap-3 overflow-x-auto snap-x snap-mandatory px-5 scroll-px-5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'}>
       {cards.map(({ key, icon: Icon, title, min, of, tone }, i) => (
         <motion.div key={key} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }}
           className={`${grid ? 'h-full min-h-44' : 'snap-start shrink-0 w-[42%] min-w-[150px] h-44'} rounded-[28px] p-4 text-white relative overflow-hidden shadow-pop`}

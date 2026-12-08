@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Pause, Monitor, Download, ShieldAlert, Sparkles, Puzzle, MapPin, Smartphone, LogIn, LogOut, Bell, BellOff, AlertTriangle } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { pushState, turnOnPush, sendTestPush } from '../lib/push.js'
@@ -12,7 +12,7 @@ import AgentStatus, { AGENT_CODES } from '../components/AgentStatus.jsx'
 const KIND = {
   // Status colours (DESIGN.md §6): at desk ok, away work away, idle idle, break brk, offline off.
   work: { bar: 'bg-ok', tone: 'ok', label: 'At desk' },
-  away_work: { bar: 'bg-away', tone: 'away', label: 'Away work' },
+  away_work: { bar: 'bg-away', tone: 'away', label: 'Work off desk' },
   idle: { bar: 'bg-idle', tone: 'idle', label: 'Idle' },
   break: { bar: 'bg-brk', tone: 'brk', label: 'Break' },
   offline: { bar: 'bg-off', tone: 'off', label: 'Offline' },
@@ -20,7 +20,7 @@ const KIND = {
   checked_in: { bar: 'stripe-checkin', tone: 'none', label: 'Checked in, not at desk' },
 }
 
-const time = s => s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '–'
+const time = s => s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : '–'
 // Time away: breaks, offline time, and work away from the desk (a meeting the person told the agent about).
 const away = p => p.kind !== 'work'
 const unpTitle = list => (list || []).map(u => `${u.label} ${hm(u.minutes)}${u.duringWorkMinutes ? ` (${hm(u.duringWorkMinutes)} while working)` : ''}`).join('\n')
@@ -41,7 +41,7 @@ const withManual = d => {
 }
 const hm = m => m == null ? '–' : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
 // Short "last seen" / "uninstalled" date for the agent device lines.
-const fmtDev = s => new Date(s.replace(' ', 'T') + 'Z').toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const fmtDev = s => new Date(s.replace(' ', 'T') + 'Z').toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })
 // One physical computer can have several device records (one per sign-in). Collapse them to one row per
 // machine (name + platform): keep every id to log them all out together, and show the latest version / last seen.
 // lastSeen is a UTC 'YYYY-MM-DD HH:MM:SS' string, so a plain string compare gives the most recent.
@@ -60,7 +60,7 @@ function groupDevices(devices) {
 }
 
 // One day as a 38px bar: segments by status colour, hover for details, "Last seen" marker, axis fitted to the day.
-function DayBar({ pieces, lastSeen }) {
+function DayBar({ pieces, lastSeen, gaps = [] }) {
   if (!pieces.length) return <div className="h-[38px] rounded-md bg-surface-2 grid place-items-center text-xs text-fg-3">No activity recorded</div>
   const H = 3600 * 1000
   const first = Date.parse(pieces[0].start), last = Date.parse(pieces[pieces.length - 1].end)
@@ -72,6 +72,14 @@ function DayBar({ pieces, lastSeen }) {
   for (let t = from; t <= to; t += H) hours.push(t)
   const step = hours.length > 12 ? 2 : 1
   const seen = lastSeen && Date.parse(lastSeen)
+  // A silent stretch already explained by a break or off-desk reason (e.g. lunch) is shown as that, not as "not tracked":
+  // only the unexplained parts get the stripes.
+  const explained = pieces.filter(p => p.kind === 'break' || p.kind === 'away_work').map(p => [Date.parse(p.start), Date.parse(p.end)])
+  gaps = gaps.flatMap(g => {
+    let parts = [[g.from, g.to]]
+    for (const [a, b] of explained) parts = parts.flatMap(([x, y]) => b <= x || a >= y ? [[x, y]] : [[x, Math.min(a, y)], [Math.max(b, x), y]].filter(([u, v]) => v - u > 60000))
+    return parts.map(([from, to]) => ({ ...g, from, to }))
+  })
   return (
     <div>
       <div className="relative h-[38px] rounded-md bg-surface-2">
@@ -80,6 +88,13 @@ function DayBar({ pieces, lastSeen }) {
             <div key={i} className={`group absolute top-0 bottom-0 ${KIND[p.kind].bar}`}
               style={{ left: `${pct(Date.parse(p.start))}%`, width: `${Math.max(pct(Date.parse(p.end)) - pct(Date.parse(p.start)), 0.3)}%` }}
               title={`${KIND[p.kind].label}${p.reason ? ` (${p.reason})` : ''} · ${time(p.start)}–${time(p.end)}`} />
+          ))}
+          {/* Not tracked: the agent sent nothing (stopped, PC off without sleep…). Striped on top of whatever the day shows. */}
+          {gaps.map((g, i) => (
+            <div key={`g${i}`} className="absolute top-0 bottom-0 border-x border-off"
+              style={{ left: `${pct(g.from)}%`, width: `${Math.max(pct(g.to) - pct(g.from), 0.3)}%`,
+                background: 'repeating-linear-gradient(135deg, color-mix(in srgb, var(--t-off) 55%, transparent) 0 4px, transparent 4px 9px)' }}
+              title={`Not tracked (${g.cause}) · ${time(new Date(g.from).toISOString())}–${time(new Date(g.to).toISOString())}`} />
           ))}
         </div>
         {seen && seen >= from && seen <= to && (
@@ -91,9 +106,16 @@ function DayBar({ pieces, lastSeen }) {
       <div className="relative h-5 mt-1.5 text-[11px] text-fg-3">
         {hours.map((t, i) => i % step === 0 && (
           <span key={t} className={`absolute whitespace-nowrap ${i === 0 ? '' : i === hours.length - 1 ? '-translate-x-full' : '-translate-x-1/2'}`} style={{ left: `${pct(t)}%` }}>
-            {new Date(t).toLocaleTimeString([], { hour: 'numeric' })}
+            {new Date(t).toLocaleTimeString([], { hour: 'numeric', hour12: true })}
           </span>
         ))}
+      </div>
+      {/* Legend: only the colours that appear on this bar. */}
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-2">
+        {Object.keys(KIND).filter(k => pieces.some(p => p.kind === k)).map(k => (
+          <span key={k} className="inline-flex items-center gap-1.5"><i className={`w-3 h-3 rounded-sm ${KIND[k].bar}`} />{KIND[k].label}</span>
+        ))}
+        {gaps.length > 0 && <span className="inline-flex items-center gap-1.5"><i className="w-3 h-3 rounded-sm border border-off" style={{ background: 'repeating-linear-gradient(135deg, color-mix(in srgb, var(--t-off) 55%, transparent) 0 4px, transparent 4px 9px)' }} />Not tracked (agent silent)</span>}
       </div>
     </div>
   )
@@ -117,8 +139,6 @@ function TimeSplit({ d }) {
   const parts = [
     { key: 'desk', label: 'At desk', min: d.deskWorkMinutes, bar: 'bg-ok',
       tip: 'Working at the computer' },
-    { key: 'away', label: 'Away work', min: d.awayWorkMinutes, bar: 'bg-away',
-      tip: d.awayWork?.length ? d.awayWork.map(a => `${a.reason} ${hm(a.minutes)}`).join(', ') : 'Meetings, calls, work away from the desk' },
     { key: 'idle', label: 'Idle', min: d.idleMinutes, bar: 'bg-idle', tip: 'PC on, no activity', warn: d.idleMinutes > 60 },
     { key: 'break', label: 'Breaks', min: d.breakMinutes, bar: 'bg-brk', tip: 'Locked or away', warn: d.breakMinutes > 90 },
     { key: 'off', label: 'Offline', min: d.offlineMinutes, bar: 'bg-off', tip: 'Agent off or PC off during the day', warn: d.offlineMinutes > 0 },
@@ -242,7 +262,7 @@ function MonthView({ tabs }) {
       {err && <p className="text-off mb-4" role="alert">{err}</p>}
       {data && (
         <Card>
-          <Table head={['Name', 'Days worked', 'Working (total)', 'At desk', 'Away work', 'Idle', 'Breaks', 'Offline', /* 'Unproductive', */ 'Avg per day', '']}>
+          <Table head={['Name', 'Days worked', 'Working (total)', 'At desk', 'Idle', 'Breaks', 'Offline', /* 'Unproductive', */ 'Avg per day', '']}>
             {data.people.map(p => (
               <Fragment key={p.userId}>
                 <tr>
@@ -250,7 +270,6 @@ function MonthView({ tabs }) {
                   <td className="tabular-nums">{p.daysWorked}</td>
                   <td className="tabular-nums">{hm(p.workMinutes)}</td>
                   <td className="tabular-nums">{hm(p.deskWorkMinutes)}</td>
-                  <td className="tabular-nums text-cat-away">{hm(p.awayWorkMinutes)}</td>
                   <td className="tabular-nums">{hm(p.idleMinutes)}</td>
                   <td className="tabular-nums">{hm(p.breakMinutes)}</td>
                   <td className={`tabular-nums ${p.offlineMinutes ? 'text-amber-600' : ''}`}>{hm(p.offlineMinutes)}</td>
@@ -267,7 +286,6 @@ function MonthView({ tabs }) {
                     <td className="text-fg-3 tabular-nums">{r.login || '–'} – {r.logout || '–'}</td>
                     <td className="tabular-nums">{hm(r.workMinutes)}</td>
                     <td className="tabular-nums">{hm(r.deskWorkMinutes)}</td>
-                    <td className="tabular-nums text-cat-away" title={r.awayWork?.map(a => `${a.reason} ${hm(a.minutes)}`).join('\n')}>{hm(r.awayWorkMinutes)}</td>
                     <td className="tabular-nums">{hm(r.idleMinutes)}</td>
                     <td className="tabular-nums">{hm(r.breakMinutes)}</td>
                     <td className={`tabular-nums ${r.offlineMinutes ? 'text-amber-600' : ''}`}>{hm(r.offlineMinutes)}</td>
@@ -432,9 +450,8 @@ function TeamRow({ p, isToday, active, onOpen, admin = false, onChanged }) {
         <div className="min-w-0">
           {p.firstIn ? <>
             <div className="flex items-baseline justify-between gap-2"><span className="font-mono text-[13px] text-fg">{hm(p.workMinutes)}</span><span className="text-[11px] text-fg-3">worked</span></div>
-            <div className="mt-1.5 h-[5px] rounded-full bg-surface-2 overflow-hidden flex" title={`At desk ${hm(p.deskWorkMinutes)} · Away work ${hm(p.awayWorkMinutes)}`}>
-              <i className="block h-full bg-ok" style={{ width: `${Math.min(100, p.deskWorkMinutes / target * 100)}%` }} />
-              <i className="block h-full bg-away" style={{ width: `${Math.min(100, p.awayWorkMinutes / target * 100)}%` }} />
+            <div className="mt-1.5 h-[5px] rounded-full bg-surface-2 overflow-hidden flex">
+              <i className="block h-full bg-ok" style={{ width: `${Math.min(100, p.workMinutes / target * 100)}%` }} />
             </div>
           </> : <span className="text-fg-3">–</span>}
         </div>
@@ -657,7 +674,7 @@ function DayDetail({ data, lead, isToday, hideRing = false, admin = false, onCha
 
       {/* Whether the tracker stopped, was killed, uninstalled or reinstalled this day. */}
       <AgentStatus day={d} className="mt-5" />
-      <div className="mt-7"><DayBar pieces={withManual(d)} lastSeen={isToday ? d.lastOut : null} /></div>
+      <div className="mt-7"><DayBar pieces={withManual(d)} lastSeen={isToday ? d.lastOut : null} gaps={(d.flags || []).find(f => f.code === 'untracked')?.gaps || []} /></div>
       <ProjectSplit d={d} />
       {/* Unproductive: hidden for now
       <Unproductive d={d} /> */}
@@ -737,17 +754,20 @@ function DayView({ tabs }) {
   const [busy, setBusy] = useState(false)
   const my = useMyDays() // today's cards + the week / month curve (same as the phone)
 
-  const load = async () => {
+  const teamFor = useRef(null) // the date the team list was last read for: opening a person doesn't re-read it
+  const load = async (fresh = true) => {
     setBusy(true); setErr('')
     try {
       const q = `?userId=${who}${date ? `&date=${date}` : ''}`
-      const [d, t] = await Promise.all([api(`/attendance/day${q}`), lead ? api(`/attendance/team${date ? `?date=${date}` : ''}`) : null])
-      setData(d); setTeam(t)
+      const needTeam = lead && (fresh || teamFor.current !== date)
+      const [d, t] = await Promise.all([api(`/attendance/day${q}`), needTeam ? api(`/attendance/team${date ? `?date=${date}` : ''}`) : null])
+      setData(d); if (needTeam) { setTeam(t); teamFor.current = date || d.today }
       if (d.date === d.today) my.reload()
       if (!date) setDate(d.today)
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
   }
-  useEffect(() => { load() }, [date, who]) // eslint-disable-line react-hooks/exhaustive-deps
+  const prevDate = useRef(date)
+  useEffect(() => { const dateChanged = prevDate.current !== date; prevDate.current = date; load(dateChanged || !team) }, [date, who]) // eslint-disable-line react-hooks/exhaustive-deps
   // Today's view refreshes itself every minute.
   useEffect(() => {
     if (!data || data.date !== data.today) return
@@ -761,7 +781,10 @@ function DayView({ tabs }) {
   const untracked = data && data.tracked === false // admin: no day of their own, only the team
   const dayLabel = data && new Date(`${data.date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })
   const closeDrawer = () => setWho(user.id)
-  const drawerOpen = !!(data?.person && who !== user.id && data.person.id === who)
+  // Opens the moment a row is clicked; the person's day fills in when it arrives.
+  const drawerOpen = !!(data && who !== user.id)
+  const drawerReady = !!(data?.person && data.person.id === who)
+  const drawerName = drawerReady ? data.person.name : team?.people.find(p => p.id === who)?.name
   // Checked out on the phone = the day has ended, even if the PC is still sending activity.
   const checkedOut = d?.official?.endBy === 'phone'
   // Check out / check in again from the PC. A check-out pauses the hours until the person checks in again
@@ -832,8 +855,9 @@ function DayView({ tabs }) {
           )}
 
           {/* Someone else's day: right-hand drawer. */}
-          <Drawer open={drawerOpen} onClose={closeDrawer} title={data.person?.name} sub={dayLabel} aside={liveChip}>
-            {drawerOpen && <DayDetail data={data} lead={lead} isToday={isToday} admin={user.role === 'admin'} onChanged={load} />}
+          <Drawer open={drawerOpen} onClose={closeDrawer} title={drawerName} sub={dayLabel} aside={drawerReady ? liveChip : null}>
+            {drawerOpen && !drawerReady && <div className="mt-7 space-y-5" aria-busy="true"><div className="flex gap-6 items-center"><Skeleton className="w-32 h-32 !rounded-full" /><div className="flex-1 space-y-3"><Skeleton className="h-8 w-1/2" /><Skeleton className="h-3 w-full" /><Skeleton className="h-4 w-2/3" /></div></div><Skeleton className="h-24 w-full" /><Skeleton className="h-10 w-full" /><Skeleton className="h-40 w-full" /></div>}
+            {drawerReady && <DayDetail data={data} lead={lead} isToday={isToday} admin={user.role === 'admin'} onChanged={load} />}
           </Drawer>
         </>
       )}

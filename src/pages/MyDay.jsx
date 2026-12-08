@@ -9,7 +9,7 @@ import AgentStatus from '../components/AgentStatus.jsx'
 
 const p2 = n => String(n).padStart(2, '0')
 const hm = m => { m = Math.max(0, Math.round(m || 0)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${p2(m % 60)}m` }
-const time = s => s ? new Date(s).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '–'
+const time = s => s ? new Date(s).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }) : '–'
 const iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
 // Status colours come from theme.css (--t-*), the same as the legend everywhere else.
 const KIND = {
@@ -55,13 +55,12 @@ function Hero({ d, isToday, checkedOut }) {
   const start = d.official?.start || d.firstIn
   const title = !start ? 'Not started yet'
     : checkedOut && isToday ? `Paused since ${time(d.official.end)}`
-    : live ? `Working since ${time(start)}`
+    : live ? `Checked in at ${time(start)}`
     : `${time(start)} → ${time(d.official?.end || d.lastOut)}`
   const place = d.location?.in
   const placeText = place && (place.place ? (place.label ? `${place.place} · ${place.label}` : place.place) : place.wifi ? `Wi-Fi ${place.wifi}` : null)
   const stats = [
     ['--t-ok', 'At desk', d.deskWorkMinutes],
-    ...(d.awayWorkMinutes ? [['--t-away', 'Away work', d.awayWorkMinutes]] : []), // hidden at 0m, as in the design
     ['--t-brk', 'Breaks', d.breakMinutes],
     ['--t-idle', 'Idle', d.idleMinutes],
   ]
@@ -70,11 +69,8 @@ function Hero({ d, isToday, checkedOut }) {
       <Ring done={done} target={target} paused={checkedOut && isToday} />
       <div className="min-w-0">
         <h2 className="font-display font-light text-[26px] text-fg">{title}</h2>
-        <p className="text-sm text-fg-2 mt-2 mb-4">
-          {checkedOut && isToday ? <>Hours stop until you check in again</> : <>Worked time so far</>}
-          <span tabIndex={0} title="Worked time counts at desk and away work. Breaks and idle are not counted."
-            className="inline-grid place-items-center w-4 h-4 ml-1.5 rounded-full border border-line text-fg-3 text-[10px] cursor-help align-[1px]">i</span>
-        </p>
+        {checkedOut && isToday ? <p className="text-sm text-fg-2 mt-2">Hours stop until you check in again</p> : null}
+        <div className="mt-4" />
         {placeText && <span className="inline-flex items-center gap-1.5 bg-surface-2 text-fg-2 px-3 py-1 rounded-full text-xs"><MapPin size={13} />{placeText}</span>}
       </div>
       <div className="flex w-full xl:w-auto xl:ml-auto">
@@ -183,7 +179,7 @@ function Overview({ rows, today, d }) {
       const day0 = new Date(`${today}T00:00:00`).getTime()
       const hrs = work.flatMap(([a, b]) => [new Date(a).getHours(), new Date(b - 1).getHours()])
       const from = Math.min(9, ...hrs), to = Math.max(18, ...hrs), nowH = new Date().getHours()
-      const lbl = h => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' }).replace(/\s/g, '').toLowerCase()
+      const lbl = h => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric', hour12: true }).replace(/\s/g, '').toLowerCase()
       const r = []
       for (let h = from; h < to; h++) {
         const a = day0 + h * 3600000, b = a + 3600000
@@ -287,7 +283,7 @@ export default function MyDay({ data, rows, isToday, checkedOut, punch, saving, 
     <div className="mb-7">
       <div className="flex justify-between items-end gap-4 flex-wrap mb-8">
         {showTitle ? <div><h1 className="font-display font-light text-[32px] tracking-tight text-fg">My day</h1>
-          <p className="text-[13px] text-fg-2">Recorded automatically by the desktop agent on your computer.</p></div> : <div />}
+</div> : <div />}
         <div className="flex items-center gap-2.5 flex-wrap">
           {isToday && <StatusPill d={d} checkedOut={checkedOut} />}
           {isToday && d.firstIn && (checkedOut
