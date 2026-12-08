@@ -4,6 +4,7 @@ import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, Ch
 import { Modal } from './ui.jsx'
 import UpdateBanner from './UpdateBanner.jsx'
 import { FingerprintSetting } from './Fingerprint.jsx'
+import { ProfileForm } from './ProfileForm.jsx'
 import { useAuth } from '../auth.jsx'
 import { ThemeToggle } from '../lib/theme.jsx'
 import { api } from '../lib/api.js'
@@ -65,6 +66,7 @@ export default function Layout() {
   const { pathname } = useLocation()
   const { user, logout } = useAuth()
   const [fpOpen, setFpOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
   const [permissions, setPermissions] = useState(null)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('nav.collapsed') === 'true')
   useEffect(() => { api('/permissions/me').then(setPermissions).catch(() => setPermissions({ modules: {} })) }, [user?.id])
@@ -198,8 +200,8 @@ export default function Layout() {
         <div className={`shrink-0 border-t border-line ${collapsed ? 'px-3 py-3 flex flex-col items-center gap-1' : 'px-3 py-3'}`}>
           {collapsed ? (<>
             <div className="group relative mb-1">
-              <div className="w-9 h-9 rounded-full bg-violet-tint text-violet-strong grid place-items-center text-sm font-semibold" aria-label={user.name}>{initial}</div>
-              <Tip>{user.name}{user.email ? ` · ${user.email}` : ''}</Tip>
+              <button type="button" onClick={() => setProfileOpen(true)} className="w-9 h-9 rounded-full bg-violet-tint text-violet-strong grid place-items-center text-sm font-semibold" aria-label="My profile">{initial}</button>
+              <Tip>My profile · {user.name}</Tip>
             </div>
             <div className="group relative"><ThemeToggle /><Tip>Switch theme</Tip></div>
             <div className="group relative">
@@ -213,13 +215,13 @@ export default function Layout() {
           </>) : (
             <div className="px-1.5 py-1">
               {/* Who is signed in: full name and email on their own row so nothing is cut off. */}
-              <div className="flex items-center gap-2.5" title={`${user.name}${user.email ? ` · ${user.email}` : ''}`}>
+              <button type="button" onClick={() => setProfileOpen(true)} className="w-full text-left flex items-center gap-2.5 rounded-lg p-1 -m-1 hover:bg-violet-tint transition" title="My profile">
                 <div className="w-9 h-9 shrink-0 rounded-full bg-violet-tint text-violet-strong grid place-items-center text-sm font-semibold">{initial}</div>
                 <div className="min-w-0 flex-1 leading-tight">
                   <div className="text-sm font-medium text-fg break-words">{user.name}</div>
                   <div className="text-xs text-fg-3 break-all">{user.email}</div>
                 </div>
-              </div>
+              </button>
               <div className="mt-2.5 flex items-center justify-between gap-1">
                 <ThemeToggle />
                 <button type="button" onClick={() => setFpOpen(true)} aria-label="Fingerprint sign-in" title="Fingerprint sign-in" className="p-1.5 rounded-md text-fg-2 hover:bg-violet-tint hover:text-fg transition"><Fingerprint size={16} strokeWidth={1.5} /></button>
@@ -229,6 +231,7 @@ export default function Layout() {
           )}
         </div>
       </aside>
+      {profileOpen && <Modal title="My profile" onClose={() => setProfileOpen(false)} size="max-w-3xl"><ProfileForm onClose={() => setProfileOpen(false)} /></Modal>}
       {fpOpen && <Modal title="Fingerprint sign-in" onClose={() => setFpOpen(false)}><FingerprintSetting /></Modal>}
 
       {/* Phones: slim top bar + bottom tab bar (the 4 main pages) + "More" sheet with everything else. */}
@@ -236,7 +239,7 @@ export default function Layout() {
         <div className="flex items-center justify-between">
           <Brand compact />
           <div className="flex items-center gap-1"><ThemeToggle />
-            <div className="w-8 h-8 rounded-full bg-violet-tint text-violet-strong grid place-items-center text-sm font-semibold" aria-label={user.name}>{initial}</div>
+            <button type="button" onClick={() => setProfileOpen(true)} className="w-8 h-8 rounded-full bg-violet-tint text-violet-strong grid place-items-center text-sm font-semibold" aria-label="My profile">{initial}</button>
           </div>
         </div>
       </header>

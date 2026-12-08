@@ -193,7 +193,7 @@ function MyTasksView({ user }) {
       if (!map.has(item.project_id)) {
         map.set(item.project_id, {
           project_id: item.project_id, project_name: item.project_name, client_name: item.client_name,
-          project_seconds: 0, works: [], tickets: [], allotment_id: null, item_id: null, overdue_items: [],
+          project_seconds: item.project_seconds || 0, works: [], tickets: [], allotment_id: null, item_id: null, overdue_items: [],
         })
       }
       map.get(item.project_id).overdue_items.push(item)
@@ -262,7 +262,9 @@ function ProjectCard({ proj, fetchedAt, onChanged, onEditWorks }) {
         </div>
         <div className="flex items-center gap-3 shrink-0">
           {(() => {
+            // Today's time on this project; counts up while any of its tasks (today's or carried over) or tickets runs.
             const anyRunning = proj.works?.some(w => w.timer?.state === 'running') || proj.tickets?.some(t => t.timer_state === 'running')
+              || proj.overdue_items?.some(it => it.works?.some(w => w.timer?.state === 'running'))
             const liveProjectSecs = proj.project_seconds + (anyRunning ? Math.floor((Date.now() - fetchedAt) / 1000) : 0)
             return <span className={`font-mono text-lg font-bold tabular-nums ${anyRunning ? 'text-green-500' : 'text-indigo-700'}`}>{clock(liveProjectSecs)}</span>
           })()}
