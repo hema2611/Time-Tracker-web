@@ -7,9 +7,9 @@ import { api } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
 
 const p2 = n => String(n).padStart(2, '0')
-const clock = s => s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'
+const clock = s => s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'
 const hm = m => `${Math.floor(m / 60)}h ${p2(m % 60)}m`
-const hourLabel = h => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+const hourLabel = h => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })
 const greeting = h => h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 
 // Ask the phone for its position once the page opens, so the button sends it straight away.

@@ -268,7 +268,7 @@ export default function Download() {
   }, [state.status])
 
   return (
-    <div className="max-w-[960px]">
+    <div className="w-full">
       <PageHeader
         title="Desktop agent"
         sub="Install Time Tracker on your computer. It runs quietly in the background and records your work time."

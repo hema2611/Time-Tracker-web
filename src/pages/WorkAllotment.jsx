@@ -908,7 +908,7 @@ function ByProject({ rows, departments, onEdit, onRemove, me, onChanged }) {
   )
 }
 
-const hm = v => (v ? toDate(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '')
+const hm = v => (v ? toDate(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }) : '')
 const ASK_PROJ = {
   start: { title: 'Start the timer?', text: 'Time on this project starts counting now.', btn: 'Start' },
   pause: { title: 'Pause the timer?', text: 'Time stops counting until you resume.', btn: 'Pause' },

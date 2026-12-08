@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { Trash2, AlertTriangle, ChevronDown, Check, Calendar as CalendarIcon, ChevronLeft, ChevronRight, X, Search, Clock, User, Inbox, Plus } from 'lucide-react'
+import { Trash2, AlertTriangle, ChevronDown, Check, Calendar as CalendarIcon, ChevronLeft, ChevronRight, X, Search, Clock, User, Inbox, Plus, Maximize2, Minimize2 } from 'lucide-react'
 
 // Shared building blocks. Look and rules: DESIGN.md (read before changing). Colours only from theme tokens.
 
@@ -606,7 +606,10 @@ export const KpiCard = ({ label, value, dot, note }) => (
 export const Kpi = ({ label, value, note }) => <KpiCard label={label} value={value} note={note} />
 
 // Detail views slide in from the right (max 640px, dim backdrop, 300ms). Esc or a click outside closes it.
+// The expand button widens it to fill the page beside the sidebar, like a normal page (remembered for next time).
 export function Drawer({ open, onClose, title, sub, aside, children }) {
+  const [full, setFull] = useState(() => localStorage.getItem('drawerFull') === '1')
+  const toggleFull = () => setFull(f => { localStorage.setItem('drawerFull', f ? '0' : '1'); return !f })
   useEffect(() => {
     if (!open) return
     const k = e => e.key === 'Escape' && onClose()
@@ -614,15 +617,15 @@ export function Drawer({ open, onClose, title, sub, aside, children }) {
   }, [open, onClose])
   return (
     <>
-      <div onClick={onClose} className={`fixed inset-0 z-40 bg-black/45 transition-opacity duration-300 ${open ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} />
+      <div onClick={onClose} className={`fixed inset-0 z-40 bg-black/45 transition-opacity duration-300 ${open && !full ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} />
       <aside role="dialog" aria-modal="true" aria-hidden={!open} aria-label={typeof title === 'string' ? title : undefined}
-        className={`fixed top-0 right-0 bottom-0 z-50 w-full max-w-[640px] bg-surface border-l border-line shadow-card overflow-y-auto px-7 py-6 transition-transform duration-300 ease-out ${open ? 'translate-x-0' : 'translate-x-[102%]'}`}>
+        className={`fixed top-0 right-0 bottom-0 z-50 w-full ${full ? 'max-w-none md:w-[calc(100vw-var(--nav-w,0px))]' : 'max-w-[640px]'} bg-surface border-l border-line shadow-card overflow-y-auto px-7 py-6 transition-[transform,max-width] duration-300 ease-out ${open ? 'translate-x-0' : 'translate-x-[102%]'}`}>
         {open && <>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0"><h2 className="text-[26px] leading-tight truncate">{title}</h2>{sub && <div className="text-xs text-fg-3 mt-0.5">{sub}</div>}</div>
-            <div className="flex items-center gap-2 shrink-0">{aside}<button type="button" onClick={onClose} aria-label="Close" className="p-2 rounded-md text-fg-2 hover:bg-violet-tint hover:text-fg"><X size={18} strokeWidth={1.5} /></button></div>
+            <div className="flex items-center gap-2 shrink-0">{aside}<button type="button" onClick={toggleFull} aria-label={full ? 'Exit full screen' : 'Full screen'} title={full ? 'Exit full screen' : 'Full screen'} className="hidden md:inline-flex p-2 rounded-md text-fg-2 hover:bg-violet-tint hover:text-fg">{full ? <Minimize2 size={17} strokeWidth={1.5} /> : <Maximize2 size={17} strokeWidth={1.5} />}</button><button type="button" onClick={onClose} aria-label="Close" className="p-2 rounded-md text-fg-2 hover:bg-violet-tint hover:text-fg"><X size={18} strokeWidth={1.5} /></button></div>
           </div>
-          {children}
+          {full ? <div className="max-w-[1100px] mx-auto">{children}</div> : children}
         </>}
       </aside>
     </>
