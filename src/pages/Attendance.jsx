@@ -143,37 +143,53 @@ function TimeSplit({ d }) {
   )
 }
 
-// How the working time split across projects (from the project + ticket timers). Working time with no timer
-// running shows as "Not linked to a project", so the split always reconciles with the day's working hours.
-const PROJ_COLORS = ['#8C5FB1', '#60A5FA', '#34D399', '#FBBF24', '#F472B6', '#22D3EE', '#FB923C']
+// What the working hours were spent on: Tickets + Tasks + No project = Working hours (the server counts
+// timer time only inside worked time, so it never goes over). Expand a line to see each ticket / task.
+const SPLIT_COLORS = { tickets: '#60A5FA', tasks: '#8C5FB1', none: 'rgba(148,163,184,.55)' }
 function ProjectSplit({ d }) {
-  const projects = d.projects || []
-  const tagged = projects.reduce((s, p) => s + p.minutes, 0)
-  const untagged = Math.max(0, d.workMinutes - tagged)
+  const s = d.split
+  const [open, setOpen] = useState(null)
+  if (!s || !s.workMinutes) return null
   const rows = [
-    ...projects.map((p, i) => ({ ...p, color: PROJ_COLORS[i % PROJ_COLORS.length] })),
-    ...(untagged > 0 ? [{ name: 'Not linked to a project', minutes: untagged, muted: true, color: 'rgba(148,163,184,.55)' }] : []),
+    { key: 'tickets', name: 'Tickets', minutes: s.ticketMinutes, items: s.tickets },
+    { key: 'tasks', name: 'Tasks', minutes: s.taskMinutes, items: s.tasks },
+    { key: 'none', name: 'No project selected', minutes: s.noProjectMinutes, items: [], muted: true },
   ]
-  if (!rows.length) return null
-  const total = rows.reduce((s, r) => s + r.minutes, 0) || 1
+  const total = s.workMinutes || 1
   return (
     <div className="mt-6">
-      <div className="text-xs uppercase tracking-wider text-fg-3 mb-2">Time by project</div>
+      <div className="flex items-baseline justify-between mb-2">
+        <span className="text-xs uppercase tracking-wider text-fg-3">Working hours split</span>
+        <span className="text-sm text-fg-2">Working hours <b className="font-mono text-fg">{hm(s.workMinutes)}</b></span>
+      </div>
       <div className="flex h-3 rounded-full overflow-hidden bg-surface-2">
-        {rows.filter(r => r.minutes > 0).map((r, i) => (
-          <div key={i} style={{ width: `${(r.minutes / total) * 100}%`, background: r.color }} title={`${r.name} ${hm(r.minutes)}`} />
+        {rows.filter(r => r.minutes > 0).map(r => (
+          <div key={r.key} style={{ width: `${(r.minutes / total) * 100}%`, background: SPLIT_COLORS[r.key] }} title={`${r.name} ${hm(r.minutes)}`} />
         ))}
       </div>
-      <div className="mt-2.5 space-y-1.5">
-        {rows.map((r, i) => (
-          <div key={i} className="flex items-center gap-2 text-sm">
-            <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: r.color }} />
-            <span className={`flex-1 truncate ${r.muted ? 'text-fg-3' : 'text-fg'}`}>{r.name}</span>
-            <b className="font-mono text-fg">{hm(r.minutes)}</b>
+      <div className="mt-2.5 space-y-1">
+        {rows.map(r => (
+          <div key={r.key}>
+            <button type="button" disabled={!r.items.length} onClick={() => setOpen(o => o === r.key ? null : r.key)}
+              className="w-full flex items-center gap-2 text-sm py-0.5 text-left disabled:cursor-default">
+              <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: SPLIT_COLORS[r.key] }} />
+              <span className={`flex-1 truncate ${r.muted ? 'text-fg-3' : 'text-fg'}`}>{r.name}{r.items.length ? <span className="text-fg-3"> · {r.items.length}</span> : null}</span>
+              <b className="font-mono text-fg">{hm(r.minutes)}</b>
+            </button>
+            {open === r.key && (
+              <div className="ml-4.5 pl-3 border-l border-line space-y-1 my-1">
+                {r.items.map((x, i) => (
+                  <div key={i} className="flex items-center gap-2 text-[13px]">
+                    <span className="flex-1 truncate text-fg-2" title={x.label}>{x.label}{x.project ? <span className="text-fg-3"> · {x.project}</span> : null}</span>
+                    <span className="font-mono text-fg-2">{hm(x.minutes)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         ))}
       </div>
-      {untagged > 0 && <p className="text-xs text-fg-3 mt-2">“Not linked” is working time with no project or ticket timer running. Start a timer in Work allotment so it’s counted against a project.</p>}
+      {s.noProjectMinutes > 0 && <p className="text-xs text-fg-3 mt-2">“No project selected” is working time with no ticket or task timer running.</p>}
     </div>
   )
 }
