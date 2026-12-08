@@ -4,6 +4,7 @@ import { api, fmtDate } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
 import { toast } from '../lib/toast.js'
 import { Card, Pill, Button, PageHeader, Input, Textarea, Table, Modal, ConfirmDialog, Dropdown, DatePicker, TimeSelect, Avatar, fmtTime } from '../components/ui.jsx'
+import { LetterReason, letterTemplate, letterBody, useSignature } from '../components/LetterReason.jsx'
 
 const STATUS = {
   pending: { label: 'Pending', tone: 'risk', icon: Hourglass },
@@ -72,8 +73,8 @@ export default function LeavePermission() {
   return (
     <div>
       <PageHeader title="Leave & Permission" sub={admin ? "Review and act on your team's leave and permission requests." : "Apply for a day off or a few hours away, and keep track of your balance."}
-        actions={!admin && perms.create && (<>
-          <Button onClick={() => setApplying('permission')}><Clock size={16} className="inline -mt-0.5 mr-1.5" />Apply permission</Button>
+        actions={admin ? (perms.edit && <Button variant="primary" onClick={() => setConfiguring(true)}><Settings2 size={16} className="inline -mt-0.5 mr-1.5" />Manage Leave Types</Button>) : perms.create && (<>
+          <Button variant="primary" onClick={() => setApplying('permission')}><Clock size={16} className="inline -mt-0.5 mr-1.5" />Apply permission</Button>
           <Button variant="primary" onClick={() => setApplying('leave')}><CalendarPlus size={16} className="inline -mt-0.5 mr-1.5" />Apply leave</Button>
         </>)} />
 
@@ -107,17 +108,22 @@ export default function LeavePermission() {
             </div>
           )}
         </Card>
-        <Card className="p-4 flex items-center gap-3">
-          <span className="w-10 h-10 rounded-xl grid place-items-center bg-green-100 text-green-700 shrink-0"><CircleCheck size={19} /></span>
-          <div><div className="text-2xl font-semibold tabular-nums text-slate-900">{summary ? summary.approved : '–'}</div><div className="text-xs text-slate-500">Approved leave days</div></div>
-        </Card>
-        <Card className="p-4 flex items-center gap-3">
-          <span className="w-10 h-10 rounded-xl grid place-items-center bg-amber-100 text-amber-700 shrink-0"><Hourglass size={19} /></span>
-          <div>
-            <div className="text-2xl font-semibold tabular-nums text-slate-900">{summary ? summary.permissionsThisMonth : '–'}</div>
-            <div className="text-xs text-slate-500">Permissions this month{summary?.permissionMinutesThisMonth ? ` · ${fmtMinutes(summary.permissionMinutesThisMonth)}` : ''}</div>
-          </div>
-        </Card>
+        <div className="sm:col-span-2 grid grid-cols-2 gap-3">
+          {[
+            { label: 'Pending', value: summary?.requests?.pending, icon: Hourglass, cls: 'from-amber-50 to-amber-100/60 border-amber-200 text-amber-700', ic: 'bg-amber-500' },
+            { label: 'Approved', value: summary?.requests?.approved, icon: CircleCheck, cls: 'from-emerald-50 to-emerald-100/60 border-emerald-200 text-emerald-700', ic: 'bg-emerald-500' },
+            { label: 'Declined', value: summary?.requests?.declined, icon: Ban, cls: 'from-rose-50 to-rose-100/60 border-rose-200 text-rose-700', ic: 'bg-rose-500' },
+            { label: 'Permissions This Month', value: summary?.permissionsThisMonth, sub: summary?.permissionMinutesThisMonth ? fmtMinutes(summary.permissionMinutesThisMonth) : '', icon: Clock, cls: 'from-sky-50 to-sky-100/60 border-sky-200 text-sky-700', ic: 'bg-sky-500' },
+          ].map(k => (
+            <div key={k.label} className={`rounded-2xl border bg-gradient-to-br px-4 py-3 flex items-center gap-3 ${k.cls}`}>
+              <span className={`w-9 h-9 rounded-xl grid place-items-center text-white shrink-0 shadow-sm ${k.ic}`}><k.icon size={17} /></span>
+              <div className="min-w-0">
+                <div className="text-xl font-semibold tabular-nums leading-tight">{summary ? k.value ?? 0 : '–'}</div>
+                <div className="text-xs font-medium opacity-80 truncate">{k.label}{k.sub ? ` · ${k.sub}` : ''}</div>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>}
 
       {/* Scope tabs + filters */}
@@ -164,7 +170,7 @@ export default function LeavePermission() {
                         <span className="font-medium text-slate-800 truncate">{x.subject}</span>
                         {x.leave_type_name && <span className="text-[11px] font-medium rounded px-1.5 py-0.5 bg-slate-100 text-slate-600 whitespace-nowrap">{x.leave_type_name}</span>}
                       </div>
-                      <div className="text-xs text-slate-500 mt-1 line-clamp-2" title={x.reason}>{x.reason}</div>
+                      <div className="text-xs text-slate-500 mt-1 line-clamp-2" title={x.reason}>{letterBody(x.reason) || x.reason}</div>
                     </td>
                     {team && (
                       <td>
@@ -218,6 +224,12 @@ export default function LeavePermission() {
 
 /* ---------- Apply leave ---------- */
 
+// Fills the Reason box with the letter template (Dear Sir/Madam … Yours faithfully, name, role) once the profile is loaded.
+function useLetterTemplate(f, set) {
+  const sig = useSignature()
+  useEffect(() => { if (sig && !f.reason) set('reason', letterTemplate(sig.name, sig.role)) }, [sig])
+}
+
 function ApplyLeave({ summary, onClose, onSaved }) {
   const types = (summary?.types || []).filter(t => t.quota > 0 || t.used > 0)
   const [f, setF] = useState({ leave_type_id: types.length === 1 ? String(types[0].id) : '', from_date: '', to_date: '', subject: '', reason: '' })
@@ -228,6 +240,7 @@ function ApplyLeave({ summary, onClose, onSaved }) {
   const [busy, setBusy] = useState(false)
   const seq = useRef(0)
   const set = (k, v) => { setF(s => ({ ...s, [k]: v })); setErrors(e => (e[k] ? { ...e, [k]: undefined } : e)) }
+  useLetterTemplate(f, set)
   const year = new Date().getFullYear()
 
   // Ask the server how many working days the range uses and what balance remains.
@@ -254,14 +267,14 @@ function ApplyLeave({ summary, onClose, onSaved }) {
     else if (f.from_date < todayISO()) errs.from_date = 'Leave cannot start in the past. Pick today or later.'
     if (!f.to_date) errs.to_date = 'Pick the last day of leave.'
     else if (f.from_date && f.to_date < f.from_date) errs.to_date = 'Must be the same as or after the "from" date.'
-    if (!f.subject.trim()) errs.subject = 'Subject is required.'
-    if (!f.reason.trim()) errs.reason = 'Reason is required.'
+    if (!f.subject.trim()) errs.subject = 'Email Subject is required.'
+    if (!letterBody(f.reason)) errs.reason = 'Write your reason between the greeting and the sign-off.'
     if (Object.keys(errs).length) { setErrors(errs); return }
     if (preview?.error || over) { toast.error(preview?.error || 'Not enough leave balance.'); return }
     setBusy(true)
     try {
       const out = await api('/leaves', { method: 'POST', body: { type: 'leave', ...f, leave_type_id: Number(f.leave_type_id) } })
-      toast.success(`${picked?.name || 'Leave'} applied for ${plural(out.days, 'day')}. ${out.remaining} of ${out.quota} days left this year.`)
+      toast.success(`${picked?.name || 'Leave'} applied for ${plural(out.days, 'day')}. ${out.remaining} of ${out.quota} days left this year.${out.adminsMailed ? ' Sent to the admin for approval.' : ''}`)
       onSaved()
     } catch (x) { setBusy(false); toast.error(x.message) }
   }
@@ -317,8 +330,8 @@ function ApplyLeave({ summary, onClose, onSaved }) {
             ) : <div className="text-sm text-slate-400 px-1">Counting working days…</div>
           )}
 
-          <Input label="Subject" req value={f.subject} error={errors.subject} onChange={e => set('subject', e.target.value)} placeholder="e.g. Family function" maxLength={160} />
-          <Textarea label="Reason" req value={f.reason} error={errors.reason} onChange={e => set('reason', e.target.value)} placeholder="A short note for your approver" maxLength={2000} />
+          <Input label="Email Subject" req value={f.subject} error={errors.subject} onChange={e => set('subject', e.target.value)} placeholder="e.g. Family function" maxLength={160} />
+          <LetterReason label="Reason" req kind="leave" value={f.reason} error={errors.reason} onChange={v => set('reason', v)} />
         </div>
         <div className="flex justify-end gap-2 px-5 py-4 border-t border-slate-200">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
@@ -336,6 +349,7 @@ function ApplyPermission({ onClose, onSaved }) {
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const set = (k, v) => { setF(s => ({ ...s, [k]: v })); setErrors(e => (e[k] ? { ...e, [k]: undefined } : e)) }
+  useLetterTemplate(f, set)
   const year = new Date().getFullYear()
   const minutes = f.start_time && f.end_time ? toMin(f.end_time) - toMin(f.start_time) : null
   const isToday = f.date === todayISO()
@@ -366,13 +380,13 @@ function ApplyPermission({ onClose, onSaved }) {
     else if (isToday && f.start_time < nowHM()) errs.start_time = `That time has passed. Pick ${fmtTime(nowHM())} or later.`
     if (!f.end_time) errs.end_time = 'Pick the end time.'
     else if (f.start_time && minutes <= 0) errs.end_time = 'Must be after the "from" time.'
-    if (!f.subject.trim()) errs.subject = 'Subject is required.'
-    if (!f.reason.trim()) errs.reason = 'Reason is required.'
+    if (!f.subject.trim()) errs.subject = 'Email Subject is required.'
+    if (!letterBody(f.reason)) errs.reason = 'Write your reason between the greeting and the sign-off.'
     if (Object.keys(errs).length) { setErrors(errs); return }
     setBusy(true)
     try {
-      await api('/leaves', { method: 'POST', body: { type: 'permission', ...f } })
-      toast.success(`Permission applied for ${fmtMinutes(minutes)} on ${fmtDate(f.date)}.`)
+      const out = await api('/leaves', { method: 'POST', body: { type: 'permission', ...f } })
+      toast.success(`Permission applied for ${fmtMinutes(minutes)} on ${fmtDate(f.date)}.${out.adminsMailed ? ' Sent to the admin for approval.' : ''}`)
       onSaved()
     } catch (x) { setBusy(false); toast.error(x.message) }
   }
@@ -392,8 +406,8 @@ function ApplyPermission({ onClose, onSaved }) {
               <Clock size={16} className="shrink-0" />Away for <b>{fmtMinutes(minutes)}</b>{f.date && <> on {fmtDate(f.date)}</>}
             </div>
           )}
-          <Input label="Subject" req value={f.subject} error={errors.subject} onChange={e => set('subject', e.target.value)} placeholder="e.g. Bank work" maxLength={160} />
-          <Textarea label="Reason" req value={f.reason} error={errors.reason} onChange={e => set('reason', e.target.value)} placeholder="A short note for your approver" maxLength={2000} />
+          <Input label="Email Subject" req value={f.subject} error={errors.subject} onChange={e => set('subject', e.target.value)} placeholder="e.g. Bank work" maxLength={160} />
+          <LetterReason label="Reason" req kind="permission" value={f.reason} error={errors.reason} onChange={v => set('reason', v)} />
         </div>
         <div className="flex justify-end gap-2 px-5 py-4 border-t border-slate-200">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
@@ -429,7 +443,7 @@ function DecisionDialog({ x, status, onClose, onDone }) {
           {x.type === 'leave'
             ? <>{fmtDate(x.from_date)}{x.to_date !== x.from_date && <> → {fmtDate(x.to_date)}</>} · <b className="text-slate-800">{plural(x.days, 'day')}</b></>
             : <>{fmtDate(x.from_date)} · {fmtTime(x.start_time)} – {fmtTime(x.end_time)} · <b className="text-slate-800">{fmtMinutes(x.minutes)}</b></>}
-          <p className="mt-1 text-slate-500">{x.reason}</p>
+          <p className="mt-1 text-slate-500 whitespace-pre-line">{x.reason}</p>
         </div>
         <Textarea label={`Note to ${x.user_name.split(' ')[0]} (optional)`} rows={2} value={note} onChange={e => setNote(e.target.value)} maxLength={255}
           placeholder={approve ? 'e.g. Enjoy your time off' : cancelling ? 'e.g. Plans changed, cancelled on request' : 'e.g. Release week, please pick other dates'} />

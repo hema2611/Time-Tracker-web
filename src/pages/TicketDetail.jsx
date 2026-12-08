@@ -138,10 +138,9 @@ export default function TicketDetail() {
               {t.completed_at && <Field k="Completed">{fmtDT(t.completed_at)}</Field>}
               {t.closed_at && <Field k="Closed">{fmtDT(t.closed_at)}</Field>}
             </dl>
-            {(d.can.edit || d.can.delete) && (
+            {d.can.edit && (
               <div className="mt-4 flex gap-2">
                 {d.can.edit && <Button onClick={() => setEditing(true)}><Pencil size={14} className="inline -mt-0.5 mr-1" />Edit</Button>}
-                {d.can.delete && <Button variant="ghost" onClick={removeTicket} className="text-red-600"><Trash2 size={14} className="inline -mt-0.5 mr-1" />Delete</Button>}
               </div>
             )}
           </Card>

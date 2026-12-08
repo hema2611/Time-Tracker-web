@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer, Mic, MicOff, Sparkles } from 'lucide-react'
+import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer, Mic, MicOff, Sparkles, Ticket, UserX, UserPlus, ChevronLeft, ChevronRight, CircleDot, Loader, FlaskConical, CircleCheck, Lock } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
 import { toast } from '../lib/toast.js'
-import { Card, Button, PageHeader, Input, Textarea, Table, Modal, Dropdown, MultiSelect, DatePicker, Avatar } from '../components/ui.jsx'
+import { Card, Button, PageHeader, Input, Textarea, Table, Modal, Dropdown, MultiSelect, DatePicker, Avatar, ConfirmDialog } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
 import { STATUSES, CLIENT_STATUSES, clientStatus, STATUS, TYPES, PRIORITIES, REPORTERS, CREATE_TYPE_OPTIONS, CREATE_PRIORITY_OPTIONS, TypeTag, PriorityTag, StatusTag, DueTag, dueInfo, dur, clock, fmtDT } from '../lib/tickets.jsx'
 
@@ -16,84 +16,67 @@ const monthRange = () => {
   return { from: isoDate(new Date(d.getFullYear(), d.getMonth(), 1)), to: isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0)) }
 }
 
+// Accent per card: top bar, icon chip and split text.
+const CARD_TONE = {
+  unassigned: { bar: 'bg-rose-500', chip: 'bg-rose-100 text-rose-600', text: 'text-rose-600' },
+  open: { bar: 'bg-sky-500', chip: 'bg-sky-100 text-sky-600', text: 'text-sky-600' },
+  in_progress: { bar: 'bg-amber-500', chip: 'bg-amber-100 text-amber-600', text: 'text-amber-600' },
+  in_testing: { bar: 'bg-violet-500', chip: 'bg-violet-100 text-violet-600', text: 'text-violet-600' },
+  completed: { bar: 'bg-emerald-500', chip: 'bg-emerald-100 text-emerald-600', text: 'text-emerald-600' },
+  closed: { bar: 'bg-slate-400', chip: 'bg-slate-100 text-slate-500', text: 'text-slate-500' },
+}
+const STATUS_ICON = { open: CircleDot, in_progress: Loader, in_testing: FlaskConical, completed: CircleCheck, closed: Lock }
+
 export default function Tickets() {
   const nav = useNavigate()
   const [perms, setPerms] = useState({ view: true, create: false, edit: false })
   const [projects, setProjects] = useState([])
+  const [employees, setEmployees] = useState([])
   const [f, setF] = useState(() => {
-    const base = { project_id: '', sort: 'desc', type: '', status: '', priority: '', q: '', mine: '' }
+    const base = { project_id: '', sort: 'desc', type: '', status: '', priority: '', q: '', mine: '', source: '', assigned: '', limit: 25, page: 1 }
     let saved = {}
     try { saved = JSON.parse(localStorage.getItem('tickets.filters') || '{}') } catch {}
-    // The date range always resets to the current month on open; the rest of the filters are remembered.
-    const { from, to, ...rest } = saved
-    return { ...base, ...rest, ...monthRange() }
+    // The date range always resets to the current month and the tab to All on open; the rest is remembered.
+    const { from, to, source, assigned, page, ...rest } = saved
+    return { ...base, ...rest, page: 1, ...monthRange() }
   })
-  const [view, setView] = useState(() => localStorage.getItem('tickets.view') || 'board')
-  const [data, setData] = useState({ counts: {}, total: 0, tickets: [] })
+  const [data, setData] = useState({ counts: {}, summary: {}, cards: {}, total: 0, tickets: [], page: 1, pages: 1, matched: 0 })
   const [loading, setLoading] = useState(true)
   const [raising, setRaising] = useState(false)
   const [timers, setTimers] = useState([])
+  const [assigning, setAssigning] = useState(null) // admin: ticket to pick assignees for
+  const [claiming, setClaiming] = useState(null)   // team member: ticket to take
+  const listBox = useRef(null)
   const { user } = useAuth()
-  // Clients see every ticket on their own projects, read only (they can raise new ones and comment).
   const isClient = user?.role === 'client'
+  const manager = user?.role === 'admin'
 
-  const set = (k, v) => setF(s => ({ ...s, [k]: v }))
+  const set = (k, v) => setF(s => ({ ...s, [k]: v, ...(k === 'page' ? {} : { page: 1 }) }))
   useEffect(() => { const { from, to, ...rest } = f; localStorage.setItem('tickets.filters', JSON.stringify(rest)) }, [f])
-  useEffect(() => { localStorage.setItem('tickets.view', view) }, [view])
   useEffect(() => {
     api('/permissions/me').then(p => setPerms(p.modules?.tickets || {})).catch(() => {})
-    api('/tickets/options').then(d => setProjects(d.filterProjects || d.projects)).catch(() => {})
+    api('/tickets/options').then(d => { setProjects(d.filterProjects || d.projects); setEmployees(d.employees || []) }).catch(() => {})
     if (!isClient) api('/tickets/timers/mine').then(d => setTimers(d.timers)).catch(() => {})
   }, [])
 
   const load = () => {
     setLoading(true)
     const q = new URLSearchParams(Object.fromEntries(Object.entries(f).filter(([, v]) => v)))
-    return api(`/tickets?${q}`).then(setData).catch(e => toast.error(e.message)).finally(() => setLoading(false))
+    return api(`/tickets?${q}`).then(d => { setData(d); listBox.current?.scrollTo?.({ top: 0 }) }).catch(e => toast.error(e.message)).finally(() => setLoading(false))
   }
   useEffect(() => { const t = setTimeout(load, f.q ? 250 : 0); return () => clearTimeout(t) }, [f])
 
   const project = projects.find(p => String(p.id) === String(f.project_id))
-  // Only admins see everyone's tickets; everyone else sees the tickets assigned to them.
-  const manager = user?.role === 'admin'
-  // Everyone can switch Board ↔ List — the list is easier once there are many tickets.
-  const mode = view
-  // Drag rules: clients may drag a completed ticket (to close it); the team drags its own tickets.
-  const canDrag = t => (isClient ? t.status === 'completed' : (!manager || t.is_mine))
   const LIST = isClient ? CLIENT_STATUSES : STATUSES
-  // Count cards: an All Tickets card (clears the status filter) followed by each status.
-  const statCards = [{ v: '', label: 'All Tickets', dot: 'bg-slate-400' }, ...LIST]
-  const shown = mode === 'board' && f.status ? LIST.filter(s => s.v === f.status) : LIST
   const countOf = v => (isClient && v === 'in_progress' ? (data.counts.in_progress || 0) + (data.counts.in_testing || 0) : data.counts[v] ?? 0)
-  const colOf = t => (isClient ? clientStatus(t.status) : t.status)
-  const [dragId, setDragId] = useState(null)
-  const [over, setOver] = useState(null)
-  const [moving, setMoving] = useState(null) // { t, to } waiting for confirmation
+  const sum = data.summary || {}
 
-  const move = async (t, to) => {
-    const before = data
-    // Show the move straight away; undo it if the server says no.
-    setData(d => ({ ...d, tickets: d.tickets.map(x => (x.id === t.id ? { ...x, status: to } : x)), counts: { ...d.counts, [t.status]: (d.counts[t.status] || 1) - 1, [to]: (d.counts[to] || 0) + 1 } }))
-    try {
-      const out = await api(`/tickets/${t.id}/status`, { method: 'POST', body: { status: to } })
-      toast.success(`${t.ticket_no} moved to ${STATUS[to].label}.${out.stopped_timers ? ` ${out.stopped_timers === 1 ? 'The running timer was' : `${out.stopped_timers} running timers were`} stopped and the time saved.` : ''}`)
-      if (out.stopped_timers) api('/tickets/timers/mine').then(d => setTimers(d.timers)).catch(() => {})
-      return true
-    } catch (e) { setData(before); toast.error(e.message); return false }
+  const claim = async t => {
+    try { await api(`/tickets/${t.id}/assign-me`, { method: 'POST' }); toast.success(`${t.ticket_no} is now assigned to you.`); setClaiming(null); load() }
+    catch (e) { toast.error(e.message); setClaiming(null); load() }
   }
-  const drop = to => {
-    const t = data.tickets.find(x => x.id === dragId)
-    setDragId(null); setOver(null)
-    if (!t || t.status === to) return
-    if (isClient) {
-      // A client can only close a ticket, and only once it's completed.
-      if (!(t.status === 'completed' && to === 'closed')) { toast.error('You can close a ticket only once it is marked completed.'); return }
-      setMoving({ t, to }); return
-    }
-    if ((to === 'closed' || t.status === 'closed') && !manager) { toast.error('Only an admin or the client can close a ticket, and only an admin can reopen it.'); return }
-    if (to === 'completed' || to === 'closed' || t.running_timers > 0) setMoving({ t, to })
-    else move(t, to)
-  }
+
+  const tabs = [{ v: '', label: 'All', n: sum.total }, { v: 'client', label: 'Clients', n: sum.client }, { v: 'internal', label: 'Internal', n: sum.internal }]
 
   return (
     <div>
@@ -106,14 +89,16 @@ export default function Tickets() {
         </div>
       )}
 
-      {/* Status counts — leads with an All Tickets card that clears the status filter. */}
-      <div className={`grid grid-cols-2 gap-3 mb-4 ${statCards.length === 6 ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
-        {statCards.map(s => (
-          <button key={s.v || 'all'} type="button" onClick={() => set('status', f.status === s.v ? '' : s.v)} aria-pressed={f.status === s.v}
-            className={`text-left rounded-2xl border p-4 transition ${f.status === s.v ? 'border-indigo-600 ring-2 ring-indigo-200' : 'border-slate-200 hover:border-slate-300'} bg-surface`}>
-            <div className="flex items-center gap-2 text-sm font-medium text-slate-600"><span className={`w-2 h-2 rounded-full ${s.dot}`} />{s.label}</div>
-            <div className="text-2xl font-semibold tabular-nums text-slate-900 mt-1">{s.v === '' ? (data.total ?? 0) : countOf(s.v)}</div>
-          </button>
+      {/* Top cards: the same on every tab. Each shows its client / internal split (clients see only their own count). */}
+      <div className={`grid grid-cols-2 md:grid-cols-4 gap-3 mb-5 ${isClient ? 'xl:grid-cols-5' : 'xl:grid-cols-7'}`}>
+        <StatCard hero label="All Tickets" icon={Ticket} c={data.cards?.all} split={!isClient} active={!f.status && !f.assigned}
+          onClick={() => setF(s => ({ ...s, status: '', assigned: '', page: 1 }))} />
+        {!isClient && <StatCard label="Unassigned" icon={UserX} c={data.cards?.unassigned} split tone={CARD_TONE.unassigned} active={f.assigned === 'none'}
+          onClick={() => setF(s => ({ ...s, assigned: s.assigned === 'none' ? '' : 'none', status: '', page: 1 }))} />}
+        {LIST.map(x => (
+          <StatCard key={x.v} label={x.label} icon={STATUS_ICON[x.v] || CircleDot} split={!isClient} tone={CARD_TONE[x.v] || CARD_TONE.closed} active={f.status === x.v}
+            c={isClient && x.v === 'in_progress' ? { total: countOf('in_progress') } : isClient ? { total: countOf(x.v) } : data.cards?.[x.v]}
+            onClick={() => setF(s => ({ ...s, status: s.status === x.v ? '' : x.v, assigned: '', page: 1 }))} />
         ))}
       </div>
 
@@ -125,8 +110,6 @@ export default function Tickets() {
           options={[{ value: 'desc', label: 'Newest first' }, { value: 'asc', label: 'Oldest first' }]} />
         <Dropdown className="w-40" value={f.type} onChange={v => set('type', v)} placeholder="All types" options={[{ value: '', label: 'All types' }, ...opts(TYPES)]} />
         <Dropdown className="w-40" value={f.status} onChange={v => set('status', v)} placeholder="All status" options={[{ value: '', label: 'All status' }, ...LIST.map(s => ({ value: s.v, label: s.label }))]} />
-        {manager && <Dropdown className="w-44" value={f.source || ''} onChange={v => set('source', v)} placeholder="Client & internal"
-          options={[{ value: '', label: 'Client & internal' }, { value: 'client', label: 'Client tickets' }, { value: 'internal', label: 'Internal tickets' }]} />}
         <Dropdown className="w-40" value={f.priority} onChange={v => set('priority', v)} placeholder="All priorities" options={[{ value: '', label: 'All priorities' }, ...opts(PRIORITIES)]} />
         <Dropdown className="w-40" value={f.due || ''} onChange={v => set('due', v)} placeholder="Any due date"
           options={[{ value: '', label: 'Any due date' }, { value: 'overdue', label: 'Overdue' }, { value: 'nodue', label: 'No due date' }]} />
@@ -138,91 +121,161 @@ export default function Tickets() {
         <label className="relative">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input value={f.q} onChange={e => set('q', e.target.value)} placeholder="Ticket no or title" aria-label="Search tickets"
-            className="w-52 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+            className="w-52 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-indigo-200" />
         </label>
-        {mode === 'board' && <span className="ml-auto text-xs text-slate-500 inline-flex items-center gap-1.5"><Move size={13} />{isClient ? 'Drag a completed ticket to Closed to close it' : manager ? 'Drag your own tickets to change their status' : 'Drag a card to another column to change its status'}</span>}
-        {(
-          <div className={`${mode === 'board' ? '' : 'ml-auto'} inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm`}>
-            {[{ v: 'board', icon: LayoutGrid, label: 'Board' }, { v: 'list', icon: List, label: 'List' }].map(o => (
-              <button key={o.v} type="button" onClick={() => setView(o.v)} aria-pressed={view === o.v} title={`${o.label} view`}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition ${view === o.v ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}`}><o.icon size={15} />{o.label}</button>
-            ))}
-          </div>
-        )}
       </div>
 
-      {loading && !data.tickets.length ? <Card className="p-8 text-center text-slate-400">Loading…</Card>
-        : mode === 'board' ? (
-          <div className={`grid gap-3 ${shown.length === 1 ? '' : shown.length === 5 ? 'grid-cols-5' : 'grid-cols-4'}`}>
-            {shown.map(s => {
-              const list = data.tickets.filter(t => colOf(t) === s.v)
-              return (
-                <div key={s.v} onDragOver={e => { if (dragId) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over !== s.v) setOver(s.v) } }}
-                  onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(o => (o === s.v ? null : o)) }}
-                  onDrop={e => { e.preventDefault(); drop(s.v) }}
-                  className={`min-w-0 flex flex-col rounded-2xl ${s.col} border p-2.5 min-h-[200px] max-h-[calc(100vh-260px)] transition ${over === s.v ? 'border-indigo-500 ring-2 ring-indigo-200' : 'border-slate-200'}`}>
-                  <div className="flex items-center gap-2 px-1 pb-2.5 font-semibold text-slate-800">
-                    <span className={`w-2 h-2 rounded-full ${s.dot}`} />{s.label} <span className="text-slate-500 font-normal">({list.length})</span>
-                  </div>
-                  <div className="space-y-2 overflow-y-auto -mr-1 pr-1 flex-1">
-                    {list.map(t => (
-                      <button key={t.id} type="button" onClick={() => nav(`/tickets/${t.id}`)}
-                        draggable={canDrag(t)} onDragStart={e => { if (!canDrag(t)) { e.preventDefault(); return } setDragId(t.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(t.id)) }} onDragEnd={() => { setDragId(null); setOver(null) }}
-                        className={`w-full text-left rounded-xl border ${dueInfo(t)?.overdue ? 'border-red-400 ring-1 ring-red-200' : 'border-slate-200'} bg-surface p-3 shadow-sm hover:border-indigo-300 hover:shadow transition ${canDrag(t) ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${dragId === t.id ? 'opacity-40' : ''}`}>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-indigo-600 inline-flex items-center gap-1.5">{t.ticket_no}{t.running_timers > 0 && <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" title="Timer running" />}</span>
-                          <span className="inline-flex items-center gap-1">
-                            {isClient && t.status === 'in_testing' && <span className="rounded-md bg-green-100 text-green-700 px-1.5 py-0.5 text-[11px] font-semibold">Testing</span>}
-                            {!isClient && t.source === 'client' && <span className="rounded-md bg-violet-tint text-violet-strong px-1.5 py-0.5 text-[11px] font-semibold">Client</span>}
-                            {!isClient && <PriorityTag priority={t.priority} />}
-                          </span>
-                        </div>
-                        <div className="mt-1 text-sm font-medium text-slate-800 line-clamp-2">{t.title}</div>
-                        <div className="mt-1.5 inline-block max-w-full truncate rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600" title={t.project_name}>{t.project_name}</div>
-                        <div className="mt-2.5 flex items-center gap-2 flex-wrap">
-                          <TypeTag type={t.type} /><DueTag t={t} />
-                          <span className="ml-auto flex items-center gap-2 text-xs text-slate-500">
-                            {t.seconds > 0 && <span className="inline-flex items-center gap-0.5" title="Time spent"><Clock size={12} />{dur(t.seconds)}</span>}
-                            {t.comments > 0 && <span className="inline-flex items-center gap-0.5" title="Comments"><MessageSquare size={12} />{t.comments}</span>}
-                            {t.attachments > 0 && <span className="inline-flex items-center gap-0.5" title="Attachments"><Paperclip size={12} />{t.attachments}</span>}
-                          </span>
-                        </div>
-                        {t.assignees.length > 0 && (
-                          <div className="mt-2 flex -space-x-1.5">{t.assignees.slice(0, 5).map(a => <span key={a.id} title={a.name} className="ring-2 ring-surface rounded-full"><Avatar photo={a.photo} name={a.name} size={22} /></span>)}</div>
-                        )}
-                      </button>
-                    ))}
-                    {!list.length && <div className="text-center text-sm text-slate-400 py-6">No tickets</div>}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        ) : (
-          <Card className="p-0 overflow-hidden">
-            {!data.tickets.length ? <div className="p-10 text-center text-slate-500">No tickets match these filters.</div> : (
-              <Table head={isClient ? ['Ticket', 'Title', 'Project', 'Status', 'Raised'] : ['Ticket', 'Title', 'Project', 'Assigned', 'Type', 'Priority', 'Status', 'Time', 'Raised']}>
-                {data.tickets.map(t => (
-                  <tr key={t.id} onClick={() => nav(`/tickets/${t.id}`)} className={`cursor-pointer ${dueInfo(t)?.overdue ? 'bg-red-50/60 hover:bg-red-50 shadow-[inset_3px_0_0_#ef4444]' : 'hover:bg-slate-50'}`}>
-                    <td className="font-semibold text-indigo-600 whitespace-nowrap">{t.ticket_no}{!isClient && t.source === 'client' && <span className="ml-1.5 rounded-md bg-violet-tint text-violet-strong px-1.5 py-0.5 text-[11px] font-semibold">Client</span>}</td>
-                    <td className="max-w-[320px]"><div className="truncate text-slate-800 font-medium">{t.title}</div><DueTag t={t} /></td>
-                    <td className="text-slate-600 whitespace-nowrap">{t.project_name}</td>
-                    {!isClient && <td>{t.assignees.length ? <div className="flex -space-x-1.5">{t.assignees.slice(0, 4).map(a => <span key={a.id} title={a.name} className="rounded-full ring-2 ring-surface"><Avatar photo={a.photo} name={a.name} size={24} /></span>)}</div> : <span className="text-slate-400">—</span>}</td>}
-                    {!isClient && <td><TypeTag type={t.type} /></td>}
-                    {!isClient && <td><PriorityTag priority={t.priority} /></td>}
-                    <td><span className="inline-flex items-center gap-1.5"><StatusTag status={isClient ? clientStatus(t.status) : t.status} />{!isClient && t.running_timers > 0 && <span className="inline-flex items-center gap-1 text-xs text-green-700"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />Timer on</span>}</span></td>
-                    {!isClient && <td className="tabular-nums text-slate-600 whitespace-nowrap">{t.seconds ? dur(t.seconds) : '—'}</td>}
-                    <td className="text-slate-600 whitespace-nowrap">{fmtDT(t.created_at)}</td>
-                  </tr>
-                ))}
-              </Table>
-            )}
-          </Card>
-        )}
+      {/* Tabs: All / Clients / Internal — they filter the list only. */}
+      {!isClient && (
+        <div className="flex items-center gap-1 mb-3 p-1 rounded-xl bg-slate-100 w-fit">
+          {[{ v: '', label: 'All' }, { v: 'client', label: 'Clients' }, { v: 'internal', label: 'Internal' }].map(t => (
+            <button key={t.v || 'all'} type="button" onClick={() => set('source', t.v)} aria-pressed={f.source === t.v}
+              className={`px-4 py-1.5 rounded-lg text-sm font-medium transition ${f.source === t.v ? 'bg-surface text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>{t.label}</button>
+          ))}
+        </div>
+      )}
 
-      {moving && <CompleteDialog {...moving} onClose={() => setMoving(null)} onConfirm={async () => { if (await move(moving.t, moving.to)) setMoving(null) }} />}
+      {loading && !data.tickets.length ? <Card className="p-8 text-center text-slate-400">Loading…</Card> : (
+        <Card className="p-0 overflow-hidden">
+          {!data.tickets.length ? <div className="p-10 text-center text-slate-500">No tickets match these filters.</div> : (
+            <div ref={listBox} className={`max-h-[calc(100vh-300px)] min-h-[240px] overflow-auto [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-surface-2 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+            <Table head={isClient ? ['Ticket', 'Title', 'Project', 'Status', 'Raised'] : ['Ticket', 'Title', 'Project', 'Assigned To', 'Type', 'Priority', 'Status', 'Time', 'Raised']}>
+              {data.tickets.map(t => (
+                <tr key={t.id} onClick={() => nav(`/tickets/${t.id}`)} className={`cursor-pointer ${dueInfo(t)?.overdue ? 'bg-red-50/60 hover:bg-red-50 shadow-[inset_3px_0_0_#ef4444]' : 'hover:bg-slate-50'}`}>
+                  <td className="font-semibold text-indigo-600 whitespace-nowrap">{t.ticket_no}{!isClient && t.source === 'client' && <span className="ml-1.5 rounded-md bg-violet-tint text-violet-strong px-1.5 py-0.5 text-[11px] font-semibold">Client</span>}</td>
+                  <td className="max-w-[300px]"><div className="truncate text-slate-800 font-medium">{t.title}</div><DueTag t={t} /></td>
+                  <td className="text-slate-600 whitespace-nowrap">{t.project_name}</td>
+                  {!isClient && (
+                    <td onClick={e => e.stopPropagation()} className="whitespace-nowrap">
+                      {t.assignees.length ? (
+                        <div className="flex items-center gap-2">
+                          <div className="flex -space-x-1.5">{t.assignees.slice(0, 4).map(a => <span key={a.id} title={a.name} className="rounded-full ring-2 ring-surface"><Avatar photo={a.photo} name={a.name} size={24} /></span>)}</div>
+                          {manager && <button type="button" onClick={() => setAssigning(t)} className="text-xs text-slate-400 hover:text-indigo-600" title="Change assignees"><UserPlus size={14} /></button>}
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-md bg-rose-50 text-rose-700 px-1.5 py-0.5 text-[11px] font-semibold">Unassigned</span>
+                          {manager
+                            ? <button type="button" onClick={() => setAssigning(t)} className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100"><UserPlus size={12} />Assign To</button>
+                            : <button type="button" onClick={() => setClaiming(t)} className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100"><UserPlus size={12} />Assign To Me</button>}
+                        </div>
+                      )}
+                    </td>
+                  )}
+                  {!isClient && <td><TypeTag type={t.type} /></td>}
+                  {!isClient && <td><PriorityTag priority={t.priority} /></td>}
+                  <td><span className="inline-flex items-center gap-1.5"><StatusTag status={isClient ? clientStatus(t.status) : t.status} />{!isClient && t.running_timers > 0 && <span className="inline-flex items-center gap-1 text-xs text-green-700"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />Timer on</span>}</span></td>
+                  {!isClient && <td className="tabular-nums text-slate-600 whitespace-nowrap">{t.seconds ? dur(t.seconds) : '—'}</td>}
+                  <td className="text-slate-600 whitespace-nowrap">{fmtDT(t.created_at)}</td>
+                </tr>
+              ))}
+            </Table>
+            </div>
+          )}
+          <Pager page={data.page || 1} pages={data.pages || 1} limit={Number(f.limit) || 25} matched={data.matched || 0}
+            onPage={n => set('page', n)} onLimit={n => setF(s => ({ ...s, limit: n, page: 1 }))} />
+        </Card>
+      )}
+
+      {assigning && <AssignTicket t={assigning} employees={employees} projects={projects} onClose={() => setAssigning(null)} onSaved={() => { setAssigning(null); load() }} />}
+      {claiming && <ConfirmDialog title={`Assign ${claiming.ticket_no} to yourself?`} message={`“${claiming.title}” on ${claiming.project_name} will be assigned to you, and you can start working on it.`}
+        confirmLabel="Yes, assign to me" tone="warn" onConfirm={() => claim(claiming)} onClose={() => setClaiming(null)} />}
       {raising && <RaiseTicket client={isClient} projects={projects} defaultProject={f.project_id} onClose={() => setRaising(false)} onSaved={t => { setRaising(false); toast.success(`Ticket ${t.ticket_no} raised.`); if (manager || isClient) nav(`/tickets/${t.id}`); else load() }} />}
     </div>
+  )
+}
+
+// A count card: total in the middle, plus the client / internal split.
+function StatCard({ label, icon: I, c, split, tone, hero, active, onClick }) {
+  const n = c || {}
+  if (hero) return (
+    <button type="button" onClick={onClick} aria-pressed={active}
+      className={`relative overflow-hidden rounded-2xl p-4 text-center text-white bg-gradient-to-br from-indigo-600 to-violet-600 shadow-sm transition ${active ? 'ring-2 ring-offset-2 ring-indigo-400' : 'hover:shadow-md hover:-translate-y-px'}`}>
+      <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-white/85"><I size={14} />{label}</div>
+      <div className="text-3xl leading-none font-semibold tabular-nums mt-2.5">{n.total ?? 0}</div>
+      {split && (
+        <div className="mt-3 pt-2.5 border-t border-white/20 grid grid-cols-2 divide-x divide-white/20 text-[11px]">
+          <span><b className="block text-sm tabular-nums">{n.client ?? 0}</b><span className="text-white/75">Clients</span></span>
+          <span><b className="block text-sm tabular-nums">{n.internal ?? 0}</b><span className="text-white/75">Internal</span></span>
+        </div>
+      )}
+    </button>
+  )
+  const t = tone || CARD_TONE.closed
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active}
+      className={`relative overflow-hidden rounded-2xl border bg-surface p-4 text-center shadow-sm transition ${active ? 'border-indigo-400 ring-2 ring-indigo-200' : 'border-slate-200 hover:shadow-md hover:-translate-y-px'}`}>
+      <span className={`absolute inset-x-0 top-0 h-1 ${t.bar}`} />
+      <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-600">
+        <span className={`w-6 h-6 rounded-lg grid place-items-center ${t.chip}`}><I size={13} /></span>{label}
+      </div>
+      <div className="text-3xl leading-none font-semibold tabular-nums text-slate-900 mt-2.5">{n.total ?? 0}</div>
+      {split && (
+        <div className="mt-3 pt-2.5 border-t border-slate-100 grid grid-cols-2 divide-x divide-slate-100 text-[11px] text-slate-500">
+          <span><b className={`block text-sm tabular-nums ${t.text}`}>{n.client ?? 0}</b>Clients</span>
+          <span><b className={`block text-sm tabular-nums ${t.text}`}>{n.internal ?? 0}</b>Internal</span>
+        </div>
+      )}
+    </button>
+  )
+}
+
+// "Showing 1–25 of 120" · rows per page · page buttons.
+function Pager({ page, pages, limit, matched, onPage, onLimit }) {
+  if (!matched) return null
+  const from = (page - 1) * limit + 1, to = Math.min(matched, page * limit)
+  const nums = [...new Set([1, page - 1, page, page + 1, pages])].filter(n => n >= 1 && n <= pages).sort((a, b) => a - b)
+  const btn = 'h-8 min-w-8 px-2 rounded-lg text-sm font-medium transition disabled:opacity-40 disabled:cursor-not-allowed'
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-slate-200 bg-surface">
+      <div className="flex items-center gap-3 text-sm text-slate-500">
+        <span>Showing <b className="text-slate-800 tabular-nums">{from}–{to}</b> of <b className="text-slate-800 tabular-nums">{matched}</b></span>
+        <span className="hidden sm:inline text-slate-300">|</span>
+        <label className="inline-flex items-center gap-2">Rows per page
+          <select value={limit} onChange={e => onLimit(Number(e.target.value))} className="h-8 rounded-lg border border-slate-200 bg-surface px-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+            {[10, 25, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="flex items-center gap-1">
+        <button type="button" className={`${btn} text-slate-600 hover:bg-slate-100`} disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page"><ChevronLeft size={16} /></button>
+        {nums.map((n, i) => (
+          <span key={n} className="inline-flex items-center">
+            {i > 0 && n - nums[i - 1] > 1 && <span className="px-1 text-slate-400">…</span>}
+            <button type="button" onClick={() => onPage(n)} aria-current={n === page ? 'page' : undefined}
+              className={`${btn} ${n === page ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}`}>{n}</button>
+          </span>
+        ))}
+        <button type="button" className={`${btn} text-slate-600 hover:bg-slate-100`} disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Next page"><ChevronRight size={16} /></button>
+      </div>
+    </div>
+  )
+}
+
+// Admin: pick who works on a ticket. The project's own employees are listed first.
+function AssignTicket({ t, employees, onClose, onSaved }) {
+  const [ids, setIds] = useState(t.assignees.map(a => a.id))
+  const [busy, setBusy] = useState(false)
+  const [members, setMembers] = useState([])
+  useEffect(() => { api('/tickets/options').then(d => setMembers(d.projects.find(p => p.name === t.project_name)?.members || [])).catch(() => {}) }, [])
+  const on = new Set(members)
+  const options = [...employees].sort((a, b) => (on.has(b.id) ? 1 : 0) - (on.has(a.id) ? 1 : 0))
+    .map(e => ({ value: e.id, label: `${e.role_name ? `${e.name} · ${e.role_name}` : e.name}${on.has(e.id) ? ' · on this project' : ''}` }))
+  const save = async () => {
+    setBusy(true)
+    try { await api(`/tickets/${t.id}/assignees`, { method: 'POST', body: { employee_ids: ids.map(Number) } }); toast.success(ids.length ? `${t.ticket_no} assigned.` : `${t.ticket_no} is now unassigned.`); onSaved() }
+    catch (x) { setBusy(false); toast.error(x.message) }
+  }
+  return (
+    <Modal title={`Assign ${t.ticket_no}`} sub={t.title} onClose={onClose} size="max-w-lg">
+      <div className="p-5 space-y-4">
+        <MultiSelect label="Assign To" value={ids} onChange={setIds} placeholder="Select employees" options={options} hint="Newly assigned people get an email with the ticket link." />
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
+        </div>
+      </div>
+    </Modal>
   )
 }
 
@@ -355,6 +408,7 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
     const errs = {}
     if (!f.project_id) errs.project_id = 'Pick a project.'
     if (!f.title.trim()) errs.title = 'Issue title is required.'
+    if (!f.description.trim()) errs.description = 'Details are required.'
     const ls = links.map(l => l.trim()).filter(Boolean)
     const badLinks = ls.filter(l => !isUrl(l))
     if (badLinks.length) errs.links = `Fix invalid link${badLinks.length > 1 ? 's' : ''} before submitting.`
@@ -384,7 +438,7 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
         <Input label="Issue" req value={f.title} error={errors.title} onChange={e => set('title', e.target.value)} maxLength={200} placeholder="e.g. SAP data sync failure" />
         <div>
           <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-medium text-slate-600">Details (optional)</span>
+            <span className="text-xs font-medium text-slate-600">Details <span className="text-red-500">*</span></span>
             <div className="flex items-center gap-1.5">
               <button type="button" onClick={splitTasks} disabled={splitting || busy}
                 title="Use AI to split the description into task points"
@@ -395,8 +449,12 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
               <VoiceInput onAudio={b => { voiceClip.current = b }} onText={t => setF(s => ({ ...s, description: (s.description ? `${s.description.replace(/\s+$/, '')} ` : '') + t }))} />
             </div>
           </div>
-          <Textarea rows={4} value={f.description} onChange={e => set('description', e.target.value)} maxLength={5000} placeholder="Steps to reproduce, what was expected, what happened…" />
+          <Textarea rows={4} value={f.description} error={errors.description} onChange={e => set('description', e.target.value)} maxLength={5000} placeholder="Steps to reproduce, what was expected, what happened…" />
           <p className="mt-1 text-xs text-slate-500 flex items-center gap-1.5"><Mic size={12} className="shrink-0" />Speak in any Indian language — Tamil, Hindi, Telugu, Kannada, Malayalam, Marathi, English — your words convert to English text automatically.</p>
+        </div>
+        <div>
+          <span className="block text-xs font-medium text-slate-600 mb-1">Attachments (optional)</span>
+          <AttachPicker files={files} setFiles={setFiles} links={links} setLinks={setLinks} error={errors.links} />
         </div>
         {client ? null : <>
         <div className="grid sm:grid-cols-3 gap-3">
@@ -423,10 +481,6 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
           </div>
         ) : null}
         </>}
-        <div>
-          <span className="block text-xs font-medium text-slate-600 mb-1">Attachments (optional)</span>
-          <AttachPicker files={files} setFiles={setFiles} links={links} setLinks={setLinks} error={errors.links} />
-        </div>
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={busy || splitting}>{busy ? 'Raising…' : 'Raise ticket'}</Button>
