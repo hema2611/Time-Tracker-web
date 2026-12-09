@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer, Mic, MicOff, Sparkles, Ticket, UserX, UserPlus, ChevronLeft, ChevronRight, CircleDot, Loader, FlaskConical, CircleCheck, Lock } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
+import { askToStart } from '../lib/startNext.js'
 import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Input, Textarea, Table, Modal, Dropdown, MultiSelect, DatePicker, Avatar, ConfirmDialog } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
@@ -180,7 +181,7 @@ export default function Tickets() {
       {assigning && <AssignTicket t={assigning} employees={employees} projects={projects} onClose={() => setAssigning(null)} onSaved={() => { setAssigning(null); load() }} />}
       {claiming && <ConfirmDialog title={`Assign ${claiming.ticket_no} to yourself?`} message={`“${claiming.title}” on ${claiming.project_name} will be assigned to you, and you can start working on it.`}
         confirmLabel="Yes, assign to me" tone="warn" onConfirm={() => claim(claiming)} onClose={() => setClaiming(null)} />}
-      {raising && <RaiseTicket client={isClient} projects={projects} defaultProject={f.project_id} onClose={() => setRaising(false)} onSaved={t => { setRaising(false); toast.success(`Ticket ${t.ticket_no} raised.`); if (manager || isClient) nav(`/tickets/${t.id}`); else load() }} />}
+      {raising && <RaiseTicket client={isClient} projects={projects} defaultProject={f.project_id} onClose={() => setRaising(false)} onSaved={t => { setRaising(false); toast.success(`Ticket ${t.ticket_no} raised.`); if (t.forMe) { askToStart({ kind: 'ticket', id: t.id }); nav('/work-allotment') } else if (manager || isClient) nav(`/tickets/${t.id}`); else load() }} />}
     </div>
   )
 }
@@ -426,7 +427,10 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
       fd.append('voice', blob, `voice.${/mp4/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : /mpeg/.test(blob.type) ? 'mp3' : /wav/.test(blob.type) ? 'wav' : 'webm'}`)
     }
     setBusy(true)
-    try { onSaved(await sendForm('/tickets', fd)) } catch (x) { setBusy(false); toast.error(x.message) }
+    // Raised for myself? Then the page sends me to My Tasks to start it.
+    const meEmp = myEmployee || employees.find(e => Number(e.user_id) === Number(user?.id))
+    const forMe = !client && !!meEmp && (payload.assignee_ids || []).map(Number).includes(Number(meEmp.id))
+    try { onSaved({ ...(await sendForm('/tickets', fd)), forMe }) } catch (x) { setBusy(false); toast.error(x.message) }
   }
 
   return (
