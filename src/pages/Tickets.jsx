@@ -427,9 +427,11 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
       fd.append('voice', blob, `voice.${/mp4/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : /mpeg/.test(blob.type) ? 'mp3' : /wav/.test(blob.type) ? 'wav' : 'webm'}`)
     }
     setBusy(true)
-    // Only a person raising a ticket for THEMSELVES goes to My Tasks to start it. Not admins, not a ticket
-    // raised for someone else, not an unassigned one (non-admins are always the assignee of what they raise).
-    const forMe = !isAdmin && !client && !!myEmployee && (payload.assignee_ids || []).map(Number).includes(Number(myEmployee.id))
+    // Go to My Tasks to start it only when the person raising it is one of its assignees — decided by who it is
+    // actually assigned to, not by role (a non-admin may be allowed to raise tickets for others). Admins are not
+    // time-tracked, so they never go there; a ticket for someone else or for no one stays on this page.
+    const meEmp = myEmployee || employees.find(e => Number(e.user_id) === Number(user?.id))
+    const forMe = !isAdmin && !client && !!meEmp && (payload.assignee_ids || []).map(Number).includes(Number(meEmp.id))
     try { onSaved({ ...(await sendForm('/tickets', fd)), forMe }) } catch (x) { setBusy(false); toast.error(x.message) }
   }
 
