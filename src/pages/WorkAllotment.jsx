@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth.jsx'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { askToStart, takeStart } from '../lib/startNext.js'
 import {
   Plus, Pencil, Trash2, X, Copy, Building2, Briefcase,
   ListChecks, Play, Pause, Square, Timer, Ticket, ClipboardCheck, Send,
@@ -390,6 +391,10 @@ function TaskRow({ task, aid, pid, fetchedAt, onChanged }) {
   const completed = task.completed
   // Live seconds: add elapsed time since data was fetched for running tasks
   const liveSeconds = task.seconds + (running ? Math.floor((Date.now() - fetchedAt) / 1000) : 0)
+  // Just created (here or elsewhere)? Open the Start dialog for it.
+  useEffect(() => {
+    if (!completed && state === 'idle' && takeStart(p => (p.kind === 'task' && p.wid === task.id && (!p.aid || p.aid === aid)) || (p.kind === 'alloc' && p.aid === aid))) setAsking('start')
+  }, [])
 
   const act = async action => {
     setBusy(true)
@@ -461,6 +466,7 @@ function TicketRow({ ticket, fetchedAt, onChanged }) {
   const state = ticket.timer_state || 'idle'
   const running = state === 'running'
   const liveSeconds = (ticket.seconds || 0) + (running ? Math.floor((Date.now() - (fetchedAt || Date.now())) / 1000) : 0)
+  useEffect(() => { if (state === 'idle' && takeStart(p => p.kind === 'ticket' && Number(p.id) === Number(ticket.id))) setAsking('start') }, [])
   const status = ticket.status
   const isQa = !!user?.isQa
 
@@ -592,7 +598,10 @@ function EditWorksModal({ aid, pid, item_id, project_name, works: initWorks, onC
     if (!filled.length && !initWorks.length) { setErr('Add at least one task.'); return }
     setBusy(true)
     try {
-      await api(`/work-allotments/items/${item_id}/works`, { method: 'PUT', body: { works: filled.map(w => ({ id: w.id, text: w.text, priority: w.priority })) } })
+      const r = await api(`/work-allotments/items/${item_id}/works`, { method: 'PUT', body: { works: filled.map(w => ({ id: w.id, text: w.text, priority: w.priority })) } })
+      const old = new Set(initWorks.map(w => w.id))
+      const added = (r?.works || []).find(w => !old.has(w.id))
+      if (added) askToStart({ kind: 'task', aid, wid: added.id })
       toast.success('Tasks updated.'); onSaved()
     } catch (x) { setBusy(false); toast.error(x.message) }
   }
@@ -687,7 +696,9 @@ function DateEntry({ a, i, employees, departments, me, onEdit, onRemove, onChang
 }
 
 // Quick add one task to a project in today's allotment, for the people shown (all ticked by default).
-function QuickTaskModal({ a, i, people, onClose, onSaved }) {
+export function QuickTaskModal({ a, i, people, onClose, onSaved }) {
+  const { user } = useAuth()
+  const nav = useNavigate()
   const [text, setText] = useState('')
   const [priority, setPriority] = useState('medium')
   const [who, setWho] = useState(people.map(p => p.id))
@@ -697,7 +708,13 @@ function QuickTaskModal({ a, i, people, onClose, onSaved }) {
     if (!text.trim()) return toast.error('Write the task.')
     if (!who.length) return toast.error('Pick who does this task.')
     setBusy(true)
-    try { await api(`/work-allotments/${a.id}/items/${i.id}/works`, { method: 'POST', body: { text, priority, assignees: who } }); toast.success('Task added.'); onSaved() }
+    try {
+      const w = await api(`/work-allotments/${a.id}/items/${i.id}/works`, { method: 'POST', body: { text, priority, assignees: who } })
+      toast.success('Task added.'); onSaved()
+      // My own task: go to My Tasks and offer to start it.
+      const mine = people.find(p => Number(p.user_id) === Number(user?.id))
+      if (w?.id && mine && who.map(Number).includes(Number(mine.id))) { askToStart({ kind: 'task', aid: a.id, wid: w.id }); nav('/work-allotment') }
+    }
     catch (x) { setBusy(false); toast.error(x.message) }
   }
   return (
@@ -997,7 +1014,8 @@ function SelfAllotForm({ onClose, onSaved }) {
     if (Object.keys(errs).length) { setErrors(errs); toast.error('Fill in the highlighted fields.'); return }
     setBusy(true)
     try {
-      await api('/work-allotments/self', { method: 'POST', body: { items: items.map(it => ({ project_id: Number(it.project_id), works: it.works.filter(w => w.text.trim()) })) } })
+      const made = await api('/work-allotments/self', { method: 'POST', body: { items: items.map(it => ({ project_id: Number(it.project_id), works: it.works.filter(w => w.text.trim()) })) } })
+      if (made?.id) askToStart({ kind: 'alloc', aid: made.id })
       toast.success('Your work for today is added.'); onSaved()
     } catch (x) { setBusy(false); toast.error(x.message) }
   }
