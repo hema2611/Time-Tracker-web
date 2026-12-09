@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth.jsx'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import {
   Plus, Pencil, Trash2, X, Copy, Building2, Briefcase,
   ListChecks, Play, Pause, Square, Timer, Ticket, ClipboardCheck, Send,
@@ -38,6 +38,7 @@ const CarryBadge = ({ date }) => (
 // The allotted-work list for allotters lives on the Work Allotment page (/allot-work, AdminView below).
 export default function WorkAllotment() {
   const { user } = useAuth()
+  if (user?.role === 'admin') return <Navigate to="/allot-work" replace /> // admins allot; they have no My Tasks
   return <MyTasksView user={user} />
 }
 

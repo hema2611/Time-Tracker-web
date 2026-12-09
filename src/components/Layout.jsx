@@ -33,7 +33,7 @@ export const makeGroups = (user) => [
       { to: '/attendance', label: 'Attendance', icon: Clock, permission: 'attendance' },
       { to: '/leave', label: 'Leave & Permission', icon: CalendarOff, permission: 'leave' },
       { to: '/tickets', label: 'Ticketing System', icon: Ticket, permission: 'tickets' },
-      { to: '/work-allotment', label: 'My Tasks', icon: Briefcase, permission: 'work_allotment' },
+      { to: '/work-allotment', label: 'My Tasks', icon: Briefcase, permission: 'work_allotment', notAdmin: true },
       { to: '/allot-work', label: 'Work Allotment', icon: ListPlus, permission: 'work_allotment', action: 'create' },
       { to: '/eod', label: 'EOD Reports', icon: ClipboardList, permission: 'work_allotment' },
       { to: '/reimbursements', label: 'Reimbursements', icon: Wallet, permission: 'reimbursements' },
@@ -80,7 +80,7 @@ export default function Layout() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('nav.collapsed') === 'true')
   useEffect(() => { api('/permissions/me').then(setPermissions).catch(() => setPermissions({ modules: {} })) }, [user?.id])
   const groups = makeGroups(user)
-    .map(g => ({ ...g, items: g.items.filter(i => (user.role !== 'client' || i.permission === 'tickets') && (i.adminOnly ? user.role === 'admin' : (i.always || permissions?.modules?.[i.permission]?.[i.action || 'view']))) }))
+    .map(g => ({ ...g, items: g.items.filter(i => (user.role !== 'client' || i.permission === 'tickets') && !(i.notAdmin && user.role === 'admin') && (i.adminOnly ? user.role === 'admin' : (i.always || permissions?.modules?.[i.permission]?.[i.action || 'view']))) }))
     .filter(g => g.items.length)
 
   // Which groups are expanded; remembered on this computer. Default: all open.
@@ -262,7 +262,7 @@ export default function Layout() {
 }
 
 // Bottom tab bar on phones: the pages people open every day, thumb-reachable. Everything else is under More.
-const TAB_ORDER = ['/attendance', '/leave', '/tickets', '/work-allotment', '/reimbursements', '/employees']
+const TAB_ORDER = ['/attendance', '/leave', '/tickets', '/work-allotment', '/allot-work', '/reimbursements', '/employees']
 function MobileTabs({ groups, pathname, user, logout }) {
   const [more, setMore] = useState(false)
   useEffect(() => { setMore(false) }, [pathname])
