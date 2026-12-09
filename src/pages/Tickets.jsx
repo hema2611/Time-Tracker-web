@@ -376,6 +376,10 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [splitting, setSplitting] = useState(false)
+  // Special access "Raise tickets for others": such a person picks the assignees like an admin does.
+  const [forOthers, setForOthers] = useState(false)
+  useEffect(() => { if (!isAdmin && !client) api('/permissions/me').then(p => setForOthers(!!p.modules?.tickets_for_others?.create)).catch(() => {}) }, [])
+  const canPick = isAdmin || forOthers
   const loadOptions = () => api('/tickets/options').then(d => { setEmployees(d.employees); setProjects(d.projects) }).catch(() => {})
   useEffect(() => { loadOptions() }, [])
   const qa = useQuickAdd()
@@ -388,7 +392,7 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
     .map(e => ({ value: e.id, label: `${e.role_name ? `${e.name} · ${e.role_name}` : e.name}${memberIds.has(e.id) ? ' · on this project' : ''}` }))
   // A client with one project gets it picked already.
   useEffect(() => { if (client && !f.project_id && projects.length === 1) set('project_id', projects[0].id) }, [client, projects])
-  // Non-admin: auto-assign to self once employees load.
+  // Non-admin: assigned to self once employees load (with the special access, as the starting pick they can change).
   const myEmployee = !isAdmin && !client ? employees.find(e => e.user_id === user?.id) : null
   useEffect(() => {
     if (myEmployee) setF(s => ({ ...s, assignee_ids: s.assignee_ids.length ? s.assignee_ids : [myEmployee.id] }))
@@ -416,7 +420,7 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
     if (Object.keys(errs).length) { setErrors(errs); return }
     // Non-admin: always assign to self
     const payload = { ...f }
-    if (!isAdmin && !client && myEmployee) payload.assignee_ids = [myEmployee.id]
+    if (!canPick && !client && myEmployee) payload.assignee_ids = [myEmployee.id]
     const fd = new FormData()
     Object.entries(payload).filter(([k]) => !client || ['project_id', 'title', 'description', 'type'].includes(k))
       .forEach(([k, v]) => fd.append(k, k === 'assignee_ids' ? JSON.stringify(v.map(Number)) : typeof v === 'string' ? v.trim() : v))
@@ -472,10 +476,10 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
           <Input label="Reporter Name (optional)" value={f.reporter_name} onChange={e => set('reporter_name', e.target.value)} maxLength={160} placeholder="Who reported it" />
           <DatePicker label="Due Date (optional)" value={f.due_date} min={isoDate(new Date())} onChange={v => set('due_date', v || '')} hint="Today or later" />
         </div>
-        {isAdmin ? (
+        {canPick ? (
           <MultiSelect label="Assign To (optional)" value={f.assignee_ids} onChange={v => set('assignee_ids', v)} placeholder="Select employees"
             options={assigneeOptions}
-            {...qa.props('employee', async id => { await loadOptions(); setF(s => ({ ...s, assignee_ids: [...s.assignee_ids, id] })) })} />
+            {...(isAdmin ? qa.props('employee', async id => { await loadOptions(); setF(s => ({ ...s, assignee_ids: [...s.assignee_ids, id] })) }) : {})} />
         ) : myEmployee ? (
           <div className="text-sm text-slate-600">
             <span className="text-xs font-medium text-slate-500 block mb-1">Assigned to</span>
