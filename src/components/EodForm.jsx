@@ -19,7 +19,7 @@ export function EodForm({ projectId, reports, onClose, onDone }) {
   const [projects, setProjects] = useState(null)
   const [mine, setMine] = useState([]) // today's EODs (saved / submitted)
   const [blocks, setBlocks] = useState(() => (reports?.length
-    ? reports.map(r => block(r.project_id, r.points))
+    ? reports.map(r => block(r.project_id, r.points.slice(r.sent_count || 0)))
     : [block(projectId, null, !!projectId)]))
   const [errs, setErrs] = useState({})
   const [busy, setBusy] = useState('')
@@ -38,24 +38,33 @@ export function EodForm({ projectId, reports, onClose, onDone }) {
       const today = e.reports.filter(r => r.eod_date === p.date)
       setMine(today)
       const saved = today.filter(r => r.status === 'saved')
-      if (!projectId && !reports?.length && saved.length) setBlocks([...saved.map(r => block(r.project_id, r.points)), block()])
+      if (!projectId && !reports?.length && saved.length) setBlocks([...saved.map(r => block(r.project_id, r.points.slice(r.sent_count || 0))), block()])
     }).catch(x => toast.error(x.message))
   }, [])
 
   const projOf = pid => projects?.find(p => String(p.project_id) === String(pid))
   const reportOf = pid => mine.find(r => String(r.project_id) === String(pid))
+  // Points to edit for a project: a draft's unsent points; nothing for an already-submitted one (new
+  // points are added after what the admins already have); otherwise the project's tasks.
+  const newPointsOf = pid => {
+    const r = reportOf(pid)
+    if (r?.status === 'saved') { const p = r.points.slice(r.sent_count || 0); return p.length ? p : [''] }
+    if (r?.status === 'submitted') return ['']
+    return projOf(pid)?.tasks?.length ? [...projOf(pid).tasks] : ['']
+  }
+  const sentCount = pid => { const r = reportOf(pid); return r ? (r.status === 'submitted' ? r.points.length : r.sent_count || 0) : 0 }
   // A block without points yet gets its saved EOD, or the project's tasks, or one empty line.
   useEffect(() => {
     if (!projects) return
     setBlocks(bs => bs.map(b => (b.pid && b.points == null
-      ? { ...b, points: reportOf(b.pid)?.status === 'saved' ? reportOf(b.pid).points : (projOf(b.pid)?.tasks?.length ? [...projOf(b.pid).tasks] : ['']) }
+      ? { ...b, points: newPointsOf(b.pid) }
       : b)))
   }, [projects, mine, blocks.map(b => b.pid).join()])
 
   const update = (key, patch) => { setBlocks(bs => bs.map(b => (b.key === key ? { ...b, ...patch } : b))); setErrs({}) }
   const setPoint = (key, k, v) => setBlocks(bs => bs.map(b => (b.key === key ? { ...b, points: b.points.map((x, j) => (j === k ? v : x)) } : b)))
   const taken = blocks.map(b => b.pid)
-  const open = (projects || []).filter(p => reportOf(p.project_id)?.status !== 'submitted')
+  const open = projects || [] // submitted ones stay: more points can be added later the same day
   const canAdd = open.some(p => !taken.includes(String(p.project_id)))
 
   const polish = async (key, k) => {
@@ -119,16 +128,24 @@ export function EodForm({ projectId, reports, onClose, onDone }) {
                   {b.fixed ? <span className="font-semibold text-slate-800">{proj?.project_name || 'Loading…'}</span> : (
                     <Dropdown className="flex-1 max-w-sm" value={b.pid} onChange={v => update(b.key, { pid: String(v), points: null })}
                       placeholder={projects ? (choices.length ? 'Select a project' : 'No more projects to report') : 'Loading…'}
-                      options={choices.map(p => ({ value: String(p.project_id), label: `${p.project_name}${reportOf(p.project_id)?.status === 'saved' ? ' · saved' : p.tasks.length ? ` · ${p.tasks.length} task${p.tasks.length === 1 ? '' : 's'}` : ''}` }))} />
+                      options={choices.map(p => ({ value: String(p.project_id), label: `${p.project_name}${reportOf(p.project_id)?.status === 'submitted' ? ' · submitted · add more' : reportOf(p.project_id)?.status === 'saved' ? ' · saved' : p.tasks.length ? ` · ${p.tasks.length} task${p.tasks.length === 1 ? '' : 's'}` : ''}` }))} />
                   )}
-                  {rep?.status === 'saved' && <span className="rounded-full bg-amber-100 text-amber-700 px-2 py-0.5 text-[11px] font-semibold">Saved draft</span>}
+                  {sentCount(b.pid) > 0
+                    ? <span className="rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[11px] font-semibold">Submitted · adding more</span>
+                    : rep?.status === 'saved' && <span className="rounded-full bg-amber-100 text-amber-700 px-2 py-0.5 text-[11px] font-semibold">Saved draft</span>}
                   {blocks.length > 1 && !b.fixed && (
                     <button type="button" onClick={() => setBlocks(bs => bs.filter(x => x.key !== b.key))} className="ml-auto inline-flex items-center gap-1 text-xs text-slate-400 hover:text-red-600"><Trash2 size={13} />Remove</button>
                   )}
                 </div>
                 {b.pid && (
                   <div className="p-4">
-                    <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500"><ClipboardList size={14} className="text-indigo-600" />Works Done</div>
+                    {sentCount(b.pid) > 0 && (
+                      <div className="mb-3 rounded-xl bg-slate-50 border border-slate-100 px-3 py-2 text-xs text-slate-500">
+                        <div className="font-semibold mb-1">Already sent to the admins</div>
+                        <ol className="list-decimal ml-4 space-y-0.5">{(rep?.points || []).slice(0, sentCount(b.pid)).map((x, i) => <li key={i}>{x}</li>)}</ol>
+                      </div>
+                    )}
+                    <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500"><ClipboardList size={14} className="text-indigo-600" />{sentCount(b.pid) > 0 ? 'More work done' : 'Works Done'}</div>
                     <div className="space-y-2">
                       {(b.points || ['']).map((x, k) => (
                         <div key={k} className="flex items-start gap-2">
