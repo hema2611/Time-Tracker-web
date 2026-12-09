@@ -75,8 +75,12 @@ export function AdminView({ user }) {
   }
   useEffect(() => { load() }, [date, dept, scope])
 
-  const edit = a => setEditing({ id: a.id, department_id: a.department_id, items: a.items.map(i => ({ project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works })) })
-  const removeFrom = (a, item, person) => {
+  // Edit from the full allotment (rows), not the filtered list: that one hides my own row and the employee filter,
+  // and saving it would drop those people from the project.
+  const edit = shown => { const a = rows.find(r => r.id === shown.id) || shown; setEditing({ id: a.id, department_id: a.department_id, items: a.items.map(i => ({ project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works })) }) }
+  const full = a => rows.find(r => r.id === a.id) || a // the unfiltered allotment, so hidden people are kept
+  const removeFrom = (shown, item, person) => {
+    const a = full(shown)
     const items = a.items.map(i => (i.id === item.id ? { ...i, employees: i.employees.filter(e => e.id !== person.id) } : i)).filter(i => i.employees.length)
     setConfirming({
       title: `Remove ${person.name} from ${item.project_name}?`,
@@ -91,7 +95,8 @@ export function AdminView({ user }) {
       },
     })
   }
-  const removeItem = (a, item) => {
+  const removeItem = (shown, item) => {
+    const a = full(shown)
     const items = a.items.filter(i => i.id !== item.id)
     setConfirming({
       title: `Remove ${item.project_name} from this allotment?`,
@@ -315,9 +320,7 @@ function ProjectCard({ proj, fetchedAt, onChanged, onEditWorks }) {
                     : <button onClick={() => setEodOpen(true)} className="text-xs text-green-700 hover:underline inline-flex items-center gap-1"><ClipboardCheck size={12} />Submit EOD</button>
                   )}
                   {onEditWorks && (
-                    <button onClick={onEditWorks} className="text-xs text-indigo-600 hover:underline inline-flex items-center gap-1">
-                      <Plus size={12} />My tasks
-                    </button>
+                    <Button size="sm" variant="primary" onClick={onEditWorks}><Plus size={13} className="inline -mt-0.5 mr-1" />Add task</Button>
                   )}
                 </div>
               </div>
@@ -574,7 +577,7 @@ function OverdueTaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
 
 // ---- Edit Works Modal (non-admin edits their own works) ----
 function EditWorksModal({ aid, pid, item_id, project_name, works: initWorks, onClose, onSaved }) {
-  const [works, setWorks] = useState(() => initWorks.length ? initWorks.map(w => ({ ...w, key: w.id || Math.random().toString(36).slice(2) })) : [{ key: 'new', text: '', priority: null }])
+  const [works, setWorks] = useState(() => [...initWorks.map(w => ({ ...w, key: w.id || Math.random().toString(36).slice(2) })), { key: 'new', text: '', priority: null }])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const newId = () => Math.random().toString(36).slice(2, 8)
@@ -610,7 +613,7 @@ function EditWorksModal({ aid, pid, item_id, project_name, works: initWorks, onC
           <div key={w.key} className="flex items-start gap-2">
             <span className="mt-2.5 text-xs text-slate-400 tabular-nums w-5 text-right">{i + 1}.</span>
             <div className="flex-1 space-y-1.5">
-              <Input value={w.text} onChange={e => set(w.key, 'text', e.target.value)} placeholder="Task description" maxLength={500}
+              <Input value={w.text} onChange={e => set(w.key, 'text', e.target.value)} placeholder="Task description" maxLength={500} autoFocus={w.key === 'new'}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } }} />
               <Dropdown value={w.priority || ''} onChange={v => set(w.key, 'priority', v || null)} placeholder="No priority"
                 options={[{ value: '', label: 'No priority' }, { value: 'high', label: 'High' }, { value: 'medium', label: 'Medium' }, { value: 'low', label: 'Low' }]} />
@@ -635,6 +638,7 @@ function EditWorksModal({ aid, pid, item_id, project_name, works: initWorks, onC
 // One day's allotment for a project: a collapsed summary row that expands to the full detail.
 function DateEntry({ a, i, employees, departments, me, onEdit, onRemove, onChanged, showNames }) {
   const [open, setOpen] = useState(false)
+  const [quick, setQuick] = useState(false)
   const [, tick] = useState(0)
   const Icon = Building2
   // Live-tick the summary total while any timer (project or ticket) is still open.
@@ -648,7 +652,8 @@ function DateEntry({ a, i, employees, departments, me, onEdit, onRemove, onChang
   const tasks = employees.reduce((n, e) => n + (e.tasks || []).length, 0)
   const done = employees.reduce((n, e) => n + (e.tasks || []).filter(t => t.completed).length, 0)
   const label = a.is_today ? 'Today' : `From ${a.allot_date ? fmtDate(a.allot_date) : 'earlier'}`
-  return (
+  return (<>
+    {quick && <QuickTaskModal a={a} i={i} people={employees} onClose={() => setQuick(false)} onSaved={() => { setQuick(false); onChanged() }} />}
     <div className={`rounded-xl border overflow-hidden ${a.carry_over ? 'border-amber-200 bg-amber-50/20' : 'border-line bg-surface'}`}>
       <div className="flex items-center gap-2 px-3 py-2">
         <button onClick={() => setOpen(o => !o)} className="flex items-center gap-2 flex-1 min-w-0 text-left">
@@ -664,6 +669,7 @@ function DateEntry({ a, i, employees, departments, me, onEdit, onRemove, onChang
         {tasks > 0 && <span className={`text-[11px] tabular-nums shrink-0 ${done === tasks ? 'text-green-600' : 'text-slate-400'}`}>{done}/{tasks}</span>}
         <span className="font-mono text-sm font-bold tabular-nums text-slate-800 shrink-0">{clock(total)}</span>
         {a.can_edit && <>
+          <button onClick={() => setQuick(true)} className="text-xs font-medium text-violet hover:underline px-1 shrink-0 inline-flex items-center gap-0.5" title="Add a task"><Plus size={13} />Task</button>
           <button onClick={() => onEdit(a)} className="text-slate-400 hover:text-indigo-600 p-1 shrink-0" title="Edit"><Pencil size={14} /></button>
           <button onClick={onRemove} className="text-slate-400 hover:text-red-600 p-1 shrink-0" title="Remove"><Trash2 size={14} /></button>
         </>}
@@ -677,6 +683,49 @@ function DateEntry({ a, i, employees, departments, me, onEdit, onRemove, onChang
         </div>
       )}
     </div>
+  </>)
+}
+
+// Quick add one task to a project in today's allotment, for the people shown (all ticked by default).
+function QuickTaskModal({ a, i, people, onClose, onSaved }) {
+  const [text, setText] = useState('')
+  const [priority, setPriority] = useState('medium')
+  const [who, setWho] = useState(people.map(p => p.id))
+  const [busy, setBusy] = useState(false)
+  const save = async e => {
+    e.preventDefault()
+    if (!text.trim()) return toast.error('Write the task.')
+    if (!who.length) return toast.error('Pick who does this task.')
+    setBusy(true)
+    try { await api(`/work-allotments/${a.id}/items/${i.id}/works`, { method: 'POST', body: { text, priority, assignees: who } }); toast.success('Task added.'); onSaved() }
+    catch (x) { setBusy(false); toast.error(x.message) }
+  }
+  return (
+    <Modal title={`Add task — ${i.project_name}`} onClose={onClose} size="max-w-md">
+      <form onSubmit={save} className="p-5 space-y-3">
+        <Input value={text} onChange={e => setText(e.target.value)} placeholder="What needs doing?" maxLength={500} autoFocus />
+        <div className="flex gap-1.5">
+          {['high', 'medium', 'low'].map(p => (
+            <button key={p} type="button" onClick={() => setPriority(p)}
+              className={`rounded-full px-3 py-1 text-xs font-medium border ${priority === p ? 'border-violet bg-violet-tint text-fg' : 'border-line text-fg-3'}`}>{PRIORITY[p].label}</button>
+          ))}
+        </div>
+        {people.length > 1 && (
+          <div className="flex flex-wrap gap-2">
+            {people.map(p => (
+              <label key={p.id} className="inline-flex items-center gap-1.5 text-sm cursor-pointer">
+                <input type="checkbox" className="accent-violet" checked={who.includes(p.id)} onChange={() => setWho(w => (w.includes(p.id) ? w.filter(x => x !== p.id) : [...w, p.id]))} />{p.name}
+              </label>
+            ))}
+          </div>
+        )}
+        {people.length === 1 && <p className="text-xs text-fg-3">For {people[0].name}.</p>}
+        <div className="flex justify-end gap-2 pt-1">
+          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Adding…' : 'Add task'}</Button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
@@ -686,7 +735,8 @@ function ByEmployee({ rows, departments, onEdit, onRemove, me, onChanged }) {
   const people = new Map()
   for (const a of rows) for (const i of a.items) for (const e of i.employees) {
     // On carry-over rows, hide the works this person already finished; skip the job if nothing is left for them.
-    const works = a.carry_over ? i.works.filter(w => !(w.completed_by || []).includes(e.id)) : i.works
+    const mineOnly = i.works.filter(w => !w.assignees || w.assignees.includes(e.id)) // only tasks given to this person
+    const works = a.carry_over ? mineOnly.filter(w => !(w.completed_by || []).includes(e.id)) : mineOnly
     if (a.carry_over && !works.length) continue
     if (!people.has(e.id)) people.set(e.id, { ...e, projects: new Map() })
     const pm = people.get(e.id).projects
