@@ -6,7 +6,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Sparkles, Plus, X, Send, Save, ClipboardList, FolderKanban, Trash2 } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
-import { Modal, Button, Dropdown, ConfirmDialog } from './ui.jsx'
+import { Modal, Button, Dropdown } from './ui.jsx'
+import { useEodPreview, EodMailFrame } from './EodMailPreview.jsx'
 
 export const SAVED_NOTE = 'Your EOD has been saved. You can review it and submit it whenever you are ready. Any saved EOD is submitted automatically when you check out.'
 
@@ -80,7 +81,6 @@ export function EodForm({ projectId, reports, onClose, onDone }) {
     return !Object.keys(e).length
   }
   const otherSaved = mine.filter(r => r.status === 'saved' && !taken.includes(String(r.project_id)))
-  const names = items.map(it => projOf(it.b.pid)?.project_name).filter(Boolean)
 
   const send = async action => {
     if (!check()) return
@@ -170,9 +170,24 @@ export function EodForm({ projectId, reports, onClose, onDone }) {
           </Button>
         </div>
       </div>
-      {confirm && <ConfirmDialog title="Submit EOD?" tone="warn" confirmLabel="Yes, submit"
-        message={`Your EOD for ${[...names, ...otherSaved.map(r => r.project_name)].join(', ')} will be submitted to the admin. Once submitted it cannot be changed.`}
+      {confirm && <SubmitPreview items={items.map(({ project_id, points }) => ({ project_id, points }))} busy={busy === 'submit'}
         onConfirm={() => send('submit')} onClose={() => setConfirm(false)} />}
+    </Modal>
+  )
+}
+
+// Step 2 of Submit: the email exactly as the admins will get it, then "Confirm & submit".
+export function SubmitPreview({ items = [], busy, onConfirm, onClose }) {
+  const preview = useEodPreview(items)
+  return (
+    <Modal title="Preview your EOD email" sub="This is what the admins will receive. Once submitted it cannot be changed." onClose={onClose} size="max-w-2xl">
+      <div className="px-6 py-5"><EodMailFrame preview={preview} height={480} /></div>
+      <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-slate-200">
+        <Button variant="ghost" onClick={onClose} disabled={busy}>Back to edit</Button>
+        <Button variant="primary" onClick={onConfirm} disabled={busy || preview.loading || !!preview.error}>
+          <Send size={14} className="inline -mt-0.5 mr-1.5" />{busy ? 'Submitting…' : 'Confirm & submit'}
+        </Button>
+      </div>
     </Modal>
   )
 }

@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { MapPin, LogIn, LogOut, Check, Clock3, Monitor, Loader2, Coffee, Smartphone, Pause, Undo2 } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
+import { useEodPreview, EodMailFrame } from '../components/EodMailPreview.jsx'
 
 const p2 = n => String(n).padStart(2, '0')
 const clock = s => s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'
@@ -246,10 +247,7 @@ export default function CheckIn() {
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line" />
             <h2 className="text-xl text-fg">Check out now?</h2>
             <p className="text-sm text-fg-2 mt-1">Your hours stop counting until you check in again. It's {clock(now)}. You've worked {hm(worked)} today.</p>
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => setConfirmOut(false)} className="rounded-xl border border-line py-3.5 text-fg font-medium">Not yet</button>
-              <button type="button" onClick={() => go('out')} className="rounded-xl py-3.5 text-white font-semibold grad-brand">Check out</button>
-            </div>
+            <CheckoutEod onCancel={() => setConfirmOut(false)} onConfirm={() => go('out')} />
           </motion.div>
         </>}
       </AnimatePresence>
@@ -292,5 +290,36 @@ function Dial({ progress, mode, children }) {
         <div className="flex flex-col items-center">{children}</div>
       </div>
     </div>
+  )
+}
+
+// Check-out sheet, EOD part: saved EODs are submitted with the check-out, so show the email the admins
+// will get. Nothing written today → a warning with a way to write one first.
+function CheckoutEod({ onCancel, onConfirm }) {
+  const [today, setToday] = useState(null)
+  useEffect(() => { api('/eods/today').then(setToday).catch(() => setToday({ saved: 0, submitted: 0 })) }, [])
+  const preview = useEodPreview([], 'Submitted at check-out', !!today?.saved)
+  const sending = !!today?.saved
+  return (
+    <>
+      {!today && <div className="mt-4 h-10 skeleton rounded-xl" aria-label="Checking your EOD" />}
+      {sending && (
+        <div className="mt-4">
+          <p className="text-sm text-fg mb-2 font-medium">Your saved EOD will be sent to the admins with this check-out:</p>
+          <div className="max-h-[45vh] overflow-auto rounded-xl"><EodMailFrame preview={preview} height={420} /></div>
+        </div>
+      )}
+      {today && !today.saved && !today.submitted && (
+        <div className="mt-4 rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-3 text-sm text-fg">
+          You haven't written an EOD today. <a href="/eod" className="font-semibold underline">Write it now</a> or check out without one.
+        </div>
+      )}
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        <button type="button" onClick={onCancel} className="rounded-xl border border-line py-3.5 text-fg font-medium">Not yet</button>
+        <button type="button" disabled={!today || (sending && preview.loading)} onClick={onConfirm} className="rounded-xl py-3.5 text-white font-semibold grad-brand disabled:opacity-60">
+          {sending ? 'Check out & send EOD' : 'Check out'}
+        </button>
+      </div>
+    </>
   )
 }

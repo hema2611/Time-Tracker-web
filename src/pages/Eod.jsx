@@ -6,7 +6,7 @@ import { api, fmtDate } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
 import { useAuth } from '../auth.jsx'
 import { Card, Button, PageHeader, Dropdown, DatePicker, ConfirmDialog, Avatar } from '../components/ui.jsx'
-import { EodForm } from '../components/EodForm.jsx'
+import { EodForm, SubmitPreview } from '../components/EodForm.jsx'
 
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const todayISO = () => iso(new Date())
@@ -51,11 +51,15 @@ export default function Eod() {
 
   const reports = data.reports
   const mySaved = reports.filter(r => r.status === 'saved' && r.user_id === user?.id && r.eod_date === todayISO())
-  const submitAll = () => setConfirm({
-    title: 'Submit all saved EODs?', tone: 'warn', confirmLabel: 'Submit all',
-    message: `Your saved EOD${mySaved.length > 1 ? 's' : ''} for ${mySaved.map(r => r.project_name).join(', ')} will be submitted to the admin. Once submitted they cannot be changed.`,
-    onConfirm: async () => { try { const r = await api('/eods/submit', { method: 'POST' }); toast.success(`Your EOD has been submitted for ${r.submitted} project${r.submitted === 1 ? '' : 's'}. Thank you!`); load() } catch (e) { toast.error(e.message) } },
-  })
+  // Submit All shows the admin email first (SubmitPreview), then submits.
+  const [previewing, setPreviewing] = useState(false)
+  const [sending, setSending] = useState(false)
+  const submitAll = () => setPreviewing(true)
+  const doSubmitAll = async () => {
+    setSending(true)
+    try { const r = await api('/eods/submit', { method: 'POST' }); toast.success(`Your EOD has been submitted for ${r.submitted} project${r.submitted === 1 ? '' : 's'}. Thank you!`); setPreviewing(false); load() }
+    catch (e) { toast.error(e.message) } finally { setSending(false) }
+  }
   const remove = r => setConfirm({
     title: 'Remove saved EOD?', confirmLabel: 'Remove', message: `Your saved EOD for ${r.project_name} will be removed. This cannot be undone.`,
     onConfirm: async () => { try { await api(`/eods/${r.id}`, { method: 'DELETE' }); toast.success('Saved EOD removed.'); load() } catch (e) { toast.error(e.message) } },
@@ -181,7 +185,7 @@ export default function Eod() {
                                     <span className="font-semibold text-slate-800 truncate">{r.project_name}</span>
                                     {r.status === 'saved'
                                       ? <span className="ml-auto rounded-full bg-amber-100 text-amber-700 px-2 py-0.5 text-[11px] font-semibold">Saved</span>
-                                      : <span className="ml-auto rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[11px] font-semibold">Submitted{r.submitted_at ? ` · ${hm(r.submitted_at)}` : ''}{r.auto_submitted ? ' · at check-out' : ''}</span>}
+                                      : <span className="ml-auto rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[11px] font-semibold">Submitted{r.submitted_at ? ` · ${hm(r.submitted_at)}` : ''}{r.auto_submitted ? ` · ${r.auto_reason ? 'auto' : 'at check-out'}` : ''}</span>}
                                   </div>
                                   <ol className="space-y-1.5 text-sm text-slate-700">
                                     {r.points.map((pt, k) => (
@@ -216,6 +220,7 @@ export default function Eod() {
 
       {writing && <EodForm reports={writing.reports} onClose={() => setWriting(null)} onDone={() => { setWriting(null); load() }} />}
       {confirm && <ConfirmDialog {...confirm} onClose={() => setConfirm(null)} />}
+      {previewing && <SubmitPreview busy={sending} onConfirm={doSubmitAll} onClose={() => setPreviewing(false)} />}
     </div>
   )
 }
