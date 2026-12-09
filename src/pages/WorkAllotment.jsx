@@ -10,6 +10,7 @@ import { api, fmtDate, toDate } from '../lib/api.js'
 import { dur, clock, StatusTag } from '../lib/tickets.jsx'
 import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Input, Modal, ConfirmDialog, Dropdown, MultiSelect, Avatar, DatePicker } from '../components/ui.jsx'
+import { EodForm } from '../components/EodForm.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
 
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -1043,66 +1044,9 @@ function ProjectWork({ a, i, e, mine, showName, embedded, onChanged }) {
   )
 }
 
-function EodDialog({ a, i, onClose, onDone }) {
-  const [points, setPoints] = useState([''])
-  const [err, setErr] = useState('')
-  const [confirm, setConfirm] = useState(false)
-  // Auto-correct: when on, each point is rewritten into a clean sentence by AI once you leave the field.
-  const [ai, setAi] = useState(() => localStorage.getItem('eod.ai') !== 'off')
-  const [busyK, setBusyK] = useState(null)
-  const polished = useMemo(() => ({ current: {} }), []) // last value we already corrected per index
-  const filled = points.map(x => x.trim()).filter(Boolean)
-  const setAt = (k, v) => setPoints(ps => ps.map((x, j) => (j === k ? v : x)))
-  useEffect(() => { localStorage.setItem('eod.ai', ai ? 'on' : 'off') }, [ai])
-
-  const polish = async k => {
-    const raw = (points[k] || '').trim()
-    if (!ai || !raw || busyK !== null || polished.current[k] === raw) return
-    setBusyK(k)
-    try {
-      const { text } = await api('/work-allotments/polish', { method: 'POST', body: { text: raw } })
-      if (text) { setAt(k, text); polished.current[k] = text } else polished.current[k] = raw
-    } catch (x) { polished.current[k] = raw; toast.error(x.message) } finally { setBusyK(null) }
-  }
-
-  const submit = async () => {
-    try { await api(`/work-allotments/${a.id}/projects/${i.project_id}/eod`, { method: 'POST', body: { points: filled } }); toast.success('EOD submitted.'); onDone() }
-    catch (x) { toast.error(x.message) }
-  }
-  return (
-    <Modal title="End of day" sub={`${i.project_name} · what you did today`} onClose={onClose} size="max-w-lg">
-      <div className="p-5 space-y-3">
-        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-surface-2 px-3 py-2">
-          <span className="text-xs text-slate-600 inline-flex items-center gap-1.5"><Sparkles size={14} className="text-violet" />Auto-correct each point into a clear sentence</span>
-          <button type="button" role="switch" aria-checked={ai} onClick={() => setAi(v => !v)}
-            className={`relative inline-flex h-5 w-9 items-center rounded-full transition ${ai ? 'bg-violet-600' : 'bg-slate-300'}`}>
-            <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${ai ? 'translate-x-4' : 'translate-x-0.5'}`} />
-          </button>
-        </div>
-        {points.map((x, k) => (
-          <div key={k} className="flex items-start gap-2">
-            <span className="mt-2.5 text-sm text-slate-400 tabular-nums w-5 text-right">{k + 1}.</span>
-            <div className="flex-1 relative">
-              <textarea rows={2} value={x} autoFocus={k === points.length - 1} maxLength={1000} disabled={busyK === k}
-                onChange={ev => { setAt(k, ev.target.value); setErr('') }} onBlur={() => polish(k)}
-                placeholder="e.g. Finished the approval mail template"
-                className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-indigo-200 disabled:opacity-60" />
-              {busyK === k && <span className="absolute right-2 top-2 text-[11px] text-violet inline-flex items-center gap-1"><span className="w-3 h-3 rounded-full border-2 border-violet-300 border-t-violet-600 animate-spin" />Fixing…</span>}
-            </div>
-            <button type="button" onClick={() => setPoints(ps => (ps.length > 1 ? ps.filter((_, j) => j !== k) : ['']))} className="mt-2 p-1 text-slate-400 hover:text-red-600"><X size={15} /></button>
-          </div>
-        ))}
-        <button type="button" onClick={() => setPoints(ps => [...ps, ''])} className="text-sm font-medium text-indigo-600 hover:underline inline-flex items-center gap-1"><Plus size={14} />Add point</button>
-        {err && <p className="text-xs text-red-600">{err}</p>}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={() => (filled.length ? setConfirm(true) : setErr('Add at least one point.'))}><Send size={14} className="inline -mt-0.5 mr-1" />Submit EOD</Button>
-        </div>
-      </div>
-      {confirm && <ConfirmDialog title="Submit EOD?" message={`${filled.length} point${filled.length === 1 ? '' : 's'} for ${i.project_name}. You won't be able to change it.`} confirmLabel="Submit" tone="warn"
-        onConfirm={submit} onClose={() => setConfirm(false)} />}
-    </Modal>
-  )
+// EOD from My Tasks: the shared EOD form, fixed to this project (tasks pre-filled; Save / Submit / Cancel).
+function EodDialog({ i, onClose, onDone }) {
+  return <EodForm projectId={i.project_id} onClose={onClose} onDone={action => (action === 'submit' ? onDone() : onClose())} />
 }
 
 // Self-allot form (now with priority)

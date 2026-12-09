@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket, Fingerprint, MonitorDown, Building2, Settings, ShieldCheck } from 'lucide-react'
+import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket, Fingerprint, MonitorDown, Building2, Settings, ShieldCheck, ClipboardList } from 'lucide-react'
 import { Modal } from './ui.jsx'
 import UpdateBanner from './UpdateBanner.jsx'
 import { FingerprintSetting } from './Fingerprint.jsx'
@@ -34,6 +34,7 @@ export const makeGroups = (user) => [
       { to: '/leave', label: 'Leave & Permission', icon: CalendarOff, permission: 'leave' },
       { to: '/tickets', label: 'Ticketing System', icon: Ticket, permission: 'tickets' },
       { to: '/work-allotment', label: user?.role === 'admin' ? 'Work Allotment' : 'My Tasks', icon: Briefcase, permission: 'work_allotment' },
+      { to: '/eod', label: 'EOD Reports', icon: ClipboardList, permission: 'work_allotment' },
       { to: '/reimbursements', label: 'Reimbursements', icon: Wallet, permission: 'reimbursements' },
       { to: '/download', label: 'Desktop Agent', icon: MonitorDown, always: true },
     ],

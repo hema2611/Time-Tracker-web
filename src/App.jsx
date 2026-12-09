@@ -18,6 +18,7 @@ import Attendance from './pages/Attendance.jsx'
 import LeavePermission from './pages/LeavePermission.jsx'
 import Reimbursements from './pages/Reimbursements.jsx'
 import WorkAllotment from './pages/WorkAllotment.jsx'
+import Eod from './pages/Eod.jsx'
 import Tickets from './pages/Tickets.jsx'
 import TicketDetail from './pages/TicketDetail.jsx'
 import Download from './pages/Download.jsx'
@@ -87,6 +88,7 @@ export default function App() {
           <Route path="/tickets" element={<Tickets />} />
           <Route path="/tickets/:id" element={<TicketDetail />} />
           {user.role !== 'client' && <Route path="/work-allotment" element={<WorkAllotment />} />}
+          {user.role !== 'client' && <Route path="/eod" element={<Eod />} />}
           {user.role !== 'client' && <Route path="/reimbursements" element={<Reimbursements />} />}
           {user.role !== 'client' && <Route path="/download" element={<Download />} />}
           <Route path="*" element={<Navigate to={home} replace />} />
