@@ -421,12 +421,12 @@ function OfficeNetworks() {
 }
 
 // Live status → status token + label (DESIGN.md §6).
-const LIVE = { working: ['ok', 'Working'], idle: ['idle', 'Idle'], on_break: ['brk', 'On break'], offline: ['off', 'Offline'] }
+const LIVE = { working: ['ok', 'Working'], idle: ['idle', 'Idle'], on_break: ['brk', 'On break'], offline: ['off', 'Logged out'] }
 
 // One person in the team list: who, in → out, progress to 9 h, and anything to check.
 function TeamRow({ p, isToday, active, onOpen, admin = false, onChanged }) {
   const target = p.officeDayMinutes || 480
-  const st = !p.firstIn && p.manual?.in ? ['idle', 'Checked in (phone)'] : !p.hasAgent ? ['none', 'No agent yet'] : !p.firstIn ? ['none', 'Not started'] : isToday && p.status ? LIVE[p.status] : ['ok', 'Worked']
+  const st = !p.firstIn && p.manual?.in ? ['idle', 'Checked in (phone)'] : !p.hasAgent ? ['none', 'No agent yet'] : !p.firstIn ? ['none', 'Not checked in'] : isToday && p.status ? LIVE[p.status] : ['ok', 'Worked']
   // Admins can log a person's computer out straight from the list; it opens the manage modal (no inline expansion).
   const [manage, setManage] = useState(false)
   return (
@@ -441,7 +441,7 @@ function TeamRow({ p, isToday, active, onOpen, admin = false, onChanged }) {
           </div>
         </div>
         <div className="min-w-0">
-          <div className="font-mono font-light text-[13px] text-fg whitespace-nowrap">{p.official?.start ? <>{time(p.official.start)} → {isToday && p.stillWorking ? 'now' : time(p.official.end)}</> : 'Not started'}</div>
+          <div className="font-mono font-light text-[13px] text-fg whitespace-nowrap">{p.official?.start ? <>{time(p.official.start)} → {isToday && p.stillWorking ? 'now' : time(p.official.end)}</> : 'Not checked in'}</div>
           {p.location?.in?.place && <div className="text-xs text-fg-3 truncate">{p.location.in.label || p.location.in.place}</div>}
           {p.manual?.in && <div className="text-xs text-fg-3 truncate flex items-center gap-1" title={p.manual.notAtDeskMinutes ? `Checked in, not at desk ${hm(p.manual.notAtDeskMinutes)}` : undefined}>
             <Smartphone size={11} strokeWidth={1.5} />Phone {time(p.manual.in.at)}{p.manual.out ? ` → ${time(p.manual.out.at)}` : ''}
@@ -645,7 +645,7 @@ function DayDetail({ data, lead, isToday, hideRing = false, admin = false, onCha
       <div className="flex flex-col sm:flex-row sm:items-center gap-6 my-5">
         {!hideRing && <DayRing d={d} />}
         <div className="min-w-0 space-y-3">
-          <div className="font-display font-light text-[28px] text-fg">{d.official?.start ? <>{time(d.official.start)} → {isToday && d.stillWorking && d.official?.endBy !== 'phone' ? 'now' : time(d.official.end)}</> : <span className="text-fg-3">Not started</span>}</div>
+          <div className="font-display font-light text-[28px] text-fg">{d.official?.start ? <>{time(d.official.start)} → {isToday && d.stillWorking && d.official?.endBy !== 'phone' ? 'now' : time(d.official.end)}</> : <span className="text-fg-3">Not checked in</span>}</div>
           <ManualLine m={d.manual} />
           {d.location?.in && (
             <Chip title={placeLine(d.location.in)}>
@@ -734,7 +734,7 @@ function Kpis({ people, isToday }) {
   const n = s => started.filter(p => p.status === s).length
   const avg = started.length ? Math.round(started.reduce((s, p) => s + p.workMinutes, 0) / started.length) : null
   const list = isToday
-    ? [['Present', n('working'), 'ok'], ['Away', n('on_break') + n('idle'), 'away'], ['Not started', people.length - started.length, 'none'], ['Offline', n('offline'), 'off'], ['Avg. hours', hm(avg)]]
+    ? [['Working', n('working'), 'ok'], ['Idle / Break', n('on_break') + n('idle'), 'idle'], ['Not checked in', people.length - started.length, 'none'], ['Logged out', n('offline'), 'off'], ['Avg. hours', hm(avg)]]
     : [['Worked', started.length, 'ok'], ['Did not work', people.length - started.length, 'none'], ['Avg. hours', hm(avg)]]
   return (
     <div className={`grid grid-cols-2 gap-3 mb-5 ${isToday ? 'md:grid-cols-5' : 'md:grid-cols-3'}`}>
