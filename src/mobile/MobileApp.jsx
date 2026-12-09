@@ -17,6 +17,7 @@ import HolidayCalendar from '../pages/HolidayCalendar.jsx'
 import Events from '../pages/Events.jsx'
 import Reimbursements from '../pages/Reimbursements.jsx'
 import WorkAllotment from '../pages/WorkAllotment.jsx'
+import AllotWork from '../pages/AllotWork.jsx'
 import Download from '../pages/Download.jsx'
 import { useAuth } from '../auth.jsx'
 import { ThemeToggle } from '../lib/theme.jsx'
@@ -161,6 +162,7 @@ export default function MobileApp() {
             {staff && <Route path="/holiday-calendar" element={<Framed><HolidayCalendar /></Framed>} />}
             {staff && <Route path="/events" element={<Framed><Events /></Framed>} />}
             {staff && <Route path="/work-allotment" element={<Framed><WorkAllotment /></Framed>} />}
+            {staff && <Route path="/allot-work" element={<Framed><AllotWork /></Framed>} />}
             {staff && <Route path="/reimbursements" element={<Framed><Reimbursements /></Framed>} />}
             {staff && <Route path="/download" element={<Framed><Download /></Framed>} />}
             <Route path="*" element={<Navigate to="/home" replace />} />

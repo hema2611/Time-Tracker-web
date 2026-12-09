@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket, Fingerprint, MonitorDown, Building2, Settings, ShieldCheck, ClipboardList } from 'lucide-react'
+import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket, Fingerprint, MonitorDown, Building2, Settings, ShieldCheck, ClipboardList, ListPlus } from 'lucide-react'
 import { Modal } from './ui.jsx'
 import UpdateBanner from './UpdateBanner.jsx'
 import { FingerprintSetting } from './Fingerprint.jsx'
@@ -33,7 +33,8 @@ export const makeGroups = (user) => [
       { to: '/attendance', label: 'Attendance', icon: Clock, permission: 'attendance' },
       { to: '/leave', label: 'Leave & Permission', icon: CalendarOff, permission: 'leave' },
       { to: '/tickets', label: 'Ticketing System', icon: Ticket, permission: 'tickets' },
-      { to: '/work-allotment', label: user?.role === 'admin' ? 'Work Allotment' : 'My Tasks', icon: Briefcase, permission: 'work_allotment' },
+      { to: '/work-allotment', label: 'My Tasks', icon: Briefcase, permission: 'work_allotment' },
+      { to: '/allot-work', label: 'Work Allotment', icon: ListPlus, permission: 'work_allotment', action: 'create' },
       { to: '/eod', label: 'EOD Reports', icon: ClipboardList, permission: 'work_allotment' },
       { to: '/reimbursements', label: 'Reimbursements', icon: Wallet, permission: 'reimbursements' },
       { to: '/download', label: 'Desktop Agent', icon: MonitorDown, always: true },
@@ -79,7 +80,7 @@ export default function Layout() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('nav.collapsed') === 'true')
   useEffect(() => { api('/permissions/me').then(setPermissions).catch(() => setPermissions({ modules: {} })) }, [user?.id])
   const groups = makeGroups(user)
-    .map(g => ({ ...g, items: g.items.filter(i => (user.role !== 'client' || i.permission === 'tickets') && (i.adminOnly ? user.role === 'admin' : (i.always || permissions?.modules?.[i.permission]?.view))) }))
+    .map(g => ({ ...g, items: g.items.filter(i => (user.role !== 'client' || i.permission === 'tickets') && (i.adminOnly ? user.role === 'admin' : (i.always || permissions?.modules?.[i.permission]?.[i.action || 'view']))) }))
     .filter(g => g.items.length)
 
   // Which groups are expanded; remembered on this computer. Default: all open.
@@ -268,7 +269,7 @@ function MobileTabs({ groups, pathname, user, logout }) {
   const all = groups.flatMap(g => g.items)
   const tabs = TAB_ORDER.map(t => all.find(i => i.to === t)).filter(Boolean).slice(0, 4)
   const rest = groups.map(g => ({ ...g, items: g.items.filter(i => !tabs.includes(i)) })).filter(g => g.items.length)
-  const short = { 'Leave & Permission': 'Leave', 'Ticketing System': 'Tickets', 'Work Allotment': 'Work', 'My Tasks': 'Tasks', 'Reimbursements': 'Claims' }
+  const short = { 'Leave & Permission': 'Leave', 'Ticketing System': 'Tickets', 'Work Allotment': 'Allot', 'My Tasks': 'Tasks', 'Reimbursements': 'Claims' }
   const moreActive = rest.some(g => g.items.some(i => pathname.startsWith(i.to)))
   const tab = 'flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[56px] text-[11px] font-medium transition'
   return (

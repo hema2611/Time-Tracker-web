@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth.jsx'
 import { Link } from 'react-router-dom'
 import {
@@ -12,6 +12,7 @@ import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Input, Modal, ConfirmDialog, Dropdown, MultiSelect, Avatar, DatePicker } from '../components/ui.jsx'
 import { EodForm } from '../components/EodForm.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
+import AllotWorkForm from '../components/AllotWorkForm.jsx'
 
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const blankItem = () => ({ key: Math.random().toString(36).slice(2), project_id: '', employee_ids: [], works: [{ text: '', priority: null }] })
@@ -33,18 +34,17 @@ const CarryBadge = ({ date }) => (
   </span>
 )
 
+// My Tasks (/work-allotment): everyone, admins included, sees their own tasks here.
+// The allotted-work list for allotters lives on the Work Allotment page (/allot-work, AdminView below).
 export default function WorkAllotment() {
   const { user } = useAuth()
-  const manager = user?.role === 'admin'
-
-  if (manager) return <AdminView user={user} />
   return <MyTasksView user={user} />
 }
 
 // ============================================================
 // ADMIN VIEW (Work Allotment)
 // ============================================================
-function AdminView({ user }) {
+export function AdminView({ user }) {
   const [perms, setPerms] = useState({ view: true, create: false, edit: false })
   const [departments, setDepartments] = useState({}) // { id: name }
   const [scope, setScope] = useState('all')
@@ -55,6 +55,15 @@ function AdminView({ user }) {
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(null)
   const [confirming, setConfirming] = useState(null)
+  // Undo for a just-saved allotment (shown for a few seconds).
+  const [undo, setUndo] = useState(null)
+  const undoTimer = useRef(null)
+  useEffect(() => () => clearTimeout(undoTimer.current), [])
+  const showUndo = r => { setUndo(r); clearTimeout(undoTimer.current); undoTimer.current = setTimeout(() => setUndo(null), 8000) }
+  const undoNow = async () => {
+    const id = undo?.id; setUndo(null); clearTimeout(undoTimer.current)
+    try { await api(`/work-allotments/${id}`, { method: 'DELETE' }); toast.success('Allotment undone.'); load() } catch (e) { toast.error(e.message) }
+  }
 
   useEffect(() => { api('/permissions/me').then(p => setPerms(p.modules?.work_allotment || {})).catch(() => {}) }, [])
 
@@ -65,7 +74,7 @@ function AdminView({ user }) {
   }
   useEffect(() => { load() }, [date, dept, scope])
 
-  const edit = a => setEditing({ id: a.id, department_id: a.department_id, items: a.items.map(i => ({ key: String(i.id), project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works.length ? i.works : [{ text: '', priority: null }] })) })
+  const edit = a => setEditing({ id: a.id, department_id: a.department_id, items: a.items.map(i => ({ project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works })) })
   const removeFrom = (a, item, person) => {
     const items = a.items.map(i => (i.id === item.id ? { ...i, employees: i.employees.filter(e => e.id !== person.id) } : i)).filter(i => i.employees.length)
     setConfirming({
@@ -126,8 +135,8 @@ function AdminView({ user }) {
 
   return (
     <div>
-      <PageHeader title="Work Allotment" sub="Assign works on projects to employees, department by department."
-        actions={perms.create && <Button variant="primary" onClick={() => setEditing({ department_id: '', items: [blankItem()] })}><Plus size={16} className="inline -mt-0.5 mr-1" />Allot work</Button>} />
+      <PageHeader title="Work Allotment" sub="Work allotted on projects, by employee."
+        actions={perms.create && <Button variant="primary" onClick={() => setEditing({ id: null })}><Plus size={16} className="inline -mt-0.5 mr-1" />Allot work</Button>} />
 
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <DatePicker className="w-52" value={date} onChange={v => setDate(v || todayISO())} />
@@ -146,7 +155,14 @@ function AdminView({ user }) {
           </Card>
         ) : <ByEmployee rows={visibleRows} departments={departments} onEdit={edit} onRemove={removeFrom} me={user} onChanged={load} />}
 
-      {editing && <AllotForm item={editing} departments={departments} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
+      {editing && <AllotWorkForm item={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={r => { const isNew = !editing.id; setEditing(null); load(); if (isNew) showUndo(r) }} />}
+      {undo && (
+        <div role="status" className="fixed left-1/2 -translate-x-1/2 bottom-24 md:bottom-7 z-50 flex items-center gap-4 rounded-2xl border border-line bg-surface px-4 py-3 text-sm shadow-xl">
+          <span className="w-2 h-2 rounded-full bg-ok" />
+          <span className="text-fg">Allotted {undo.projects} project{undo.projects === 1 ? '' : 's'} to {undo.people} {undo.people === 1 ? 'person' : 'people'}{undo.works ? ` with ${undo.works} task${undo.works === 1 ? '' : 's'}` : ''}.</span>
+          <button onClick={undoNow} className="font-medium text-violet hover:underline">Undo</button>
+        </div>
+      )}
       {confirming && <ConfirmDialog {...confirming} onClose={() => setConfirming(null)} />}
     </div>
   )
@@ -221,7 +237,7 @@ function MyTasksView({ user }) {
           <div className="space-y-4">
             {projectGroups.map(proj => (
               <ProjectCard key={proj.project_id} proj={proj} fetchedAt={fetchedAt} onChanged={load}
-                onEditWorks={proj.item_id ? () => setEditWorksFor({ aid: proj.allotment_id, pid: proj.project_id, item_id: proj.item_id, project_name: proj.project_name, works: proj.works }) : null} />
+                onEditWorks={proj.item_id && proj.is_today ? () => setEditWorksFor({ aid: proj.allotment_id, pid: proj.project_id, item_id: proj.item_id, project_name: proj.project_name, works: proj.works.filter(w => w.self_added) }) : null} />
             ))}
 
             {data.orphan_tickets?.length > 0 && (
@@ -274,6 +290,19 @@ function ProjectCard({ proj, fetchedAt, onChanged, onEditWorks }) {
 
       {expanded && (
         <div>
+          {/* Project allotted today with no tasks yet: the person adds their own */}
+          {!hasToday && proj.is_today && (
+            <div className="px-4 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100">
+              <span className="text-sm text-slate-500">No tasks on this project yet. Add what you'll work on.</span>
+              <div className="flex items-center gap-3">
+                {onEditWorks && <Button size="sm" variant="primary" onClick={onEditWorks}><Plus size={13} className="inline -mt-0.5 mr-1" />Add task</Button>}
+                {proj.eod_submitted
+                  ? <span className="text-xs text-green-600 inline-flex items-center gap-1"><ClipboardCheck size={12} />EOD submitted</span>
+                  : <button onClick={() => setEodOpen(true)} className="text-xs text-green-700 hover:underline inline-flex items-center gap-1"><ClipboardCheck size={12} />Submit EOD</button>}
+              </div>
+            </div>
+          )}
+
           {/* TODAY's tasks */}
           {hasToday && (
             <div>
@@ -286,7 +315,7 @@ function ProjectCard({ proj, fetchedAt, onChanged, onEditWorks }) {
                   )}
                   {onEditWorks && (
                     <button onClick={onEditWorks} className="text-xs text-indigo-600 hover:underline inline-flex items-center gap-1">
-                      <Pencil size={12} />Edit tasks
+                      <Plus size={12} />My tasks
                     </button>
                   )}
                 </div>
@@ -544,19 +573,19 @@ function OverdueTaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
 
 // ---- Edit Works Modal (non-admin edits their own works) ----
 function EditWorksModal({ aid, pid, item_id, project_name, works: initWorks, onClose, onSaved }) {
-  const [works, setWorks] = useState(() => initWorks.map(w => ({ ...w, key: w.id || Math.random().toString(36).slice(2) })))
+  const [works, setWorks] = useState(() => initWorks.length ? initWorks.map(w => ({ ...w, key: w.id || Math.random().toString(36).slice(2) })) : [{ key: 'new', text: '', priority: null }])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const newId = () => Math.random().toString(36).slice(2, 8)
 
   const set = (k, field, val) => setWorks(ws => ws.map(w => (w.key === k ? { ...w, [field]: val } : w)))
   const add = () => setWorks(ws => [...ws, { key: newId(), id: newId(), text: '', priority: null }])
-  const remove = k => setWorks(ws => ws.length > 1 ? ws.filter(w => w.key !== k) : ws)
+  const remove = k => setWorks(ws => ws.length > 1 ? ws.filter(w => w.key !== k) : [{ key: 'new', text: '', priority: null }])
 
   const submit = async e => {
     e.preventDefault()
     const filled = works.filter(w => w.text.trim())
-    if (!filled.length) { setErr('Add at least one task.'); return }
+    if (!filled.length && !initWorks.length) { setErr('Add at least one task.'); return }
     setBusy(true)
     try {
       await api(`/work-allotments/items/${item_id}/works`, { method: 'PUT', body: { works: filled.map(w => ({ id: w.id, text: w.text, priority: w.priority })) } })
@@ -565,7 +594,7 @@ function EditWorksModal({ aid, pid, item_id, project_name, works: initWorks, onC
   }
 
   return (
-    <Modal title={`Edit tasks — ${project_name}`} sub="Add, remove or edit your tasks and priorities." onClose={onClose} size="max-w-lg">
+    <Modal title={`My tasks — ${project_name}`} sub="Add your own tasks on this project. Tasks given to you by the allotter stay as they are." onClose={onClose} size="max-w-lg">
       <form onSubmit={submit} noValidate className="p-5 space-y-3">
         {works.map((w, i) => w.completed ? (
           <div key={w.key} className="flex items-start gap-2">
@@ -602,169 +631,6 @@ function EditWorksModal({ aid, pid, item_id, project_name, works: initWorks, onC
 // ============================================================
 // ADMIN: AllotForm, ByEmployee, ByProject, ProjectWork
 // ============================================================
-function AllotForm({ item, onClose, onSaved }) {
-  const [dept, setDept] = useState(item.department_id ? String(item.department_id) : '')
-  const [items, setItems] = useState(item.items)
-  const [opts, setOpts] = useState({ projects: [], employees: [], departments: [] })
-  const [errors, setErrors] = useState({})
-  const [busy, setBusy] = useState(false)
-
-  const loadOpts = () => api('/work-allotments/options').then(setOpts).catch(e => toast.error(e.message))
-  useEffect(() => { loadOpts() }, [])
-  const qa = useQuickAdd()
-
-  const clear = k => setErrors(e => (e[k] ? { ...e, [k]: undefined } : e))
-  const setItem = (idx, k, v) => { setItems(list => list.map((it, i) => (i === idx ? { ...it, [k]: v } : it))); clear(`${idx}.${k}`) }
-  const setWork = (idx, j, field, val) => setItem(idx, 'works', items[idx].works.map((w, k) => (k === j ? (typeof w === 'string' ? { text: val, priority: null } : { ...w, [field]: val }) : w)))
-  const addWork = idx => setItem(idx, 'works', [...items[idx].works, { text: '', priority: null }])
-  const removeWork = (idx, j) => setItem(idx, 'works', items[idx].works.length > 1 ? items[idx].works.filter((_, k) => k !== j) : [{ text: '', priority: null }])
-
-  const projectOptions = idx => {
-    const taken = new Set(items.filter((_, i) => i !== idx).map(i => String(i.project_id)).filter(Boolean))
-    return opts.projects.filter(p => !taken.has(String(p.id))).map(p => ({ value: p.id, label: p.client_name ? `${p.name} · ${p.client_name}` : p.name }))
-  }
-  // Only the chosen department's people (every role in it); someone already picked stays listed.
-  const employeeOptions = idx => opts.employees
-    .filter(e => (dept && String(e.department_id) === String(dept)) || items[idx].employee_ids.map(String).includes(String(e.id)))
-    .map(e => ({ value: e.id, label: `${e.name}${e.emp_no ? ` (${e.emp_no})` : ''}${e.role_name ? ` · ${e.role_name}` : ''}` }))
-  // A new department: drop the people who are not in it.
-  const pickDept = v => {
-    setDept(v); clear('department_id')
-    const inDept = new Set(opts.employees.filter(e => String(e.department_id) === String(v)).map(e => String(e.id)))
-    setItems(list => list.map(it => ({ ...it, employee_ids: it.employee_ids.filter(id => inDept.has(String(id))) })))
-  }
-
-  const submit = async e => {
-    e.preventDefault()
-    const errs = {}
-    if (!dept) errs.department_id = 'Select a department.'
-    items.forEach((it, i) => {
-      if (!it.project_id) errs[`${i}.project_id`] = 'Pick a project.'
-      if (!it.employee_ids.length) errs[`${i}.employee_ids`] = 'Pick at least one employee.'
-      if (!it.works.some(w => (typeof w === 'string' ? w : w.text).trim())) errs[`${i}.works`] = 'Enter at least one work.'
-      it.works.forEach((w, j) => {
-        const wo = typeof w === 'string' ? { text: w, priority: null } : w
-        if (wo.text.trim() && !wo.priority) errs[`${i}.work.${j}.priority`] = 'Set a priority for this work.'
-      })
-    })
-    if (Object.keys(errs).length) { setErrors(errs); toast.error('Fill in the highlighted fields.'); return }
-    setBusy(true)
-    const body = { department_id: Number(dept), items: items.map(it => ({ project_id: Number(it.project_id), employee_ids: it.employee_ids.map(Number), works: it.works.map(w => typeof w === 'string' ? { text: w, priority: null } : w).filter(w => w.text.trim()) })) }
-    try {
-      if (item.id) { await api(`/work-allotments/${item.id}`, { method: 'PUT', body }); toast.success('Allotment updated.') }
-      else { await api('/work-allotments', { method: 'POST', body }); toast.success('Work allotted.') }
-      onSaved()
-    } catch (x) { setBusy(false); toast.error(x.message) }
-  }
-
-  const allTaken = opts.projects.length > 0 && items.length >= opts.projects.length
-  const [copying, setCopying] = useState(false)
-  const copyYesterday = async () => {
-    setCopying(true)
-    try {
-      for (let back = 1; back <= 7; back++) {
-        const d = new Date(); d.setDate(d.getDate() - back)
-        const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-        const { allotments } = await api(`/work-allotments?date=${day}${dept ? `&department_id=${dept}` : ''}`)
-        if (!allotments?.length) continue
-        const seen = new Set(), copied = []
-        for (const a of allotments) for (const i of a.items) {
-          if (seen.has(i.project_id)) continue
-          seen.add(i.project_id)
-          copied.push({ key: Math.random().toString(36).slice(2), project_id: i.project_id, employee_ids: i.employees.map(e => e.id), works: i.works.length ? [...i.works] : [{ text: '', priority: null }] })
-        }
-        if (!copied.length) continue
-        if (!dept && allotments[0].department_id) setDept(String(allotments[0].department_id))
-        setItems(copied); setErrors({})
-        toast.success(back === 1 ? `Copied yesterday's allotment (${copied.length} project${copied.length === 1 ? '' : 's'}).` : `Copied from ${fmtDate(day)}.`)
-        return
-      }
-      toast.error('No allotment found in the last 7 days to copy.')
-    } catch (x) { toast.error(x.message) } finally { setCopying(false) }
-  }
-
-  return (
-    <Modal title={item.id ? 'Edit allotment' : 'Allot work'} sub="Pick the department, project, employees and works. Add more projects below." onClose={onClose} size="max-w-3xl">
-      <form onSubmit={submit} noValidate className="p-5 space-y-4">
-        {!item.id && (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2.5">
-            <span className="text-sm text-slate-600">Clone yesterday's allotment, then change only what's different.</span>
-            <Button type="button" onClick={copyYesterday} disabled={copying}><Copy size={14} className="inline -mt-0.5 mr-1" />{copying ? 'Cloning…' : 'Clone yesterday'}</Button>
-          </div>
-        )}
-        <Dropdown label="Department" required value={dept} error={errors.department_id} onChange={pickDept} placeholder="Select department"
-          options={opts.departments.map(d => ({ value: String(d.id), label: d.name }))} />
-
-        {items.map((it, idx) => (
-          <div key={it.key} className="rounded-xl border border-slate-200 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Project {idx + 1}</span>
-              {items.length > 1 && (
-                <button type="button" onClick={() => setItems(list => list.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-red-600 p-1 text-sm inline-flex items-center gap-1">
-                  <Trash2 size={14} />Remove project
-                </button>
-              )}
-            </div>
-            <div className="grid sm:grid-cols-2 gap-3">
-              <Dropdown label="Project" required value={it.project_id} error={errors[`${idx}.project_id`]} onChange={v => setItem(idx, 'project_id', v)}
-                placeholder={opts.projects.length ? 'Select a project' : 'No active projects'} options={projectOptions(idx)}
-                {...qa.props('project', async id => { await loadOpts(); setItem(idx, 'project_id', id) })} />
-              <MultiSelect label="Employees" req value={it.employee_ids} error={errors[`${idx}.employee_ids`]} onChange={v => setItem(idx, 'employee_ids', v)}
-                placeholder={dept ? 'Select employees' : 'Select department first'} options={employeeOptions(idx)}
-                {...qa.props('employee', async id => { await loadOpts(); setItem(idx, 'employee_ids', [...it.employee_ids, id]) })} />
-            </div>
-            <div>
-              <span className="block text-xs font-medium text-slate-600 mb-1">Works<span className="text-red-500"> *</span> <span className="font-normal text-slate-400">· each work needs a priority</span></span>
-              <div className="space-y-2">
-                {it.works.map((w, j) => {
-                  const wObj = typeof w === 'string' ? { text: w, priority: null } : w
-                  const prioErr = errors[`${idx}.work.${j}.priority`]
-                  if (wObj.completed) return (
-                    <div key={j} className="flex items-start gap-2">
-                      <span className="text-xs text-slate-400 w-5 text-right tabular-nums mt-2.5">{j + 1}.</span>
-                      <div className="flex-1 flex items-center gap-2 rounded-xl border border-slate-200 bg-surface-2 px-3 py-2">
-                        <CheckCircle2 size={15} className="text-green-600 shrink-0" />
-                        <span className="flex-1 min-w-0 text-sm text-slate-500">{wObj.text}</span>
-                        <span className="text-[11px] font-medium text-green-600 shrink-0">Completed · locked</span>
-                      </div>
-                    </div>
-                  )
-                  return (
-                    <div key={j} className="flex items-start gap-2">
-                      <span className="text-xs text-slate-400 w-5 text-right tabular-nums mt-2.5">{j + 1}.</span>
-                      <div className="flex-1 space-y-1">
-                        <Input value={wObj.text} onChange={e => setWork(idx, j, 'text', e.target.value)} maxLength={500}
-                          placeholder={j === 0 ? 'e.g. Build the login screen' : 'Another work'} aria-label={`Work ${j + 1}`}
-                          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addWork(idx) } }} />
-                        <Dropdown value={wObj.priority || ''} error={prioErr}
-                          onChange={v => { setWork(idx, j, 'priority', v || null); clear(`${idx}.work.${j}.priority`) }} placeholder="Select priority *"
-                          options={[{ value: 'high', label: '🔴 High' }, { value: 'medium', label: '🟡 Medium' }, { value: 'low', label: '🟢 Low' }]} />
-                      </div>
-                      <button type="button" onClick={() => removeWork(idx, j)} className="text-slate-400 hover:text-red-600 p-1 mt-1" aria-label={`Remove work ${j + 1}`}><X size={15} /></button>
-                    </div>
-                  )
-                })}
-              </div>
-              {errors[`${idx}.works`] && <span className="block text-xs text-red-600 mt-1">{errors[`${idx}.works`]}</span>}
-              <button type="button" onClick={() => addWork(idx)} className="mt-2 text-sm font-medium text-indigo-600 hover:underline inline-flex items-center gap-1"><Plus size={14} />Add work</button>
-            </div>
-          </div>
-        ))}
-
-        <button type="button" onClick={() => setItems(list => [...list, blankItem()])} disabled={allTaken}
-          className="w-full rounded-xl border-2 border-dashed border-slate-200 py-3 text-sm font-medium text-indigo-600 hover:border-indigo-300 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5">
-          <Plus size={16} />{allTaken ? 'Every project is already added' : 'Add another project'}
-        </button>
-        <div className="flex justify-end gap-2 pt-1">
-          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : item.id ? 'Save changes' : 'Allot work'}</Button>
-        </div>
-      </form>
-      {qa.node}
-    </Modal>
-  )
-}
-
 // One day's allotment for a project: a collapsed summary row that expands to the full detail.
 function DateEntry({ a, i, employees, departments, me, onEdit, onRemove, onChanged, showNames }) {
   const [open, setOpen] = useState(false)
