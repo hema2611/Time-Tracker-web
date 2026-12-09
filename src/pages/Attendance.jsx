@@ -10,9 +10,8 @@ import AgentStatus, { AGENT_CODES } from '../components/AgentStatus.jsx'
 
 // Attendance (DESIGN.md §8, design/tracker-light-prototype.html). Hours and breaks come from the desktop agent.
 const KIND = {
-  // Status colours (DESIGN.md §6): at desk ok, away work away, idle idle, break brk, offline off.
+  // Status colours (DESIGN.md §6): at desk ok, idle idle, break brk, offline off.
   work: { bar: 'bg-ok', tone: 'ok', label: 'At desk' },
-  away_work: { bar: 'bg-away', tone: 'away', label: 'Work off desk' },
   idle: { bar: 'bg-idle', tone: 'idle', label: 'Idle' },
   break: { bar: 'bg-brk', tone: 'brk', label: 'Break' },
   offline: { bar: 'bg-off', tone: 'off', label: 'Offline' },
@@ -21,7 +20,7 @@ const KIND = {
 }
 
 const time = s => s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : '–'
-// Time away: breaks, offline time, and work away from the desk (a meeting the person told the agent about).
+// Time away: breaks, idle and offline time.
 const away = p => p.kind !== 'work'
 const unpTitle = list => (list || []).map(u => `${u.label} ${hm(u.minutes)}${u.duringWorkMinutes ? ` (${hm(u.duringWorkMinutes)} while working)` : ''}`).join('\n')
 // Check-in / check-out place, from whatever the agent could get (office network, Wi-Fi name, exact place).
@@ -74,7 +73,7 @@ function DayBar({ pieces, lastSeen, gaps = [] }) {
   const seen = lastSeen && Date.parse(lastSeen)
   // A silent stretch already explained by a break or off-desk reason (e.g. lunch) is shown as that, not as "not tracked":
   // only the unexplained parts get the stripes.
-  const explained = pieces.filter(p => p.kind === 'break' || p.kind === 'away_work').map(p => [Date.parse(p.start), Date.parse(p.end)])
+  const explained = pieces.filter(p => p.kind === 'break' || (p.kind === 'work' && p.reason)).map(p => [Date.parse(p.start), Date.parse(p.end)])
   gaps = gaps.flatMap(g => {
     let parts = [[g.from, g.to]]
     for (const [a, b] of explained) parts = parts.flatMap(([x, y]) => b <= x || a >= y ? [[x, y]] : [[x, Math.min(a, y)], [Math.max(b, x), y]].filter(([u, v]) => v - u > 60000))
@@ -137,7 +136,7 @@ const EXT = { on: ['ok', 'Extension on'], off: ['late', 'Extension off'], other:
 // Where the day's time went: one proportional bar and short "● Label 1h 15m" chips. Zero values fade out.
 function TimeSplit({ d }) {
   const parts = [
-    { key: 'desk', label: 'At desk', min: d.deskWorkMinutes, bar: 'bg-ok',
+    { key: 'desk', label: 'At desk', min: d.workMinutes, bar: 'bg-ok',
       tip: 'Working at the computer' },
     { key: 'idle', label: 'Idle', min: d.idleMinutes, bar: 'bg-idle', tip: 'PC on, no activity', warn: d.idleMinutes > 60 },
     { key: 'break', label: 'Breaks', min: d.breakMinutes, bar: 'bg-brk', tip: 'Locked or away', warn: d.breakMinutes > 90 },
@@ -269,7 +268,7 @@ function MonthView({ tabs }) {
                   <td className="font-medium">{p.name}</td>
                   <td className="tabular-nums">{p.daysWorked}</td>
                   <td className="tabular-nums">{hm(p.workMinutes)}</td>
-                  <td className="tabular-nums">{hm(p.deskWorkMinutes)}</td>
+                  <td className="tabular-nums">{hm(p.workMinutes)}</td>
                   <td className="tabular-nums">{hm(p.idleMinutes)}</td>
                   <td className="tabular-nums">{hm(p.breakMinutes)}</td>
                   <td className={`tabular-nums ${p.offlineMinutes ? 'text-amber-600' : ''}`}>{hm(p.offlineMinutes)}</td>
@@ -285,7 +284,7 @@ function MonthView({ tabs }) {
                     <td className="pl-8 text-fg-2">{new Date(`${r.date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</td>
                     <td className="text-fg-3 tabular-nums">{r.login || '–'} – {r.logout || '–'}</td>
                     <td className="tabular-nums">{hm(r.workMinutes)}</td>
-                    <td className="tabular-nums">{hm(r.deskWorkMinutes)}</td>
+                    <td className="tabular-nums">{hm(r.workMinutes)}</td>
                     <td className="tabular-nums">{hm(r.idleMinutes)}</td>
                     <td className="tabular-nums">{hm(r.breakMinutes)}</td>
                     <td className={`tabular-nums ${r.offlineMinutes ? 'text-amber-600' : ''}`}>{hm(r.offlineMinutes)}</td>
@@ -684,8 +683,7 @@ function DayDetail({ data, lead, isToday, hideRing = false, admin = false, onCha
           <ul className="divide-y divide-line">
             {d.pieces.filter(away).map((p, i) => (
               <li key={i} className="flex flex-wrap justify-between gap-3 px-5 py-3 text-sm">
-                <span className="flex items-center gap-2 text-fg"><StatusDot tone={KIND[p.kind].tone} />{p.reason || KIND[p.kind].label}
-                  {p.kind === 'away_work' && <Chip className="!py-0.5">counted as work</Chip>}</span>
+                <span className="flex items-center gap-2 text-fg"><StatusDot tone={KIND[p.kind].tone} />{p.reason || KIND[p.kind].label}</span>
                 <span className="font-mono font-light text-[13px] text-fg-2">{time(p.start)} – {time(p.end)} · {hm(Math.round((Date.parse(p.end) - Date.parse(p.start)) / 60000))}</span>
               </li>
             ))}

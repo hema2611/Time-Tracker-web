@@ -54,9 +54,9 @@ export function Overview({ rows, today, fill = false }) {
   // Points: { label, title, minutes }, plus the target line for one point (8h day, 40h week).
   const { points, target } = useMemo(() => {
     if (range === 'day') {
-      // Shift hours 9 → 18 (stretched if work started earlier / went later). Worked = at desk + away work.
+      // Shift hours 9 → 18 (stretched if work started earlier / went later). Worked = at desk.
       const day0 = new Date(y, m - 1, dToday), now = Date.now()
-      const work = (pieces || []).filter(p => p.kind === 'work' || p.kind === 'away_work').map(p => [Date.parse(p.start), Date.parse(p.end)])
+      const work = (pieces || []).filter(p => p.kind === 'work').map(p => [Date.parse(p.start), Date.parse(p.end)])
       const hrs = work.flatMap(([a, b]) => [new Date(a).getHours(), new Date(b - 1).getHours()])
       const from = Math.min(9, ...hrs), to = Math.max(18, ...hrs)
       const pts = []
@@ -158,7 +158,7 @@ function DayCard({ r, i }) {
           <div className="h-full rounded-full grad-brand" style={{ width: `${Math.min(1, r.workMinutes / TARGET) * 100}%` }} />
         </div>
         <div className="mt-1.5 flex items-center gap-3 text-[11px] text-fg-3 tabular-nums whitespace-nowrap">
-          <span>Desk {hm(r.deskWorkMinutes)}</span><span>Break {hm(r.breakMinutes)}</span>
+          <span>Desk {hm(r.workMinutes)}</span><span>Break {hm(r.breakMinutes)}</span>
           {r.checks ? <span title="To review" className="ml-auto inline-flex items-center gap-1 text-brk"><ShieldAlert size={12} />{r.checks}</span> : null}
         </div>
       </div>
@@ -185,7 +185,7 @@ export function useMyDays() {
 // Today's four gradient cards. `grid` lays them out in a row (web); otherwise they scroll sideways (phone).
 export function TodayCards({ t, grid = false }) {
   const cards = [
-    { key: 'desk', icon: Monitor, title: 'At desk', min: t?.deskWorkMinutes, of: TARGET, tone: 'ok' },
+    { key: 'desk', icon: Monitor, title: 'At desk', min: t?.workMinutes, of: TARGET, tone: 'ok' },
     { key: 'break', icon: Coffee, title: 'Breaks', min: t?.breakMinutes, of: 60, tone: 'brk' },
     { key: 'idle', icon: Moon, title: 'Idle', min: t?.idleMinutes, of: 60, tone: 'idle' },
   ]

@@ -13,7 +13,7 @@ const time = s => s ? new Date(s).toLocaleTimeString([], { hour: 'numeric', minu
 const iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
 // Status colours come from theme.css (--t-*), the same as the legend everywhere else.
 const KIND = {
-  work: ['--t-ok', 'At desk'], away_work: ['--t-away', 'Away work'], idle: ['--t-idle', 'Idle'],
+  work: ['--t-ok', 'At desk'], idle: ['--t-idle', 'Idle'],
   break: ['--t-brk', 'Break'], offline: ['--t-off', 'Offline'], checked_in: ['--t-fg-3', 'Checked in, not at desk'],
 }
 const c = v => `var(${v})`
@@ -60,7 +60,7 @@ function Hero({ d, isToday, checkedOut }) {
   const place = d.location?.in
   const placeText = place && (place.place ? (place.label ? `${place.place} · ${place.label}` : place.place) : place.wifi ? `Wi-Fi ${place.wifi}` : null)
   const stats = [
-    ['--t-ok', 'At desk', d.deskWorkMinutes],
+    ['--t-ok', 'At desk', d.workMinutes],
     ['--t-brk', 'Breaks', d.breakMinutes],
     ['--t-idle', 'Idle', d.idleMinutes],
   ]
@@ -119,10 +119,9 @@ function Timeline({ pieces, isToday }) {
   )
 }
 
-// Time away from the desk, in sections: work away (counts as work) and breaks are always shown,
+// Time away from the desk, in sections: breaks are always shown,
 // idle / checked out / PC off only when there is some. Each section groups by reason; open a group to see each stretch.
 const SECTIONS = [
-  { key: 'away', title: 'Work away from desk', note: 'counts as work', always: true, has: p => p.kind === 'away_work' },
   { key: 'break', title: 'Breaks', always: true, has: p => p.kind === 'break' },
   { key: 'other', title: 'Idle & not tracked', has: p => p.kind === 'idle' || p.kind === 'offline' },
 ]
@@ -175,7 +174,7 @@ function Overview({ rows, today, d }) {
   const byDate = useMemo(() => Object.fromEntries(rows.map(r => [r.date, r.workMinutes || 0])), [rows])
   const data = useMemo(() => {
     if (mode === 'day') {
-      const work = (d.pieces || []).filter(p => p.kind === 'work' || p.kind === 'away_work').map(p => [Date.parse(p.start), Date.parse(p.end)])
+      const work = (d.pieces || []).filter(p => p.kind === 'work').map(p => [Date.parse(p.start), Date.parse(p.end)])
       const day0 = new Date(`${today}T00:00:00`).getTime()
       const hrs = work.flatMap(([a, b]) => [new Date(a).getHours(), new Date(b - 1).getHours()])
       const from = Math.min(9, ...hrs), to = Math.max(18, ...hrs), nowH = new Date().getHours()
