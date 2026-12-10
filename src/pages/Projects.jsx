@@ -301,9 +301,10 @@ function InviteClientsDialog({ project, onClose, onDone }) {
 
 function AssignDialog({ project, onClose, onSaved }) {
   const [emps, setEmps] = useState([])
-  const [ids, setIds] = useState(project.members?.map(m => m.id) || [])
+  // QA / testers are on every project automatically, so they're not listed or stored here.
+  const [ids, setIds] = useState(project.members?.filter(m => !m.is_qa).map(m => m.id) || [])
   const [busy, setBusy] = useState(false)
-  useEffect(() => { api('/employees/directory').then(d => setEmps(d.employees.filter(e => !['resigned', 'terminated', 'inactive'].includes(e.status)))).catch(e => toast.error(e.message)) }, [])
+  useEffect(() => { api('/employees/directory').then(d => setEmps(d.employees.filter(e => !e.is_qa && !['resigned', 'terminated', 'inactive'].includes(e.status)))).catch(e => toast.error(e.message)) }, [])
   const save = async () => {
     setBusy(true)
     try {
@@ -319,6 +320,7 @@ function AssignDialog({ project, onClose, onSaved }) {
         <MultiSelect inline label="Employees" value={ids} onChange={setIds} placeholder="Select employees"
           options={emps.map(e => ({ value: e.id, label: e.emp_no ? `${e.name} (${e.emp_no})` : e.name }))} />
         <p className="text-xs text-slate-500 flex items-center gap-1.5"><Users size={13} />{ids.length} selected. Newly assigned employees get an email with the project details{project.documents?.length ? ' and documents' : ''}.</p>
+        <p className="text-xs text-slate-400">QA / testers are on every project automatically — no need to add them here.</p>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button variant="primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
