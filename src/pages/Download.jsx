@@ -170,10 +170,10 @@ function Devices() {
 }
 
 // The installer card for the visitor's own OS. (Only their platform is shown — not both.)
-function DownloadCard({ plat, data }) {
+function DownloadCard({ plat, data, isMine }) {
   const { label, icon: Icon, note } = PLATFORMS[plat]
   return (
-    <Card id={`dl-${plat}`} className="scroll-mt-6 rounded-2xl p-5 ring-1 ring-violet/30">
+    <Card id={`dl-${plat}`} className={`scroll-mt-6 rounded-2xl p-5${isMine ? ' ring-1 ring-violet/30' : ''}`}>
       <div className="flex items-center gap-4">
         <div className="grid place-items-center w-14 h-14 rounded-xl bg-violet-tint text-violet-strong shrink-0">
           <Icon size={26} strokeWidth={1.5} />
@@ -181,7 +181,7 @@ function DownloadCard({ plat, data }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h2 className="text-[20px] font-display font-light text-fg">Time Tracker for {label}</h2>
-            <Chip tone="neutral">Your device</Chip>
+            {isMine && <Chip tone="neutral">Your device</Chip>}
           </div>
           <p className="text-sm text-fg-3 mt-0.5">{note}{data?.size ? ` · ${fmtSize(data.size)}` : ''}</p>
         </div>
@@ -306,7 +306,13 @@ export default function Download() {
             </Card>
           )}
 
-          {state.status === 'ok' && <DownloadCard plat={mine} data={state[mine]} />}
+          {state.status === 'ok' && (
+            <div className="space-y-3">
+              {[mine, mine === 'mac' ? 'windows' : 'mac'].map(p => (
+                <DownloadCard key={p} plat={p} data={state[p]} isMine={p === mine} />
+              ))}
+            </div>
+          )}
         </section>
 
         {state.status === 'ok' && <InstallHelp mine={mine} />}
