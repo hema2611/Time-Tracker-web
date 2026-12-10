@@ -30,8 +30,7 @@ export default function Roles() {
         {loading ? <div className="p-8 text-center text-slate-400">Loading…</div>
           : roles.length === 0 ? <div className="p-8 text-center text-slate-400">No roles yet. Add the first one.</div>
           : (
-            <Table head={['Department', 'Role', 'Status', '']}>
-              {roles.map(r => (
+            <Table head={['Department', 'Role', 'Status', '']} filters={[{ select: true, get: r => r.department_name }, r => r.name, { select: true, get: r => r.status === 'active' ? 'Active' : 'Inactive' }, null]} rows={roles} render={r => (
                 <tr key={r.id} className="hover:bg-slate-50">
                   <td className="text-slate-600">{r.department_name || '—'}</td>
                   <td className="font-medium text-slate-800">{r.name}
@@ -43,8 +42,7 @@ export default function Roles() {
                     <button onClick={() => setEditing(r)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Edit"><Pencil size={16} /></button>
                   </td>
                 </tr>
-              ))}
-            </Table>
+              )} />
           )}
       </Card>
 

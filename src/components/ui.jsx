@@ -1,6 +1,6 @@
-import { useState, useRef, useEffect, useLayoutEffect } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { Trash2, AlertTriangle, ChevronDown, Check, Calendar as CalendarIcon, ChevronLeft, ChevronRight, X, Search, Clock, User, Inbox, Plus, Maximize2, Minimize2 } from 'lucide-react'
+import { Trash2, AlertTriangle, ChevronDown, Check, Calendar as CalendarIcon, ChevronLeft, ChevronRight, X, Search, Clock, User, Inbox, Plus, Maximize2, Minimize2, ListFilter } from 'lucide-react'
 
 // Shared building blocks. Look and rules: DESIGN.md (read before changing). Colours only from theme tokens.
 
@@ -586,14 +586,102 @@ export const Bar = ({ value, tone = 'bg-indigo-500' }) => (
   <div className="h-2 bg-slate-100 rounded-full overflow-hidden"><div className={`h-full ${tone}`} style={{ width: `${Math.min(value, 100)}%` }} /></div>
 )
 
-export const Table = ({ head, children }) => (
-  <div className="overflow-x-auto">
-    <table className="w-full">
-      <thead><tr>{head.map(h => <th key={h} className="text-left text-xs font-medium text-slate-500 px-3 py-2 border-b border-slate-200 whitespace-nowrap">{h}</th>)}</tr></thead>
-      <tbody className="[&_td]:px-3 [&_td]:py-2.5 [&_td]:border-b [&_td]:border-slate-100">{children}</tbody>
-    </table>
-  </div>
-)
+// Table. Plain use: <Table head={[...]}>{rows.map(...)}</Table>.
+// With rows + render it adds a filter row and pagination:
+//   filters: one entry per head column — null (no filter), a function row => text (type-to-filter),
+//   or { get: row => value, select: true } (pick from the column's values).
+const PAGE_SIZES = [10, 20, 50, 100]
+const norm = v => (v == null ? '' : String(v)).toLowerCase()
+const FIELD = 'w-full min-w-[80px] bg-surface border border-line rounded-md px-2 py-1 text-xs font-normal text-fg focus:outline-none focus:border-violet'
+
+// Column filters + pagination for any list (a <Table>, a grid list, a matrix).
+// filters: one entry per column — null, row => text (type-to-filter) or { get: row => value, select: true }.
+// Returns: rows (this page), all (filtered), open (filter row shown), field(i, label) (that column's input),
+// toolbar (the show/hide filter button, MRT-style) and pager (bottom bar), empty (no rows match).
+export function useTableTools(rows = [], filters = [], pageSize = 20) {
+  const [q, setQ] = useState({})
+  const [open, setOpen] = useState(false) // filters are off until switched on
+  const [page, setPage] = useState(0)
+  const [size, setSize] = useState(pageSize)
+  const getter = f => (typeof f === 'function' ? f : f?.get)
+  const options = useMemo(() => filters.map(f => f?.select
+    ? [...new Set(rows.map(r => getter(f)(r)).filter(v => v != null && v !== ''))].map(String).sort((a, b) => a.localeCompare(b))
+    : null), [rows, filters])
+  const all = useMemo(() => rows.filter(r => filters.every((f, i) => {
+    const v = q[i]; if (!f || !v) return true
+    const got = getter(f)(r)
+    return f.select ? String(got ?? '') === v : norm(got).includes(norm(v))
+  })), [rows, filters, q])
+  const pages = Math.max(1, Math.ceil(all.length / size))
+  const cur = Math.min(page, pages - 1)
+  useEffect(() => { setPage(0) }, [q, size, rows.length])
+  const set = (i, v) => setQ(o => ({ ...o, [i]: v }))
+  const has = filters.some(Boolean)
+  const active = Object.values(q).filter(Boolean).length
+  const toggle = () => { if (open) setQ({}); setOpen(o => !o) }
+  const field = (i, label = '') => {
+    const f = filters[i]
+    if (!f) return null
+    return f.select
+      ? <select aria-label={`Filter ${label}`} className={FIELD} value={q[i] || ''} onChange={e => set(i, e.target.value)}>
+          <option value="">All</option>
+          {options[i].map(o => <option key={o} value={o}>{o}</option>)}
+        </select>
+      : <input aria-label={`Filter ${label}`} placeholder="Filter…" className={FIELD} value={q[i] || ''} onChange={e => set(i, e.target.value)} />
+  }
+  const toolbar = has && (
+    <div className="flex items-center justify-end gap-1 px-3 py-1.5">
+      {active > 0 && <button type="button" onClick={() => setQ({})} className="text-xs text-fg-3 hover:text-fg px-2 py-1">Clear filters</button>}
+      <button type="button" onClick={toggle} aria-pressed={open} title={open ? 'Hide filters' : 'Show filters'} aria-label={open ? 'Hide filters' : 'Show filters'}
+        className={`relative inline-flex h-8 w-8 items-center justify-center rounded-full transition ${open ? 'bg-violet/10 text-violet' : 'text-fg-3 hover:bg-surface-2 hover:text-fg'}`}>
+        <ListFilter size={17} />
+        {active > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-violet text-white text-[10px] leading-4 text-center">{active}</span>}
+      </button>
+    </div>
+  )
+  const pager = rows.length > PAGE_SIZES[0] && (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-xs text-fg-2">
+      <span>{all.length ? `${cur * size + 1}–${Math.min(all.length, (cur + 1) * size)} of ${all.length}` : '0 of 0'}{all.length !== rows.length && ` (filtered from ${rows.length})`}</span>
+      <div className="flex items-center gap-2">
+        <label className="flex items-center gap-1.5">Rows
+          <select className="bg-surface border border-line rounded-md px-1.5 py-1 text-xs" value={size} onChange={e => setSize(Number(e.target.value))}>
+            {PAGE_SIZES.map(n => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+        <button type="button" className="px-2 py-1 rounded-md border border-line disabled:opacity-40" disabled={cur === 0} onClick={() => setPage(cur - 1)} aria-label="Previous page">‹</button>
+        <span>Page {cur + 1} of {pages}</span>
+        <button type="button" className="px-2 py-1 rounded-md border border-line disabled:opacity-40" disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)} aria-label="Next page">›</button>
+      </div>
+    </div>
+  )
+  const empty = rows.length > 0 && all.length === 0 && <div className="p-6 text-center text-sm text-fg-3">No rows match these filters.</div>
+  return { rows: all.slice(cur * size, cur * size + size), all, open: has && open, field, toolbar, pager, empty }
+}
+
+// Table. Plain use: <Table head={[...]}>{rows.map(...)}</Table>.
+// With rows + render (+ filters) it gets the column filters and pagination from useTableTools.
+export function Table({ head, children, rows, render, filters = [], pageSize = 20 }) {
+  const smart = Array.isArray(rows) && typeof render === 'function'
+  const t = useTableTools(smart ? rows : [], smart ? filters : [], pageSize)
+  return (
+    <div>
+      {smart && t.toolbar}
+      <div className="overflow-x-auto">
+        <table className="w-full">
+          <thead>
+            <tr>{head.map(h => <th key={h} className="text-left text-xs font-medium text-slate-500 px-3 py-2 border-b border-slate-200 whitespace-nowrap">{h}</th>)}</tr>
+            {smart && t.open && <tr>{head.map((h, i) => <th key={h + i} className="px-3 py-1.5 border-b border-slate-200 font-normal">{t.field(i, h)}</th>)}</tr>}
+          </thead>
+          <tbody className="[&_td]:px-3 [&_td]:py-2.5 [&_td]:border-b [&_td]:border-slate-100">
+            {smart ? t.rows.map(render) : children}
+          </tbody>
+        </table>
+        {smart && t.empty}
+      </div>
+      {smart && t.pager}
+    </div>
+  )
+}
 
 // Micro-label, 30px Outfit light number, optional status dot.
 export const KpiCard = ({ label, value, dot, note }) => (

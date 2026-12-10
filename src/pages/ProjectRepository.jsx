@@ -65,8 +65,7 @@ export default function ProjectRepository() {
               {perms.create && <p className="text-sm text-slate-400 mt-1">Use <b>Add link</b> to store a project's drive link.</p>}
             </div>
           ) : (
-            <Table head={['Project', 'Drive link', 'Description', 'Added', '']}>
-              {rows.map(x => (
+            <Table head={['Project', 'Drive link', 'Description', 'Added', '']} filters={[x => `${x.project_name} ${x.client_name || ''}`, x => x.drive_link, x => x.description, null, null]} rows={rows} render={x => (
                 <tr key={x.id} className="hover:bg-slate-50 align-top">
                   <td>
                     <div className="font-medium text-slate-800">{x.project_name}</div>
@@ -93,8 +92,7 @@ export default function ProjectRepository() {
                     </>)}
                   </td>
                 </tr>
-              ))}
-            </Table>
+              )} />
           )}
       </Card>
 

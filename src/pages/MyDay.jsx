@@ -258,7 +258,7 @@ function Overview({ rows, today, d }) {
 }
 
 // The whole "My day" block. punch(kind) checks out / in; dateControl is the date stepper.
-export default function MyDay({ data, rows, isToday, checkedOut, punch, saving, dateControl, showTitle = true }) {
+export default function MyDay({ data, rows, isToday, checkedOut, punch, saving, dateControl, showTitle = true, tabs = null, title = 'My day', sub = '' }) {
   const d = data.day
   const [askOut, setAskOut] = useState(false) // the confirm dialog
   const [undo, setUndo] = useState(false)     // "Checked out · Undo" toast, 10 seconds
@@ -280,15 +280,16 @@ export default function MyDay({ data, rows, isToday, checkedOut, punch, saving, 
   const btn = 'inline-flex items-center gap-1.5 rounded-[11px] px-3.5 py-2 text-sm font-medium transition disabled:opacity-60'
   return (
     <div className="mb-7">
-      <div className="flex justify-between items-end gap-4 flex-wrap mb-8">
-        {showTitle ? <div><h1 className="font-display font-light text-[32px] tracking-tight text-fg">My day</h1>
-</div> : <div />}
-        <div className="flex items-center gap-2.5 flex-wrap">
+      {/* Same header shape as PageHeader, so Day lines up with Week / Month / Custom. */}
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
+        {showTitle ? <div><h1 className="text-[32px] leading-tight">{title}</h1>{sub && <p className="text-fg-2 mt-1">{sub}</p>}</div> : <div />}
+        <div className="flex items-center gap-2 flex-wrap">
+          {tabs}
+          {dateControl}
           {isToday && <StatusPill d={d} checkedOut={checkedOut} />}
           {isToday && d.firstIn && (checkedOut
             ? <button type="button" className={`${btn} grad-brand text-white`} onClick={() => punch('in')} disabled={saving}><LogIn size={15} />{saving ? 'Checking in…' : 'Check in again'}</button>
             : <button type="button" className={`${btn} border border-line bg-surface text-fg hover:bg-surface-2`} onClick={() => setAskOut(true)} disabled={saving}><LogOut size={15} />{saving ? 'Saving…' : 'Check out'}</button>)}
-          {dateControl}
         </div>
       </div>
 

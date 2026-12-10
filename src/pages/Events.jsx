@@ -147,8 +147,7 @@ export default function Events() {
         {loading ? <div className="p-8 text-center text-slate-400">Loading…</div>
           : shown.length === 0 ? <div className="p-10 text-center text-slate-400">{events.length ? 'No events match these filters.' : 'No events yet. Add the first one.'}</div>
           : (
-            <Table head={['Event', 'Date & time', 'Venue', 'Participants', 'Status', '']}>
-              {shown.map(ev => {
+            <Table head={['Event', 'Date & time', 'Venue', 'Participants', 'Status', '']} filters={[ev => `${ev.title} ${ev.event_type || ''}`, ev => fmtDate(ev.event_date), ev => ev.location, ev => ev.employee_ids.map(id => empById[id]?.name).join(' '), { select: true, get: ev => statusMeta(ev.status).label }, null]} rows={shown} render={ev => {
                 const people = ev.employee_ids.map(id => empById[id]).filter(Boolean)
                 return (
                   <tr key={ev.id} className="hover:bg-slate-50">
@@ -181,8 +180,7 @@ export default function Events() {
                     </td>
                   </tr>
                 )
-              })}
-            </Table>
+              }} />
           )}
       </Card>
 

@@ -66,8 +66,7 @@ export default function Projects() {
         {loading && !rows.length ? <div className="p-8 text-center text-slate-400">Loading…</div>
           : rows.length === 0 ? <div className="p-10 text-center text-slate-400">No projects yet. Add the first one.</div>
           : (
-            <Table head={['Project', 'Company', 'Contact Person', 'Team', 'Status', '']}>
-              {rows.map(p => (
+            <Table head={['Project', 'Company', 'Contact Person', 'Team', 'Status', '']} filters={[p => p.name, p => p.client_name, p => p.contact_person, null, { select: true, get: p => p.status === 'active' ? 'Active' : 'Inactive' }, null]} rows={rows} render={p => (
                 <tr key={p.id} className="hover:bg-slate-50">
                   <td>
                     <div className="font-medium text-slate-800">{p.name}</div>
@@ -99,8 +98,7 @@ export default function Projects() {
                     </>}
                   </td>
                 </tr>
-              ))}
-            </Table>
+              )} />
           )}
       </Card>
 

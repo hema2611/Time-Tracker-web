@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ImagiNET Tracker – Team leave & permission</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--s:#0D0A12;--s2:#181220;--ln:rgba(185,143,215,.16);--f:#F5F0FA;--f2:#B8AFC7;--f3:#8F869E;--v:#A077C6;--vs:#D1ADE9;--vt:rgba(160,119,198,.16);--ok:#34D399;--idle:#FBBF24;--brk:#FB923C;--off:#FB7185;--g:linear-gradient(100deg,#68428C,#8C5FB1);--sh:0 1px 2px rgba(0,0,0,.6),0 8px 24px rgba(0,0,0,.5);color-scheme:dark}
+:root[data-theme="light"]{--bg:#fff;--s:#fff;--s2:#F7F3FB;--ln:rgba(68,34,104,.12);--f:#1A0833;--f2:#55486B;--f3:#7A6E8F;--v:#7B519D;--vs:#442268;--vt:#F4EDFA;--ok:#059669;--idle:#B77F08;--brk:#EA7A1C;--off:#E5546B;--g:linear-gradient(100deg,#58317E,#8C5FB1);--sh:0 1px 2px rgba(68,34,104,.06),0 8px 24px rgba(68,34,104,.08);color-scheme:light}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--f);font:400 14px/1.45 Inter,system-ui,sans-serif}
+.micro{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--f3);font-weight:500}
+.mono{font-family:'JetBrains Mono';font-variant-numeric:tabular-nums}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.side{background:var(--s);border-right:1px solid var(--ln);padding:22px 14px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.wm{padding:0 10px}.wm img{height:34px;display:block}.side>.micro{padding:2px 10px 20px}
+.nav a{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:10px;color:var(--f2);font-size:13px;position:relative;cursor:pointer;margin-bottom:2px}.nav a:hover{background:var(--s2)}
+.nav a.on{background:var(--vt);color:var(--vs);font-weight:500}.nav a.on::before{content:"";position:absolute;left:-14px;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--v)}
+.nav a em{margin-left:auto;font-style:normal;font-size:11px;background:color-mix(in srgb,var(--idle) 20%,transparent);color:var(--idle);border-radius:99px;padding:0 7px}
+.me{margin-top:auto;border-top:1px solid var(--ln);padding-top:14px;display:flex;align-items:center;gap:10px}
+.av{width:34px;height:34px;border-radius:50%;background:var(--vt);color:var(--vs);display:grid;place-items:center;font-weight:600;font-size:13px;flex:none}.av.sm{width:28px;height:28px;font-size:11px}
+.me div{font-size:12px;min-width:0;flex:1}.me small{display:block;color:var(--f3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib{all:unset;cursor:pointer;width:32px;height:32px;display:grid;place-items:center;border-radius:9px;color:var(--f2)}.ib:hover{background:var(--s2);color:var(--f)}
+.main{padding:36px 40px 72px;max-width:1320px;width:100%;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+.top h1{font:300 32px Outfit;letter-spacing:-.01em}.top p{color:var(--f2);font-size:13px}
+.rt{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sg{display:flex;background:var(--s);border:1px solid var(--ln);border-radius:11px;padding:3px}.sg button{all:unset;cursor:pointer;padding:6px 14px;border-radius:8px;font-size:13px;color:var(--f2);display:inline-flex;align-items:center;gap:6px}.sg button.on{background:var(--vt);color:var(--vs);font-weight:500}
+.sg.sm button{font-size:12px;padding:5px 12px}
+.cnt{font-size:11px;background:color-mix(in srgb,var(--idle) 20%,transparent);color:var(--idle);border-radius:99px;padding:0 7px}
+.gh{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--ln);border-radius:11px;font-size:13px;color:var(--f2);background:var(--s)}.gh:hover{background:var(--s2);color:var(--f)}
+.btn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 14px;border-radius:10px;background:var(--g);color:#fff;font-weight:500;font-size:13px}
+.no{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 13px;border-radius:10px;border:1px solid color-mix(in srgb,var(--off) 40%,transparent);color:var(--off);font-weight:500;font-size:13px}.no:hover{background:color-mix(in srgb,var(--off) 10%,transparent)}
+.box{background:var(--s);border:1px solid var(--ln);border-radius:18px;box-shadow:var(--sh)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.kpi{padding:20px 22px;display:flex;flex-direction:column;gap:6px;cursor:pointer;transition:border-color .15s}.kpi:hover{border-color:var(--v)}.kpi b{display:block;font:200 34px/1 'JetBrains Mono';margin:6px 0 2px}.kpi small{color:var(--f3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi s{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:8px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px;align-items:stretch}.two>.box{display:flex;flex-direction:column}
+.sec{padding:22px 24px}.sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:10px}.sh h3{font:400 17px Outfit}.sh span{font-size:12px;color:var(--f3)}
+.ask{border-top:1px solid var(--ln);padding:16px 0;display:grid;grid-template-columns:36px 1fr auto;gap:14px;align-items:start}.ask:first-child{border-top:0;padding-top:0}.ask:last-child{padding-bottom:0}
+.ask h4{font-weight:500;font-size:14px}.ask p{font-size:12px;color:var(--f3);margin-top:2px}.ask .why{font-size:13px;color:var(--f2);margin-top:6px;cursor:pointer}.ask .why:hover{color:var(--f)}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tag{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:500;background:var(--s2);color:var(--f2)}
+.tag.warn{background:color-mix(in srgb,var(--idle) 14%,transparent);color:var(--idle)}.tag.lv{background:var(--vt);color:var(--vs)}.tag.pm{background:color-mix(in srgb,var(--brk) 14%,transparent);color:var(--brk)}
+.acts{display:flex;gap:8px;align-items:center}
+.allclear{padding:26px 0;text-align:center;color:var(--f3)}.allclear b{display:block;font:300 20px Outfit;color:var(--f);margin-bottom:4px}
+.wk{display:grid;grid-template-columns:118px repeat(14,minmax(0,1fr));gap:4px;font-size:11px;align-items:center}
+.wk .hd{text-align:center;color:var(--f3);padding-bottom:4px;line-height:1.2}.wk .hd b{display:block;font-weight:500;color:var(--f2);font-size:12px}.wk .hd.we{opacity:.5}.wk .hd.td b{color:var(--vs)}
+.wk .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--f2);font-size:12px;padding-right:6px}
+.wk .c{height:30px;border-radius:7px;background:var(--s2)}.wk .c.we{background:transparent}
+.wk .c.l{background:var(--v)}.wk .c.lp{background:repeating-linear-gradient(45deg,var(--v),var(--v) 3px,transparent 3px,transparent 6px);box-shadow:inset 0 0 0 1px var(--v)}
+.wk .c.p{background:linear-gradient(to top,var(--brk) 45%,var(--s2) 45%)}.wk .c.pp{background:linear-gradient(to top,color-mix(in srgb,var(--brk) 35%,transparent) 45%,var(--s2) 45%);box-shadow:inset 0 0 0 1px var(--brk)}
+.wk .c.h{background:color-mix(in srgb,var(--ok) 18%,transparent)}
+.wk .tot{grid-column:2/-1;display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;margin-top:6px}.wk .tot span{text-align:center;color:var(--f3);font-size:10px}.wk .tot span.hi{color:var(--idle);font-weight:600}
+.lgd{display:flex;gap:16px;margin-top:0;padding-top:18px;border-top:1px solid var(--ln);font-size:11px;color:var(--f3);flex-wrap:wrap}.lgd span{display:inline-flex;align-items:center;gap:6px}.lgd i{width:12px;height:12px;border-radius:4px;display:block}
+.list{margin-top:20px;overflow:hidden}.lh{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:18px 24px}.lh h3{font:400 17px Outfit}
+.fl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sel{all:unset;box-sizing:border-box;border:1px solid var(--ln);background:var(--s);border-radius:10px;padding:6px 10px;font-size:12px;color:var(--f2);cursor:pointer;color-scheme:inherit}
+.search{all:unset;box-sizing:border-box;border:1px solid var(--ln);background:var(--s);border-radius:10px;padding:6px 10px;font-size:12px;color:var(--f);width:170px}.search:focus{border-color:var(--v)}
+.lr{display:grid;grid-template-columns:1.5fr 110px 1.7fr 90px 110px 100px;gap:16px;align-items:center;padding:13px 24px;border-top:1px solid var(--ln);cursor:pointer;font-size:13px}.lr:hover{background:var(--s2)}
+.lr.h{cursor:default;padding:10px 24px;background:var(--s2);white-space:nowrap;letter-spacing:.12em}.lr.h:hover{background:none}
+.who{display:flex;align-items:center;gap:10px;min-width:0}.who b{font-weight:500;display:block}.who small{color:var(--f3);font-size:11px}
+.kind{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--f2)}.kind i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.t b{font-weight:500;display:block}.t small{color:var(--f3);font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st{display:inline-flex;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:500;white-space:nowrap}
+.st.pending{background:color-mix(in srgb,var(--idle) 15%,transparent);color:var(--idle)}.st.approved{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}.st.rejected{background:color-mix(in srgb,var(--off) 15%,transparent);color:var(--off)}.st.cancelled{background:var(--s2);color:var(--f3)}
+.pg{display:flex;justify-content:space-between;align-items:center;padding:12px 24px;border-top:1px solid var(--ln);font-size:12px;color:var(--f3)}
+.empty{padding:34px 26px;text-align:center;color:var(--f3);border-top:1px solid var(--ln)}
+.sh2{position:fixed;inset:0;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:.25s;z-index:40}.sh2.on{opacity:1;pointer-events:auto}
+.dw{position:fixed;top:0;right:0;bottom:0;width:min(540px,100%);background:var(--s);border-left:1px solid var(--ln);z-index:41;transform:translateX(102%);transition:.3s cubic-bezier(.2,.8,.2,1);padding:24px 28px 120px;overflow:auto}.dw.on{transform:none}
+.dh{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;gap:12px}.dh h2{font:300 26px Outfit}.dh p{color:var(--f3);font-size:13px;margin-top:2px}.x{all:unset;cursor:pointer;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;color:var(--f3)}.x:hover{background:var(--s2);color:var(--f)}
+.person{display:flex;align-items:center;gap:12px;background:var(--s2);border-radius:14px;padding:12px 14px;margin-bottom:16px}.person b{font-weight:500}.person small{display:block;color:var(--f3);font-size:12px}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:9px 14px;font-size:13px;margin:4px 0 18px}.kv span{color:var(--f3)}.kv em{font-style:normal;color:var(--f)}
+.letter{background:var(--s2);border-radius:12px;padding:14px 16px;font-size:13px;color:var(--f2);white-space:pre-line;margin-bottom:18px}
+.alert{border-radius:12px;padding:12px 14px;font-size:13px;margin-bottom:16px;background:color-mix(in srgb,var(--idle) 10%,transparent);color:var(--f2)}.alert b{color:var(--idle);font-weight:500;display:block;margin-bottom:2px}
+.tline{border-left:2px solid var(--ln);margin-left:6px;padding-left:18px}.tline div{position:relative;padding-bottom:14px;font-size:13px}.tline div::before{content:"";position:absolute;left:-24px;top:4px;width:10px;height:10px;border-radius:50%;background:var(--c,var(--f3))}.tline small{display:block;color:var(--f3);font-size:12px}
+.decide{position:fixed;right:0;bottom:0;width:min(540px,100%);background:var(--s);border-top:1px solid var(--ln);padding:14px 28px;z-index:42;transform:translateX(102%);transition:.3s cubic-bezier(.2,.8,.2,1)}.decide.on{transform:none}
+.decide textarea{all:unset;box-sizing:border-box;display:block;width:100%;border:1px solid var(--ln);background:var(--s);border-radius:10px;padding:9px 12px;font-size:13px;color:var(--f);min-height:44px;margin-bottom:10px}.decide textarea:focus{border-color:var(--v)}
+.decide .acts{justify-content:flex-end}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--s);border:1px solid var(--ln);box-shadow:var(--sh);padding:12px 18px;border-radius:14px;font-size:13px;opacity:0;transition:.3s;z-index:70;pointer-events:none}.toast.on{opacity:1;transform:translateX(-50%)}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}}
+@media(max-width:860px){.app{grid-template-columns:1fr}.side{display:none}.main{padding:22px 16px 60px}.lr{grid-template-columns:1fr auto;row-gap:6px}.lr.h,.lr .hide{display:none}.ask{grid-template-columns:auto 1fr}.ask .acts{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<!-- Prototype: TEAM view of Leave & Permission (leave managers and admins).
+     Order of the page = order of the job: 1) decide what's waiting, 2) see who's away, 3) look anything up.
+     Admins see the same page without the My / Team switch (they don't apply themselves). Leave types are the real ones. -->
+<div class="app">
+<aside class="side">
+ <div class="wm"><img src="../public/brand/imaginet-logo.png" alt="ImagiNET Ventures"></div>
+ <div class="micro">Tracker</div>
+ <nav class="nav">
+  <a><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Attendance</a>
+  <a class="on"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Leave &amp; Permission<em id="navc"></em></a>
+  <a><svg class="i" viewBox="0 0 24 24"><path d="m3 7 2 2 4-4M3 17l2 2 4-4M13 6h8M13 12h8M13 18h8"/></svg>My Tasks</a>
+  <a><svg class="i" viewBox="0 0 24 24"><path d="M3 6h12M3 12h12M3 18h8M18 15v6M15 18h6"/></svg>Work Allotment</a>
+ </nav>
+ <div class="me"><div class="av">H</div><div><b style="font-weight:500">hemA</b><small>hemalatha@imaginetventures.com</small></div><button class="ib" id="th" title="Theme"><svg class="i" id="thi" viewBox="0 0 24 24"></svg></button></div>
+</aside>
+
+<main class="main">
+ <div class="top"><div><h1>Team leave &amp; permission</h1><p>Decide what’s waiting, see who’s on leave, look anything up.</p></div>
+  <div class="rt">
+   <button class="gh" data-t="Opens Manage leave types (Casual Leave, Emergency Leave)"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Leave types</button>
+   <div class="sg"><button data-t="Opens My requests (your own leave)">My requests</button><button class="on">Team requests <span class="cnt" id="swc"></span></button></div>
+  </div></div>
+
+ <div class="kpis" id="kpis"></div>
+
+ <div class="two">
+  <div class="box sec" id="inbox"><div class="sh"><h3>Waiting for you</h3><span id="ic"></span></div><div id="asks"></div></div>
+  <div class="box sec"><div class="sh"><h3>Leave calendar</h3><span>Next 14 days</span></div><div class="wk" id="wk"></div><div style="flex:1;min-height:12px"></div>
+   <div class="lgd"><span><i style="background:var(--v)"></i>On leave</span><span><i style="background:repeating-linear-gradient(45deg,var(--v),var(--v) 3px,transparent 3px,transparent 6px);box-shadow:inset 0 0 0 1px var(--v)"></i>Waiting</span><span><i style="background:linear-gradient(to top,var(--brk) 45%,var(--s2) 45%)"></i>Permission</span><span><i style="background:color-mix(in srgb,var(--ok) 18%,transparent)"></i>Holiday</span></div></div>
+ </div>
+
+ <div class="box list">
+  <div class="lh"><h3>All requests</h3>
+   <div class="fl">
+    <input class="search" id="q" placeholder="Search a name…" aria-label="Search a name">
+    <div class="sg sm" id="ft"><button data-v="" class="on">All</button><button data-v="leave">Leave</button><button data-v="permission">Permission</button></div>
+    <select class="sel" id="fs" aria-label="Status"><option value="">Any status</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Declined</option><option value="cancelled">Cancelled</option></select>
+    <select class="sel" id="fm" aria-label="Month"></select>
+   </div></div>
+  <div class="lr h micro"><span>Employee</span><span>Type</span><span>When</span><span>Duration</span><span class="hide">Balance left</span><span>Status</span></div>
+  <div id="rows"></div>
+  <div class="pg" id="pg"></div>
+ </div>
+</main>
+</div>
+<div class="sh2" id="sh"></div><aside class="dw" id="dw" aria-label="Request"></aside><div class="decide" id="dc"></div><div class="toast" id="ts"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const TODAY='2026-12-10',HOL={'2026-12-25':'Christmas'};
+const TYPES={1:{name:'Casual Leave',quota:12},2:{name:'Emergency Leave',quota:3}};
+const PEOPLE={3:{n:'Test Developer',no:'EMP003',role:'Developer'},8:{n:'S Shakina banu',no:'EMP008',role:'Designer'},9:{n:'Daniel Thomas',no:'EMP009',role:'QA / Tester'},10:{n:'Yogesh',no:'EMP010',role:'QA / Tester'},11:{n:'Kalaivani',no:'kalai29',role:'Full Stack Developer'}};
+const used={3:{1:4,2:0},8:{1:7,2:1},9:{1:2,2:0},10:{1:11,2:2},11:{1:3,2:0}};
+let R=[
+ {id:21,u:8,type:'leave',lt:1,from:'2026-12-14',to:'2026-12-16',days:3,status:'pending',subject:'Sister’s wedding',at:'2026-12-08',letter:'Dear Sir/Madam,\nI request leave from 14 to 16 December to attend my sister’s wedding in Madurai. My tasks are handed over to Kalaivani.\nYours faithfully,\nS Shakina banu'},
+ {id:22,u:10,type:'leave',lt:1,from:'2026-12-15',to:'2026-12-15',days:1,status:'pending',subject:'Bank and documents',at:'2026-12-09',letter:'Dear Sir/Madam,\nI need one day on 15 December for bank and property document work.\nYours faithfully,\nYogesh'},
+ {id:23,u:9,type:'permission',date:'2026-12-11',st:'16:00',et:'18:00',mins:120,status:'pending',subject:'Doctor appointment',at:'2026-12-10',letter:'Dear Sir/Madam,\nI request permission from 4 PM to 6 PM on 11 December for a doctor appointment.\nYours faithfully,\nDaniel Thomas'},
+ {id:24,u:11,type:'leave',lt:1,from:'2026-12-22',to:'2026-12-23',days:2,status:'approved',subject:'Family trip',at:'2026-12-01',by:'hemA',dat:'2026-12-02'},
+ {id:25,u:3,type:'leave',lt:2,from:'2026-12-10',to:'2026-12-10',days:1,status:'approved',subject:'Child unwell',at:'2026-12-10',by:'Admin',dat:'2026-12-10'},
+ {id:26,u:8,type:'permission',date:'2026-12-04',st:'15:00',et:'17:00',mins:120,status:'approved',subject:'Passport office',at:'2026-12-03',by:'hemA',dat:'2026-12-03'},
+ {id:27,u:10,type:'leave',lt:1,from:'2026-11-24',to:'2026-11-25',days:2,status:'rejected',subject:'Personal work',at:'2026-11-18',by:'Admin',dat:'2026-11-19',note:'Release week. Please pick other dates.'},
+ {id:28,u:9,type:'leave',lt:1,from:'2026-11-10',to:'2026-11-11',days:2,status:'approved',subject:'Diwali travel',at:'2026-11-01',by:'hemA',dat:'2026-11-02'},
+ {id:29,u:11,type:'permission',date:'2026-11-20',st:'10:00',et:'11:00',mins:60,status:'cancelled',subject:'Bank work',at:'2026-11-19'},
+ {id:30,u:3,type:'leave',lt:1,from:'2026-10-06',to:'2026-10-08',days:3,status:'approved',subject:'Native place visit',at:'2026-09-28',by:'Admin',dat:'2026-09-29'},
+];
+let fT='',fS='',fM='',q='',page=0;const PER=6;
+const MS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const P=s=>new Date(s+'T00:00:00'),iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,add=(s,n)=>{const d=P(s);d.setDate(d.getDate()+n);return iso(d)};
+const fd=s=>{const d=P(s);return `${WD[d.getDay()]}, ${d.getDate()} ${MS[d.getMonth()]}`},fds=s=>{const d=P(s);return `${d.getDate()} ${MS[d.getMonth()]}`};
+const t12=t=>{let[h,m]=t.split(':').map(Number);return(h%12||12)+':'+String(m).padStart(2,'0')+(h>=12?' PM':' AM')};
+const hrs=m=>m<60?m+' min':(m%60?`${Math.floor(m/60)} h ${m%60} min`:`${m/60} h`);
+const STL={pending:'Pending',approved:'Approved',rejected:'Declined',cancelled:'Cancelled'};
+const start=x=>x.from||x.date,end=x=>x.to||x.date;
+const when=x=>x.type==='leave'?(x.from===x.to?fd(x.from):`${fds(x.from)} → ${fds(x.to)}`):`${fd(x.date)} · ${t12(x.st)} – ${t12(x.et)}`;
+const dur=x=>x.type==='leave'?`${x.days} day${x.days>1?'s':''}`:hrs(x.mins);
+const ini=n=>n.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
+const left=(u,lt)=>TYPES[lt].quota-used[u][lt];
+const overlaps=x=>R.filter(o=>o.id!==x.id&&o.u!==x.u&&['approved','pending'].includes(o.status)&&start(o)<=end(x)&&end(o)>=start(x));
+const isWe=s=>[0,6].includes(P(s).getDay());
+
+function render(){
+ const pend=R.filter(x=>x.status==='pending');
+ $('navc').textContent=pend.length||'';$('swc').textContent=pend.length||'';$('swc').style.display=pend.length?'':'none';
+ const awayToday=R.filter(x=>x.status==='approved'&&start(x)<=TODAY&&end(x)>=TODAY);
+ const wkEnd=add(TODAY,6),awayWeek=new Set(R.filter(x=>x.status==='approved'&&start(x)<=wkEnd&&end(x)>=TODAY).map(x=>x.u));
+ const mo=TODAY.slice(0,7),apM=R.filter(x=>x.status==='approved'&&start(x).slice(0,7)===mo);
+ $('kpis').innerHTML=[
+  ['Waiting for you',pend.length,pend.length?`oldest from ${fds(pend.map(x=>x.at).sort()[0])}`.replace('oldest from','oldest applied'):'All clear','--idle','pending'],
+  ['On leave today',awayToday.length,awayToday.map(x=>PEOPLE[x.u].n).join(', ')||'Everyone is working today','--v',''],
+  ['On leave this week',awayWeek.size,'approved · 10 – 16 Dec','--brk',''],
+  ['Approved this month',apM.length,`${apM.filter(x=>x.type==='leave').reduce((a,x)=>a+x.days,0)} leave days · ${hrs(apM.filter(x=>x.type==='permission').reduce((a,x)=>a+x.mins,0))} permission`,'--ok','approved']]
+  .map(([l,v,s,c,f])=>`<div class="box kpi" data-k="${f}" style="--c:var(${c})"><span class="micro"><s></s>${l}</span><b>${v}</b><small>${s}</small></div>`).join('');
+ // inbox
+ $('ic').textContent=pend.length?`${pend.length} to decide`:'';
+ $('asks').innerHTML=pend.length?pend.sort((a,b)=>start(a).localeCompare(start(b))).map(x=>{const p=PEOPLE[x.u],ov=overlaps(x),l=x.type==='leave'?left(x.u,x.lt):null;
+  return `<div class="ask"><div class="av">${ini(p.n)}</div><div><h4>${p.n} <span style="font-weight:400;color:var(--f3)">· ${x.type==='leave'?TYPES[x.lt].name:'Permission'}</span></h4><p>${when(x)} · ${dur(x)} · applied ${fds(x.at)}</p>
+  <div class="why" data-o="${x.id}">“${x.subject}” <span style="color:var(--v);font-size:12px">Read letter →</span></div>
+  <div class="tags">${x.type==='leave'?`<span class="tag ${l-x.days<0?'warn':'lv'}">${l} ${TYPES[x.lt].name.split(' ')[0]} left → ${l-x.days} after</span>`:'<span class="tag pm">Permission</span>'}${ov.length?`<span class="tag warn">Also on leave: ${ov.map(o=>PEOPLE[o.u].n).join(', ')}</span>`:'<span class="tag">No one else on leave</span>'}</div></div>
+  <div class="acts"><button class="no" data-d="rejected" data-id="${x.id}">Decline</button><button class="btn" data-d="approved" data-id="${x.id}">Approve</button></div></div>`}).join('')
+  :`<div class="allclear"><b>All clear</b>Nothing is waiting for your decision.</div>`;
+ // who's away
+ const days=[...Array(14)].map((_,i)=>add(TODAY,i)),ppl=[...new Set(R.filter(x=>['approved','pending'].includes(x.status)&&start(x)<=days[13]&&end(x)>=TODAY).map(x=>x.u))];
+ let h=`<div></div>`+days.map(s=>{const d=P(s);return `<div class="hd${isWe(s)?' we':''}${s===TODAY?' td':''}">${WD[d.getDay()][0]}<b>${d.getDate()}</b></div>`}).join('');
+ ppl.forEach(u=>{h+=`<div class="nm">${PEOPLE[u].n}</div>`+days.map(s=>{if(HOL[s])return `<div class="c h" title="${HOL[s]}"></div>`;if(isWe(s))return `<div class="c we"></div>`;
+  const x=R.find(r=>r.u===u&&['approved','pending'].includes(r.status)&&start(r)<=s&&end(r)>=s);if(!x)return `<div class="c"></div>`;
+  const cls=x.type==='leave'?(x.status==='pending'?'lp':'l'):(x.status==='pending'?'pp':'p');return `<div class="c ${cls}" data-o="${x.id}" title="${PEOPLE[u].n} · ${x.type==='leave'?TYPES[x.lt].name:'Permission'} · ${STL[x.status]}" style="cursor:pointer"></div>`}).join('')});
+ if(!ppl.length)h+=`<div style="grid-column:1/-1;color:var(--f3);padding:16px 0">No one is on leave in the next two weeks.</div>`;
+ else h+=`<div class="micro" style="padding-top:6px">On leave</div><div class="tot">${days.map(s=>{const n=ppl.filter(u=>R.some(r=>r.u===u&&r.type==='leave'&&['approved','pending'].includes(r.status)&&start(r)<=s&&end(r)>=s)).length;return `<span class="${n>=2?'hi':''}">${isWe(s)||HOL[s]?'':n||''}</span>`}).join('')}</div>`;
+ $('wk').innerHTML=h;
+ list()}
+function list(){
+ const rows=R.filter(x=>(!fT||x.type===fT)&&(!fS||x.status===fS)&&(!fM||start(x).slice(0,7)===fM)&&(!q||PEOPLE[x.u].n.toLowerCase().includes(q))).sort((a,b)=>(a.status==='pending')-(b.status==='pending')||start(b).localeCompare(start(a))).sort((a,b)=>(b.status==='pending')-(a.status==='pending'));
+ const pages=Math.max(1,Math.ceil(rows.length/PER));if(page>=pages)page=pages-1;
+ $('rows').innerHTML=rows.length?rows.slice(page*PER,page*PER+PER).map(x=>{const p=PEOPLE[x.u];return `<div class="lr" data-o="${x.id}">
+  <span class="who"><span class="av sm">${ini(p.n)}</span><span style="min-width:0"><b>${p.n}</b><small>${p.no} · ${p.role}</small></span></span>
+  <span class="kind" style="--c:var(${x.type==='leave'?'--v':'--brk'})"><i></i>${x.type==='leave'?'Leave':'Permission'}</span>
+  <span class="t"><b>${when(x)}</b><small>${x.type==='leave'?TYPES[x.lt].name+' · ':''}${x.subject}</small></span>
+  <span class="mono">${dur(x)}</span><span class="hide" style="color:var(--f2)">${x.type==='leave'?`${left(x.u,x.lt)} of ${TYPES[x.lt].quota}`:'—'}</span>
+  <span><span class="st ${x.status}">${STL[x.status]}</span></span></div>`}).join(''):`<div class="empty">No requests match these filters.</div>`;
+ $('pg').innerHTML=`<span>${rows.length?`${page*PER+1}–${Math.min(rows.length,(page+1)*PER)} of ${rows.length}`:'0 of 0'}</span><span class="fl"><button class="gh" style="padding:5px 10px" data-pg="-1" ${page?'':'disabled'}>‹</button>Page ${page+1} of ${pages}<button class="gh" style="padding:5px 10px" data-pg="1" ${page<pages-1?'':'disabled'}>›</button></span>`}
+
+const close=()=>{$('sh').classList.remove('on');$('dw').classList.remove('on');$('dc').classList.remove('on')};$('sh').onclick=close;
+function detail(id){const x=R.find(r=>r.id==id),p=PEOPLE[x.u],ov=overlaps(x);
+ $('dw').innerHTML=`<div class="dh"><div><h2>${x.type==='leave'?TYPES[x.lt].name:'Permission'}</h2><p>${when(x)}</p></div><button class="x" data-close aria-label="Close">✕</button></div>
+ <div class="person"><div class="av">${ini(p.n)}</div><div><b>${p.n}</b><small>${p.no} · ${p.role}</small></div><span class="st ${x.status}" style="margin-left:auto">${STL[x.status]}</span></div>
+ ${ov.length&&x.status==='pending'?`<div class="alert"><b>Others on leave on these dates</b>${ov.map(o=>`${PEOPLE[o.u].n} · ${when(o)} (${STL[o.status].toLowerCase()})`).join('<br>')}</div>`:''}
+ <div class="kv"><span>Duration</span><em>${dur(x)}</em><span>Subject</span><em>${x.subject}</em>
+ ${x.type==='leave'?`<span>${TYPES[x.lt].name}</span><em>${left(x.u,x.lt)} of ${TYPES[x.lt].quota} left${x.status==='pending'?` → <b style="color:${left(x.u,x.lt)-x.days<0?'var(--idle)':'var(--f)'}">${left(x.u,x.lt)-x.days} after</b>`:''}</em>`:''}
+ <span>Taken this year</span><em>${Object.entries(used[x.u]).map(([k,v])=>`${v} ${TYPES[k].name.split(' ')[0]}`).join(' · ')}</em></div>
+ ${x.letter?`<div class="micro" style="margin-bottom:8px">Letter</div><div class="letter">${x.letter}</div>`:''}
+ ${x.note?`<div class="alert" style="background:color-mix(in srgb,var(--off) 8%,transparent)"><b style="color:var(--off)">Decline note</b>${x.note}</div>`:''}
+ <div class="micro" style="margin-bottom:10px">History</div>
+ <div class="tline"><div style="--c:var(--v)">${p.n} applied<small>${fd(x.at)}</small></div>${x.status==='pending'?`<div style="--c:var(--idle)">Waiting for your decision</div>`:x.status==='cancelled'?`<div>Withdrawn by ${p.n}</div>`:`<div style="--c:var(${x.status==='approved'?'--ok':'--off'})">${STL[x.status]} by ${x.by}<small>${fd(x.dat)}</small></div>`}</div>
+ ${x.status==='approved'&&start(x)>TODAY?`<div style="margin-top:18px"><button class="no" data-d="cancelled" data-id="${x.id}">Cancel this approved ${x.type}</button></div>`:''}`;
+ $('dc').innerHTML=x.status==='pending'?`<textarea id="dn" placeholder="Add a note (required to decline, optional to approve)"></textarea><div class="acts"><button class="no" data-d="rejected" data-id="${x.id}" data-note>Decline</button><button class="btn" data-d="approved" data-id="${x.id}" data-note>Approve</button></div>`:'';
+ $('sh').classList.add('on');$('dw').classList.add('on');$('dc').classList.toggle('on',x.status==='pending')}
+function decide(id,st,withNote){const x=R.find(r=>r.id==id),note=withNote&&$('dn')?$('dn').value.trim():'';
+ if(st==='rejected'&&!note){if(!withNote)return detail(id),setTimeout(()=>{$('dn').focus();toast('Add a short note so they know why.')},320);$('dn').focus();return toast('Add a short note so they know why.')}
+ x.status=st;x.by='hemA';x.dat=TODAY;if(note)x.note=st==='rejected'?note:undefined;
+ if(st==='approved'&&x.type==='leave')used[x.u][x.lt]+=x.days;if(st==='cancelled'&&x.type==='leave')used[x.u][x.lt]-=x.days;
+ close();render();toast(`${STL[st]}. ${PEOPLE[x.u].n} gets an email.`)}
+function toast(t){$('ts').textContent=t;$('ts').classList.add('on');setTimeout(()=>$('ts').classList.remove('on'),2600)}
+$('fm').innerHTML='<option value="">Any month</option>'+[...new Set(R.map(x=>start(x).slice(0,7)))].sort().reverse().map(m=>`<option value="${m}">${MS[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join('');
+document.addEventListener('click',e=>{const c=s=>e.target.closest(s);
+ if(c('[data-close]'))return close();
+ const d=c('[data-d]');if(d)return decide(d.dataset.id,d.dataset.d,d.hasAttribute('data-note'));
+ const t=c('[data-t]');if(t)return toast(t.dataset.t);
+ const k=c('[data-k]');if(k){fS=k.dataset.k;$('fs').value=fS;page=0;list();return $('rows').scrollIntoView({behavior:'smooth',block:'center'})}
+ const pg=c('[data-pg]');if(pg){page+=+pg.dataset.pg;return list()}
+ const o=c('[data-o]');if(o)return detail(o.dataset.o);
+ const f=c('#ft button');if(f){fT=f.dataset.v;page=0;document.querySelectorAll('#ft button').forEach(b=>b.classList.toggle('on',b===f));list()}});
+$('fs').onchange=e=>{fS=e.target.value;page=0;list()};$('fm').onchange=e=>{fM=e.target.value;page=0;list()};$('q').oninput=e=>{q=e.target.value.trim().toLowerCase();page=0;list()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+const moon='<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',sun='<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+function th(l){document.documentElement.dataset.theme=l?'light':'dark';$('thi').innerHTML=l?moon:sun}
+$('th').onclick=()=>th(document.documentElement.dataset.theme!='light');th(matchMedia('(prefers-color-scheme: light)').matches);
+render();
+</script>
+</body>
+</html>

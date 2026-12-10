@@ -3,8 +3,8 @@ import { CalendarPlus, Clock, X, Check, ChevronLeft, ChevronRight, CalendarOff, 
 import { api, fmtDate } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
 import { toast } from '../lib/toast.js'
-import { Card, Pill, Button, PageHeader, Input, Textarea, Table, Modal, ConfirmDialog, Dropdown, DatePicker, TimeSelect, Avatar, fmtTime } from '../components/ui.jsx'
-import { LetterReason, letterTemplate, letterBody, useSignature } from '../components/LetterReason.jsx'
+import { Card, Pill, Button, PageHeader, Input, Textarea, Table, Modal, ConfirmDialog, Dropdown, DatePicker, TimeSelect, Avatar, fmtTime, Skeleton, Drawer } from '../components/ui.jsx'
+import { LetterReason, letterBody, asLetter, useSignature } from '../components/LetterReason.jsx'
 
 const STATUS = {
   pending: { label: 'Pending', tone: 'risk', icon: Hourglass },
@@ -37,6 +37,7 @@ export default function LeavePermission() {
   const [deciding, setDeciding] = useState(null)
   const [configuring, setConfiguring] = useState(false)
 
+  const [teamKey, setTeamKey] = useState(0)
   const [canTypes, setCanTypes] = useState(false) // Leave Types edit: separate from approving requests
   useEffect(() => { api('/permissions/me').then(p => { setPerms(p.modules?.leave || {}); setCanTypes(!!p.modules?.leave_types?.edit) }).catch(() => {}) }, [])
 
@@ -67,6 +68,39 @@ export default function LeavePermission() {
     },
   })
 
+  // Everyone looking at their OWN requests gets the personal page. Leave managers switch to Team requests for the team table.
+  const scopeSwitch = manager && !admin && (
+    <div className="flex rounded-md border border-line bg-surface p-1 gap-0.5">
+      {[['mine', 'My requests'], ['team', 'Team requests']].map(([v, l]) => (
+        <button key={v} onClick={() => setScope(v)} aria-pressed={scope === v}
+          className={`px-3 py-1.5 rounded text-sm transition ${scope === v ? 'bg-violet-tint text-violet-strong font-medium' : 'text-fg-2 hover:text-fg'}`}>
+          {l}{v === 'team' && teamPending > 0 && <span className="ml-1.5 rounded-full bg-idle/20 text-idle text-[11px] px-1.5">{teamPending}</span>}
+        </button>))}
+    </div>
+  )
+  if (!admin && scope === 'mine') return (
+    <>
+      <MyLeave year={year} setYear={setYear} summary={summary} rows={rows} loading={loading} canApply={!!perms.create}
+        onApply={setApplying} onWithdraw={cancel} extra={scopeSwitch} />
+      {applying === 'leave' && <ApplyLeave summary={summary} onClose={() => setApplying(null)} onSaved={() => { setApplying(null); reload() }} />}
+      {applying === 'permission' && <ApplyPermission onClose={() => setApplying(null)} onSaved={() => { setApplying(null); reload() }} />}
+      {confirming && <ConfirmDialog {...confirming} tone="warn" onClose={() => setConfirming(null)} />}
+    </>
+  )
+
+  const [reloadKey, setReloadKey] = [teamKey, setTeamKey]
+  if (manager) return (
+    <>
+      <TeamLeave user={user} year={year} setYear={setYear} reloadKey={reloadKey} onDecide={(x, status) => setDeciding({ x, status })}
+        extra={<>
+          {canTypes && <Button variant="ghost" onClick={() => setConfiguring(true)}><Settings2 size={15} className="inline -mt-0.5 mr-1.5" />Leave types</Button>}
+          {scopeSwitch}
+        </>} />
+      {deciding && <DecisionDialog {...deciding} onClose={() => setDeciding(null)} onDone={() => { setDeciding(null); setReloadKey(k => k + 1); reload() }} />}
+      {configuring && <LeaveTypes onClose={() => setConfiguring(false)} onChanged={loadSummary} />}
+    </>
+  )
+
   const team = scope === 'team'
   const used = summary ? summary.used : 0
   const quota = summary ? summary.quota : 15
@@ -75,14 +109,11 @@ export default function LeavePermission() {
 
   return (
     <div>
-      <PageHeader title="Leave & Permission" sub={admin ? "Review and act on your team's leave and permission requests." : "Apply for a day off or a few hours away, and keep track of your balance."}
-        actions={admin ? (perms.edit && <Button variant="primary" onClick={() => setConfiguring(true)}><Settings2 size={16} className="inline -mt-0.5 mr-1.5" />Manage Leave Types</Button>) : perms.create && (<>
-          <Button variant="primary" onClick={() => setApplying('permission')}><Clock size={16} className="inline -mt-0.5 mr-1.5" />Apply permission</Button>
-          <Button variant="primary" onClick={() => setApplying('leave')}><CalendarPlus size={16} className="inline -mt-0.5 mr-1.5" />Apply leave</Button>
-        </>)} />
+      <PageHeader title={admin ? 'Leave & Permission' : 'Team leave & permission'} sub="Review and act on your team's leave and permission requests."
+        actions={admin ? (perms.edit && <Button variant="primary" onClick={() => setConfiguring(true)}><Settings2 size={16} className="inline -mt-0.5 mr-1.5" />Manage Leave Types</Button>) : scopeSwitch} />
 
       {/* Balance — personal, so admins (who manage, not apply) don't see it */}
-      {!admin && <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
+      {false && <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
         <Card className="p-4 sm:col-span-2">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -130,7 +161,7 @@ export default function LeavePermission() {
 
       {/* Scope tabs + filters */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
-        {manager && !admin && (
+        {false && (
           <div className="inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
             {[{ v: 'mine', label: 'My requests' }, { v: 'team', label: 'Team requests' }].map(t => (
               <button key={t.v} onClick={() => setScope(t.v)} aria-pressed={scope === t.v}
@@ -138,7 +169,7 @@ export default function LeavePermission() {
             ))}
           </div>
         )}
-        {manager && teamPending > 0 && (
+        {false && manager && teamPending > 0 && (
           <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 px-3 py-1.5 text-sm font-medium">
             {teamPending} awaiting your action
           </span>
@@ -167,8 +198,7 @@ export default function LeavePermission() {
               {!team && perms.create && <p className="text-sm text-slate-400 mt-1">Use <b>Apply leave</b> or <b>Apply permission</b> above.</p>}
             </div>
           ) : (
-            <Table head={['Request', ...(team ? ['Employee'] : []), 'When', 'Duration', 'Balance after', 'Status', '']}>
-              {rows.map(x => {
+            <Table head={['Request', ...(team ? ['Employee'] : []), 'When', 'Duration', 'Balance after', 'Status', '']} filters={[x => `${x.type} ${x.subject || ''} ${x.leave_type_name || ''} ${x.reason || ''}`, ...(team ? [x => `${x.user_name} ${x.emp_no || ''}`] : []), x => fmtDate(x.from_date), null, null, { select: true, get: x => STATUS[x.status]?.label }, null]} rows={rows} render={x => {
                 const s = STATUS[x.status]
                 const others = team && (!x.mine || user?.role === 'admin')
                 const canDecide = others && x.status === 'pending'
@@ -219,8 +249,7 @@ export default function LeavePermission() {
                     </td>
                   </tr>
                 )
-              })}
-            </Table>
+              }} />
           )}
       </Card>
 
@@ -233,13 +262,187 @@ export default function LeavePermission() {
   )
 }
 
+/* ---------- Staff: my own leave & permission ---------- */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const day10 = v => String(v || '').slice(0, 10)
+const whenOf = x => x.type === 'leave'
+  ? (day10(x.from_date) === day10(x.to_date) ? fmtDate(x.from_date) : `${fmtDate(x.from_date)} → ${fmtDate(x.to_date)}`)
+  : `${fmtDate(x.from_date)} · ${fmtTime(x.start_time)} – ${fmtTime(x.end_time)}`
+const durOf = x => x.type === 'leave' ? plural(Number(x.days) || 0, 'day') : fmtMinutes(Number(x.minutes) || 0)
+const ST_CLS = { pending: 'bg-idle/15 text-idle', approved: 'bg-ok/15 text-ok', rejected: 'bg-off/15 text-off', cancelled: 'bg-surface-2 text-fg-3' }
+const StatusTag = ({ s }) => <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${ST_CLS[s] || ST_CLS.cancelled}`}>{STATUS[s]?.label || s}</span>
+
+function MyLeave({ year, setYear, summary, rows, loading, canApply, onApply, onWithdraw, extra = null }) {
+  const [fType, setFType] = useState('')
+  const [fStatus, setFStatus] = useState('')
+  const [open, setOpen] = useState(null)
+  const today = todayISO()
+  const quota = summary?.quota || 0
+  const left = summary ? summary.remaining : 0
+  const R = 2 * Math.PI * 66
+  const upcoming = rows.filter(x => ['pending', 'approved'].includes(x.status) && day10(x.to_date || x.from_date) >= today)
+    .sort((a, b) => day10(a.from_date).localeCompare(day10(b.from_date)))
+  const shown = rows.filter(x => (!fType || x.type === fType) && (!fStatus || x.status === fStatus))
+    .sort((a, b) => day10(b.from_date).localeCompare(day10(a.from_date)))
+  const pick = (opts, v, set) => (
+    <div className="flex rounded-md border border-line bg-surface p-1 gap-0.5">
+      {opts.map(([k, l]) => <button key={k} onClick={() => set(k)} aria-pressed={v === k}
+        className={`px-3 py-1 rounded text-xs transition ${v === k ? 'bg-violet-tint text-violet-strong font-medium' : 'text-fg-2 hover:text-fg'}`}>{l}</button>)}
+    </div>
+  )
+  const x = open && rows.find(r => r.id === open)
+
+  return (
+    <div>
+      <PageHeader title="My leave & permission" sub="Your balance, your requests, and what’s coming up."
+        actions={<>
+          <div className="flex items-center rounded-md border border-line bg-surface p-1">
+            <button onClick={() => setYear(y => y - 1)} className="p-1.5 rounded text-fg-2 hover:bg-violet-tint" aria-label="Previous year"><ChevronLeft size={16} /></button>
+            <span className="px-2 font-mono text-sm text-fg">{year}</span>
+            <button onClick={() => setYear(y => y + 1)} className="p-1.5 rounded text-fg-2 hover:bg-violet-tint" aria-label="Next year"><ChevronRight size={16} /></button>
+          </div>
+          {canApply && <>
+            <Button onClick={() => onApply('permission')}><Clock size={15} className="inline -mt-0.5 mr-1.5" />Ask for permission</Button>
+            <Button variant="primary" onClick={() => onApply('leave')}><CalendarPlus size={15} className="inline -mt-0.5 mr-1.5" />Apply leave</Button>
+          </>}
+          {extra /* My / Team switch: last, so it sits in the same top-right spot on both views */}
+        </>} />
+
+      {!summary ? (
+        <div className="space-y-4" aria-busy="true" aria-label="Loading your leave"><Skeleton className="h-[188px] rounded-lg" /><Skeleton className="h-56 rounded-lg" /></div>
+      ) : (
+        <div className="space-y-6">
+          <Card className="p-7 grid gap-8 items-center lg:grid-cols-[auto_1fr_auto]">
+            <div className="relative w-[148px] h-[148px]">
+              <svg width="148" height="148" viewBox="0 0 148 148" className="-rotate-90" aria-hidden="true">
+                <circle cx="74" cy="74" r="66" fill="none" stroke="var(--color-surface-2)" strokeWidth="8" />
+                <circle cx="74" cy="74" r="66" fill="none" stroke="var(--color-violet)" strokeWidth="8" strokeLinecap="round"
+                  strokeDasharray={R} strokeDashoffset={R * (1 - (quota ? Math.max(0, left) / quota : 0))} className="transition-all duration-1000" />
+              </svg>
+              <div className="absolute inset-0 grid place-content-center text-center">
+                <b className="font-mono font-extralight text-[36px] text-fg leading-none">{left}</b><span className="micro mt-1.5">Days left</span>
+              </div>
+            </div>
+            <div>
+              <h2 className="font-display font-light text-[26px] text-fg">{left} of {quota} leave days left in {year}</h2>
+              <p className="text-fg-2 mt-1.5 mb-4">You’ve taken <b className="text-fg font-medium">{plural(summary.approved, 'day')}</b>{summary.pending ? <> · <b className="text-fg font-medium">{summary.pending}</b> more waiting for approval</> : null}.</p>
+              <div className="grid gap-2.5 grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
+                {summary.types.map(t => { const lo = t.remaining <= 1; return (
+                  <div key={t.id} className="rounded-xl bg-surface-2 px-3.5 py-3">
+                    <span className="text-xs text-fg-2">{t.name}</span>
+                    <b className={`block font-mono font-light text-xl mt-0.5 ${lo ? 'text-idle' : 'text-fg'}`}>{t.remaining}<small className="font-sans text-xs text-fg-3"> of {t.quota} left</small></b>
+                    <div className="h-1 rounded bg-fg-3/20 mt-2 overflow-hidden"><i className={`block h-full rounded ${lo ? 'bg-idle' : 'bg-violet'}`} style={{ width: `${t.quota ? Math.max(0, t.remaining) / t.quota * 100 : 0}%` }} /></div>
+                  </div>) })}
+              </div>
+            </div>
+            <div className="flex lg:flex-col flex-wrap gap-x-8 gap-y-3.5 min-w-[200px]">
+              {[['Pending', summary.requests.pending, 'bg-idle'], ['Approved', summary.requests.approved, 'bg-ok'], ['Declined', summary.requests.declined, 'bg-off'],
+                ['Permission this month', summary.permissionMinutesThisMonth ? fmtMinutes(summary.permissionMinutesThisMonth) : '0 h', 'bg-brk']].map(([l, v, c]) => (
+                <div key={l} className="flex justify-between items-baseline gap-4 text-sm text-fg-2">
+                  <span className="inline-flex items-center gap-2"><i className={`w-[7px] h-[7px] rounded-full ${c}`} />{l}</span>
+                  <b className="font-mono font-light text-xl text-fg">{v}</b>
+                </div>))}
+            </div>
+          </Card>
+
+          <div className="grid gap-6 lg:grid-cols-[1fr_1.35fr]">
+            <Card className="p-7">
+              <div className="flex justify-between items-center mb-3"><h3 className="font-display font-light text-[18px] text-fg">Coming up</h3>{upcoming.length > 0 && <span className="text-xs text-fg-3">{upcoming.length} planned</span>}</div>
+              {upcoming.length ? upcoming.map((u, i) => { const d = new Date(`${day10(u.from_date)}T00:00:00`); return (
+                <button key={u.id} onClick={() => setOpen(u.id)} className={`w-full text-left flex items-center gap-3.5 py-3 ${i ? 'border-t border-line' : ''}`}>
+                  <span className="w-[52px] h-14 rounded-xl bg-violet-tint grid place-content-center text-center shrink-0">
+                    <small className="micro text-violet-strong">{MONTHS[d.getMonth()]}</small><b className="font-display font-light text-[22px] text-fg leading-none">{d.getDate()}</b>
+                  </span>
+                  <span className="flex-1 min-w-0"><span className="block text-sm text-fg">{u.type === 'leave' ? (u.leave_type_name || 'Leave') : 'Permission'} · {durOf(u)}</span>
+                    <span className="block text-xs text-fg-3 truncate">{whenOf(u)}</span></span>
+                  <StatusTag s={u.status} />
+                </button>) })
+                : <p className="text-sm text-fg-3 py-3">Nothing planned. When you apply, it shows here.</p>}
+            </Card>
+            <Card className="p-7">
+              <div className="flex justify-between items-center"><h3 className="font-display font-light text-[18px] text-fg">Your year at a glance</h3><span className="text-xs text-fg-3">Leave days and permissions by month</span></div>
+              <div className="grid grid-cols-12 gap-2 h-[150px] mt-3">
+                {MONTHS.map((m, i) => {
+                  const inM = rows.filter(r => Number(day10(r.from_date).slice(5, 7)) === i + 1 && ['pending', 'approved'].includes(r.status))
+                  const now = Number(today.slice(0, 4)) === year && Number(today.slice(5, 7)) === i + 1
+                  return (
+                    <div key={m} className="flex flex-col items-center gap-1.5 h-full">
+                      <div className="w-full max-w-[26px] flex-1 flex flex-col-reverse gap-0.5 overflow-hidden">
+                        {inM.flatMap(r => r.type === 'leave'
+                          ? Array.from({ length: Math.min(Number(r.days) || 1, 10) }, (_, k) => <i key={`${r.id}-${k}`} title={`${r.leave_type_name || 'Leave'} · ${whenOf(r)}`}
+                              className={`block h-3 rounded ${r.status === 'pending' ? 'border border-violet bg-violet/25' : 'bg-violet'}`} />)
+                          : [<i key={r.id} title={`Permission · ${whenOf(r)}`} className={`block h-1.5 rounded ${r.status === 'pending' ? 'border border-brk bg-brk/25' : 'bg-brk'}`} />])}
+                      </div>
+                      <span className={`text-[10px] ${now ? 'text-violet-strong font-semibold' : 'text-fg-3'}`}>{m}</span>
+                    </div>)
+                })}
+              </div>
+              <div className="flex flex-wrap gap-4 mt-3 text-[11px] text-fg-3">
+                <span className="inline-flex items-center gap-2"><i className="w-2.5 h-2.5 rounded bg-violet" />Leave day</span>
+                <span className="inline-flex items-center gap-2"><i className="w-2.5 h-2.5 rounded border border-violet bg-violet/25" />Waiting for approval</span>
+                <span className="inline-flex items-center gap-2"><i className="w-2.5 h-2.5 rounded bg-brk" />Permission</span>
+              </div>
+            </Card>
+          </div>
+
+          <Card className="p-0 overflow-hidden">
+            <div className="flex flex-wrap justify-between items-center gap-3 px-7 py-4">
+              <h3 className="font-display font-light text-[18px] text-fg">My requests</h3>
+              <div className="flex flex-wrap gap-2">
+                {pick([['', 'All'], ['leave', 'Leave'], ['permission', 'Permission']], fType, setFType)}
+                {pick([['', 'Any status'], ['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Declined']], fStatus, setFStatus)}
+              </div>
+            </div>
+            {loading ? <div className="px-7 pb-6 space-y-2"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
+              : !shown.length ? <p className="px-7 py-8 border-t border-line text-center text-sm text-fg-3">No requests{fType || fStatus ? ' match these filters' : ` in ${year}`}.{!fType && !fStatus && canApply ? ' Use Apply leave or Ask for permission above.' : ''}</p>
+              : <>
+                <div className="hidden lg:grid grid-cols-[110px_1.5fr_1.2fr_.8fr_110px] gap-4 px-7 py-2.5 border-t border-line micro"><span>Type</span><span>When</span><span>Reason</span><span>Duration</span><span>Status</span></div>
+                {shown.map(q => (
+                  <button key={q.id} onClick={() => setOpen(q.id)} className="w-full text-left grid grid-cols-2 lg:grid-cols-[110px_1.5fr_1.2fr_.8fr_110px] gap-x-4 gap-y-1 items-center px-7 py-3 border-t border-line text-sm hover:bg-surface-2">
+                    <span className="inline-flex items-center gap-2 text-xs text-fg-2"><i className={`w-2 h-2 rounded-full ${q.type === 'leave' ? 'bg-violet' : 'bg-brk'}`} />{q.type === 'leave' ? 'Leave' : 'Permission'}</span>
+                    <span className="min-w-0"><b className="block font-medium text-fg">{whenOf(q)}</b><small className="block text-xs text-fg-3">{q.type === 'leave' ? (q.leave_type_name || 'Leave') : 'A few hours away'}</small></span>
+                    <span className="hidden lg:block text-xs text-fg-2 truncate">{q.subject}</span>
+                    <span className="font-mono text-fg">{durOf(q)}</span>
+                    <span><StatusTag s={q.status} /></span>
+                  </button>))}
+              </>}
+          </Card>
+        </div>
+      )}
+
+      <Drawer open={!!x} onClose={() => setOpen(null)} title={x ? (x.type === 'leave' ? (x.leave_type_name || 'Leave') : 'Permission') : ''} sub={x ? whenOf(x) : ''}>
+        {x && <div>
+          <StatusTag s={x.status} />
+          <dl className="grid grid-cols-[120px_1fr] gap-x-4 gap-y-2.5 text-sm my-5">
+            <dt className="text-fg-3">Duration</dt><dd className="text-fg font-medium">{durOf(x)}</dd>
+            <dt className="text-fg-3">Subject</dt><dd className="text-fg">{x.subject}</dd>
+            {x.type === 'leave' && x.balance_after != null && <><dt className="text-fg-3">Balance after</dt><dd className="text-fg">{x.balance_after} of {x.balance_of ?? '—'} left</dd></>}
+          </dl>
+          {x.reason && <div className="rounded-lg bg-surface-2 px-4 py-3 text-sm text-fg-2 whitespace-pre-line mb-5">{x.reason}</div>}
+          {x.status === 'rejected' && x.decision_note && <div className="rounded-lg bg-off/10 px-4 py-3 text-sm text-fg-2 mb-5"><b className="block text-off font-medium">Why it was declined</b>{x.decision_note}</div>}
+          <div className="micro mb-2.5">History</div>
+          <ol className="border-l-2 border-line ml-1.5 pl-5 space-y-4 text-sm">
+            <li className="relative"><i className="absolute -left-[27px] top-1 w-2.5 h-2.5 rounded-full bg-violet" />You applied<small className="block text-xs text-fg-3">{fmtDate(x.created_at)}</small></li>
+            {x.status === 'pending'
+              ? <li className="relative"><i className="absolute -left-[27px] top-1 w-2.5 h-2.5 rounded-full bg-idle" />Waiting for approval</li>
+              : <li className="relative"><i className={`absolute -left-[27px] top-1 w-2.5 h-2.5 rounded-full ${x.status === 'approved' ? 'bg-ok' : x.status === 'rejected' ? 'bg-off' : 'bg-fg-3'}`} />
+                  {STATUS[x.status]?.label}{x.decided_by_name ? ` by ${x.decided_by_name}` : ''}{x.decided_at && <small className="block text-xs text-fg-3">{fmtDate(x.decided_at)}</small>}</li>}
+          </ol>
+          {x.status === 'pending' && (
+            <div className="mt-6">
+              <Button variant="danger" onClick={() => { setOpen(null); onWithdraw(x) }}>Withdraw request</Button>
+              {x.type === 'leave' && <p className="text-xs text-fg-3 mt-2">Nothing has been taken from your balance yet.</p>}
+            </div>)}
+        </div>}
+      </Drawer>
+    </div>
+  )
+}
+
 /* ---------- Apply leave ---------- */
 
-// Fills the Reason box with the letter template (Dear Sir/Madam … Yours faithfully, name, role) once the profile is loaded.
-function useLetterTemplate(f, set) {
-  const sig = useSignature()
-  useEffect(() => { if (sig && !f.reason) set('reason', letterTemplate(sig.name, sig.role)) }, [sig])
-}
+// Name and role for the letter's sign-off. The Reason box starts empty: the person types first, AI writes after.
+const useLetterTemplate = () => useSignature()
 
 function ApplyLeave({ summary, onClose, onSaved }) {
   const types = (summary?.types || []).filter(t => t.quota > 0 || t.used > 0)
@@ -251,7 +454,7 @@ function ApplyLeave({ summary, onClose, onSaved }) {
   const [busy, setBusy] = useState(false)
   const seq = useRef(0)
   const set = (k, v) => { setF(s => ({ ...s, [k]: v })); setErrors(e => (e[k] ? { ...e, [k]: undefined } : e)) }
-  useLetterTemplate(f, set)
+  const sig = useLetterTemplate()
   const year = new Date().getFullYear()
 
   // Ask the server how many working days the range uses and what balance remains.
@@ -278,13 +481,12 @@ function ApplyLeave({ summary, onClose, onSaved }) {
     else if (f.from_date < todayISO()) errs.from_date = 'Leave cannot start in the past. Pick today or later.'
     if (!f.to_date) errs.to_date = 'Pick the last day of leave.'
     else if (f.from_date && f.to_date < f.from_date) errs.to_date = 'Must be the same as or after the "from" date.'
-    if (!f.subject.trim()) errs.subject = 'Email Subject is required.'
-    if (!letterBody(f.reason)) errs.reason = 'Write your reason between the greeting and the sign-off.'
+    if (!letterBody(f.reason)) errs.reason = 'Type your reason.'
     if (Object.keys(errs).length) { setErrors(errs); return }
     if (preview?.error || over) { toast.error(preview?.error || 'Not enough leave balance.'); return }
     setBusy(true)
     try {
-      const out = await api('/leaves', { method: 'POST', body: { type: 'leave', ...f, leave_type_id: Number(f.leave_type_id) } })
+      const out = await api('/leaves', { method: 'POST', body: { type: 'leave', ...f, subject: f.subject.trim() || `${picked?.name || 'Leave'} request for ${f.from_date === f.to_date ? fmtDate(f.from_date) : `${fmtDate(f.from_date)} to ${fmtDate(f.to_date)}`}`, reason: asLetter(f.reason, sig), leave_type_id: Number(f.leave_type_id) } })
       toast.success(`${picked?.name || 'Leave'} applied for ${plural(out.days, 'day')}. ${out.remaining} of ${out.quota} days left this year.${out.adminsMailed ? ' Sent to the admin for approval.' : ''}`)
       onSaved()
     } catch (x) { setBusy(false); toast.error(x.message) }
@@ -294,6 +496,9 @@ function ApplyLeave({ summary, onClose, onSaved }) {
     <Modal title="Apply leave" sub="Weekends and holidays inside the dates are not counted." onClose={onClose} size="max-w-xl">
       <form onSubmit={submit} noValidate className="flex flex-col max-h-[80vh]">
         <div className="p-5 space-y-4 overflow-y-auto">
+          <LetterReason label="Reason" req kind="leave" sig={sig} value={f.reason} error={errors.reason} onChange={v => set('reason', v)} onSubject={v => set('subject', v)}
+            onFacts={o => { if (o.leave_type_id && types.some(t => t.id === o.leave_type_id)) set('leave_type_id', String(o.leave_type_id)); if (o.from_date) { set('from_date', o.from_date); set('to_date', o.to_date || o.from_date) } else toast.info('No valid dates in your note. Pick the dates below.') }}
+            details={[picked?.name, f.from_date && `from ${fmtDate(f.from_date)}`, f.to_date && `to ${fmtDate(f.to_date)}`, preview?.days && `${plural(preview.days, 'working day')}`].filter(Boolean).join(', ')} />
           {summary && (
             <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm">
               <CalendarOff size={17} className="text-indigo-600 shrink-0" />
@@ -341,8 +546,7 @@ function ApplyLeave({ summary, onClose, onSaved }) {
             ) : <div className="text-sm text-slate-400 px-1">Counting working days…</div>
           )}
 
-          <Input label="Email Subject" req value={f.subject} error={errors.subject} onChange={e => set('subject', e.target.value)} placeholder="e.g. Family function" maxLength={160} />
-          <LetterReason label="Reason" req kind="leave" value={f.reason} error={errors.reason} onChange={v => set('reason', v)} />
+          <Input label="Email Subject" value={f.subject} error={errors.subject} onChange={e => set('subject', e.target.value)} placeholder="Optional. Write with AI fills it, or we add one from the dates." maxLength={160} />
         </div>
         <div className="flex justify-end gap-2 px-5 py-4 border-t border-slate-200">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
@@ -360,7 +564,7 @@ function ApplyPermission({ onClose, onSaved }) {
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const set = (k, v) => { setF(s => ({ ...s, [k]: v })); setErrors(e => (e[k] ? { ...e, [k]: undefined } : e)) }
-  useLetterTemplate(f, set)
+  const sig = useLetterTemplate()
   const year = new Date().getFullYear()
   const minutes = f.start_time && f.end_time ? toMin(f.end_time) - toMin(f.start_time) : null
   const isToday = f.date === todayISO()
@@ -391,12 +595,11 @@ function ApplyPermission({ onClose, onSaved }) {
     else if (isToday && f.start_time < nowHM()) errs.start_time = `That time has passed. Pick ${fmtTime(nowHM())} or later.`
     if (!f.end_time) errs.end_time = 'Pick the end time.'
     else if (f.start_time && minutes <= 0) errs.end_time = 'Must be after the "from" time.'
-    if (!f.subject.trim()) errs.subject = 'Email Subject is required.'
-    if (!letterBody(f.reason)) errs.reason = 'Write your reason between the greeting and the sign-off.'
+    if (!letterBody(f.reason)) errs.reason = 'Type your reason.'
     if (Object.keys(errs).length) { setErrors(errs); return }
     setBusy(true)
     try {
-      const out = await api('/leaves', { method: 'POST', body: { type: 'permission', ...f } })
+      const out = await api('/leaves', { method: 'POST', body: { type: 'permission', ...f, subject: f.subject.trim() || `Permission request for ${fmtDate(f.date)}, ${fmtTime(f.start_time)} to ${fmtTime(f.end_time)}`, reason: asLetter(f.reason, sig) } })
       toast.success(`Permission applied for ${fmtMinutes(minutes)} on ${fmtDate(f.date)}.${out.adminsMailed ? ' Sent to the admin for approval.' : ''}`)
       onSaved()
     } catch (x) { setBusy(false); toast.error(x.message) }
@@ -406,6 +609,9 @@ function ApplyPermission({ onClose, onSaved }) {
     <Modal title="Apply permission" sub="A few hours away on a working day." onClose={onClose} size="max-w-xl">
       <form onSubmit={submit} noValidate className="flex flex-col max-h-[80vh]">
         <div className="p-5 space-y-4 overflow-y-auto">
+          <LetterReason label="Reason" req kind="permission" sig={sig} value={f.reason} error={errors.reason} onChange={v => set('reason', v)} onSubject={v => set('subject', v)}
+            onFacts={o => { if (o.date) set('date', o.date); if (o.start_time) set('start_time', o.start_time); if (o.end_time) set('end_time', o.end_time); if (!o.date) toast.info('No valid date in your note. Pick the date and time below.') }}
+            details={[f.date && `on ${fmtDate(f.date)}`, f.start_time && `from ${fmtTime(f.start_time)}`, f.end_time && `to ${fmtTime(f.end_time)}`].filter(Boolean).join(' ')} />
           <DatePicker label="Date" req value={f.date} error={errors.date} min={todayISO()} maxYear={year + 1} onChange={pickDate} />
           <div className="grid sm:grid-cols-2 gap-4">
             <TimeSelect label="From Time" req value={f.start_time} error={errors.start_time} onChange={pickStart} min={startMin}
@@ -417,8 +623,7 @@ function ApplyPermission({ onClose, onSaved }) {
               <Clock size={16} className="shrink-0" />Away for <b>{fmtMinutes(minutes)}</b>{f.date && <> on {fmtDate(f.date)}</>}
             </div>
           )}
-          <Input label="Email Subject" req value={f.subject} error={errors.subject} onChange={e => set('subject', e.target.value)} placeholder="e.g. Bank work" maxLength={160} />
-          <LetterReason label="Reason" req kind="permission" value={f.reason} error={errors.reason} onChange={v => set('reason', v)} />
+          <Input label="Email Subject" value={f.subject} error={errors.subject} onChange={e => set('subject', e.target.value)} placeholder="Optional. Write with AI fills it, or we add one from the dates." maxLength={160} />
         </div>
         <div className="flex justify-end gap-2 px-5 py-4 border-t border-slate-200">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
@@ -532,5 +737,272 @@ function LeaveTypes({ onClose, onChanged }) {
         </form>
       </div>
     </Modal>
+  )
+}
+
+/* ---------- Leave managers / admin: the team view ----------
+   Order of the page = order of the job: decide what's waiting, see who's on leave, look anything up. */
+const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const addDays = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return isoOf(d) }
+const WDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const dShort = s => { const d = new Date(s + 'T00:00:00'); return `${d.getDate()} ${MONTHS[d.getMonth()]}` }
+const PERIODS = [['today', 'Today'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']]
+const PER_LABEL = { today: 'today', week: 'this week', month: 'this month', year: 'this year' }
+const startOf = x => day10(x.from_date)
+const endOf = x => day10(x.to_date || x.from_date)
+const live = x => x.status === 'pending' || x.status === 'approved'
+
+function TeamLeave({ user, year, setYear, reloadKey, onDecide, extra }) {
+  const [rows, setRows] = useState(null)
+  const [hol, setHol] = useState({})
+  const [per, setPer] = useState('week')
+  const [open, setOpen] = useState(null)
+  const [q, setQ] = useState(''), [fType, setFType] = useState(''), [fStatus, setFStatus] = useState(''), [fMonth, setFMonth] = useState(''), [page, setPage] = useState(0)
+  const today = todayISO()
+  const shownYear = useRef(year)
+  useEffect(() => {
+    if (shownYear.current !== year) { shownYear.current = year; setRows(null) } // new year: loader. Same year after a decision: keep the page, swap quietly.
+    api(`/leaves?scope=team&year=${year}`).then(d => setRows(d.requests)).catch(e => { toast.error(e.message); setRows([]) })
+    api(`/holidays?year=${year}`).then(d => setHol(Object.fromEntries(d.holidays.filter(h => h.status === 'active').map(h => [day10(h.holiday_date), h.name])))).catch(() => {})
+  }, [year, reloadKey])
+
+  const R = rows || []
+  const pending = R.filter(x => x.status === 'pending' && !x.mine).sort((a, b) => startOf(a).localeCompare(startOf(b)))
+  // Period the cards and calendar look at. "Today" etc. are about the real today, inside the chosen year.
+  const anchor = String(year) === today.slice(0, 4) ? today : `${year}-01-01`
+  const days = (() => {
+    if (per === 'today') return [anchor]
+    if (per === 'week') { const s = addDays(anchor, -((new Date(anchor + 'T00:00:00').getDay() + 6) % 7)); return [...Array(7)].map((_, i) => addDays(s, i)) }
+    if (per === 'month') { const s = anchor.slice(0, 8) + '01', n = new Date(+anchor.slice(0, 4), +anchor.slice(5, 7), 0).getDate(); return [...Array(n)].map((_, i) => addDays(s, i)) }
+    return [`${year}-01-01`, `${year}-12-31`]
+  })()
+  const d0 = days[0], d1 = days[days.length - 1]
+  const inRange = (x, a, b) => startOf(x) <= b && endOf(x) >= a
+  const onToday = R.filter(x => x.status === 'approved' && inRange(x, today, today))
+  const onPer = [...new Set(R.filter(x => x.status === 'approved' && inRange(x, d0, d1)).map(x => x.user_id))]
+  const apPer = R.filter(x => x.status === 'approved' && inRange(x, d0, d1))
+  const overlaps = x => R.filter(o => o.id !== x.id && o.user_id !== x.user_id && live(o) && inRange(o, startOf(x), endOf(x)))
+  const first = n => String(n || '').split(' ')[0]
+  const hr = new Date().getHours()
+  const kpis = [
+    ['Waiting for you', pending.length, pending.length ? `oldest applied ${dShort(day10(pending.map(x => day10(x.created_at)).sort()[0]))}` : 'All clear', 'idle', 'pending'],
+    ['On leave today', onToday.length, onToday.map(x => x.user_name).join(', ') || 'Everyone is working today', 'violet', null],
+    [`On leave ${PER_LABEL[per]}`, onPer.length, per === 'today' ? dShort(d0) : `${dShort(d0)} – ${dShort(d1)}`, 'brk', null],
+    [`Approved ${PER_LABEL[per]}`, apPer.length, `${plural(apPer.filter(x => x.type === 'leave').reduce((a, x) => a + Number(x.days || 0), 0), 'leave day')} · ${fmtMinutes(apPer.filter(x => x.type === 'permission').reduce((a, x) => a + Number(x.minutes || 0), 0))} permission`, 'ok', 'approved'],
+  ]
+  const DOT = { idle: 'bg-idle', violet: 'bg-violet', brk: 'bg-brk', ok: 'bg-ok' }
+  const BAR = { idle: 'after:bg-idle', violet: 'after:bg-violet', brk: 'after:bg-brk', ok: 'after:bg-ok' }
+
+  // list
+  const months = [...new Set(R.map(x => startOf(x).slice(0, 7)))].sort().reverse()
+  const listed = R.filter(x => (!fType || x.type === fType) && (!fStatus || x.status === fStatus) && (!fMonth || startOf(x).slice(0, 7) === fMonth) && (!q || String(x.user_name).toLowerCase().includes(q.toLowerCase())))
+    .sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || startOf(b).localeCompare(startOf(a)))
+  const PER_PAGE = 10, pages = Math.max(1, Math.ceil(listed.length / PER_PAGE)), pg = Math.min(page, pages - 1)
+  const setF = fn => v => { fn(v); setPage(0) }
+
+  const x = open && R.find(r => r.id === open)
+  const people = [...new Map(R.filter(r => live(r) && inRange(r, d0, d1)).map(r => [r.user_id, r.user_name])).entries()]
+  const cellOf = (u, s) => R.find(r => r.user_id === u && live(r) && inRange(r, s, s))
+  const isWe = s => [0, 6].includes(new Date(s + 'T00:00:00').getDay())
+  const dense = per === 'month'
+
+  const Seg = ({ value, set, opts, small }) => (
+    <div className="flex rounded-md border border-line bg-surface p-1 gap-0.5">
+      {opts.map(([v, l]) => <button key={v} onClick={() => set(v)} aria-pressed={value === v}
+        className={`${small ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-sm'} rounded transition ${value === v ? 'bg-violet-tint text-violet-strong font-medium' : 'text-fg-2 hover:text-fg'}`}>{l}</button>)}
+    </div>)
+
+  return (
+    <div>
+      <PageHeader title="Team leave & permission" sub="Decide what’s waiting, see who’s on leave, look up any request."
+        actions={<>
+          <Seg value={per} set={setPer} opts={PERIODS} />
+          <div className="flex items-center rounded-md border border-line bg-surface p-1">
+            <button onClick={() => setYear(year - 1)} className="p-1 text-fg-3 hover:text-fg" aria-label="Previous year"><ChevronLeft size={16} /></button>
+            <span className="px-2 font-mono text-sm">{year}</span>
+            <button onClick={() => setYear(year + 1)} disabled={year >= new Date().getFullYear() + 1} className="p-1 text-fg-3 hover:text-fg disabled:opacity-30" aria-label="Next year"><ChevronRight size={16} /></button>
+          </div>
+          {extra}
+        </>} />
+
+      {/* Greeting banner */}
+      <div className="relative overflow-hidden rounded-xl border border-line bg-surface mb-5 px-7 py-6 flex flex-wrap items-center justify-between gap-5"
+        style={{ backgroundImage: 'radial-gradient(600px 220px at 100% 0%, color-mix(in srgb, var(--color-violet) 22%, transparent), transparent)' }}>
+        <div>
+          <h2 className="font-display font-light text-2xl">{hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening'}, {first(user?.name)}</h2>
+          <p className="text-fg-2 mt-1">{rows === null ? 'Loading requests…' : pending.length ? `${plural(pending.length, 'request')} waiting for your decision.` : 'You’re all caught up.'}</p>
+          <div className="flex flex-wrap gap-2 mt-3 text-xs">
+            {[`${onToday.length} on leave today`, `${onPer.length} on leave ${PER_LABEL[per]}`, fmtDate(today)].map(t => <span key={t} className="rounded-full border border-line bg-surface-2 px-3 py-1 text-fg-2">{t}</span>)}
+          </div>
+        </div>
+        {pending.length > 0 && <Button variant="primary" onClick={() => document.getElementById('team-inbox')?.scrollIntoView({ behavior: 'smooth' })}>Review requests</Button>}
+      </div>
+
+      {/* Numbers */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+        {kpis.map(([l, v, s, c, f]) => (
+          <button key={l} type="button" disabled={!f} onClick={() => { setFStatus(f); setPage(0); document.getElementById('team-list')?.scrollIntoView({ behavior: 'smooth' }) }}
+            className={`text-left relative overflow-hidden rounded-xl border border-line bg-surface shadow-card px-5 py-4 transition after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:opacity-80 ${BAR[c]} ${f ? 'hover:border-violet hover:-translate-y-0.5' : 'cursor-default'}`}>
+            <span className="micro flex items-center gap-2"><span className={`w-2 h-2 rounded-full ${DOT[c]}`} />{l}</span>
+            <b className="block font-mono font-extralight text-[34px] leading-none mt-3 mb-2">{rows === null ? '–' : v}</b>
+            <small className="block text-xs text-fg-3 truncate">{rows === null ? ' ' : s}</small>
+          </button>))}
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-5 mt-5 items-stretch">
+        {/* Waiting for you */}
+        <Card id="team-inbox" className="p-6 flex flex-col">
+          <div className="flex items-center justify-between mb-4"><h3 className="font-display text-lg">Waiting for you</h3><span className="text-xs text-fg-3">{pending.length ? `${pending.length} to decide` : ''}</span></div>
+          {rows === null ? <Skeleton className="h-40" /> : !pending.length
+            ? <div className="flex-1 grid place-items-center text-center text-fg-3 py-8"><div><b className="block font-display font-light text-xl text-fg mb-1">All clear</b>Nothing is waiting for your decision.</div></div>
+            : <div className="-mx-3">{pending.map(p => {
+              const ov = overlaps(p), after = p.balance_after, of = p.balance_of, now = after != null ? after + Number(p.days) : null
+              return (
+                <div key={p.id} className="grid grid-cols-[36px_1fr_auto] gap-3.5 items-start rounded-lg px-3 py-4 hover:bg-surface-2 border-t border-line first:border-t-0">
+                  <Avatar photo={p.photo} name={p.user_name} size={36} />
+                  <div className="min-w-0">
+                    <div className="font-medium">{p.user_name} <span className="font-normal text-fg-3">· {p.type === 'leave' ? (p.leave_type_name || 'Leave') : 'Permission'}</span></div>
+                    <div className="text-xs text-fg-3 mt-0.5">{whenOf(p)} · {durOf(p)} · applied {fmtDate(p.created_at)}</div>
+                    {p.type === 'leave' && of > 0 && (
+                      <div className="flex h-1.5 max-w-[260px] rounded-full bg-surface-2 overflow-hidden mt-2.5" title="Used, then this request">
+                        <i style={{ width: `${Math.max(0, (of - now) / of * 100)}%` }} className="bg-violet" />
+                        <i style={{ width: `${Math.min(100, Number(p.days) / of * 100)}%` }} className="bg-idle/70" />
+                      </div>)}
+                    <button onClick={() => setOpen(p.id)} className="text-sm text-fg-2 hover:text-fg mt-2 text-left">“{p.subject}” <span className="text-violet text-xs font-medium">Read letter →</span></button>
+                    <div className="flex flex-wrap gap-1.5 mt-2 text-[11px] font-medium">
+                      {p.type === 'leave' && now != null
+                        ? <span className={`rounded-full px-2 py-0.5 ${after < 0 ? 'bg-idle/15 text-idle' : 'bg-violet-tint text-violet-strong'}`}>{now} {first(p.leave_type_name)} left → {after} after</span>
+                        : <span className="rounded-full px-2 py-0.5 bg-brk/15 text-brk">Permission</span>}
+                      {ov.length ? <span className="rounded-full px-2 py-0.5 bg-idle/15 text-idle">Also on leave: {[...new Set(ov.map(o => o.user_name))].join(', ')}</span>
+                        : <span className="rounded-full px-2 py-0.5 bg-surface-2 text-fg-2">No one else on leave</span>}
+                    </div>
+                  </div>
+                  <div className="flex gap-2 items-center">
+                    <Button variant="ghost" onClick={() => onDecide(p, 'rejected')} className="!text-off">Decline</Button>
+                    <Button variant="primary" onClick={() => onDecide(p, 'approved')}>Approve</Button>
+                  </div>
+                </div>)
+            })}</div>}
+        </Card>
+
+        {/* Leave calendar */}
+        <Card className="p-6 flex flex-col">
+          <div className="flex items-center justify-between mb-4"><h3 className="font-display text-lg">Leave calendar</h3>
+            <span className="text-xs text-fg-3">{per === 'year' ? year : per === 'month' ? `${MONTHS[+d0.slice(5, 7) - 1]} ${year}` : per === 'today' ? fmtDate(d0) : `${dShort(d0)} – ${dShort(d1)}`}</span></div>
+          {rows === null ? <Skeleton className="h-40" /> : per === 'year' ? (() => {
+            const ps = [...new Map(R.filter(r => r.type === 'leave' && live(r)).map(r => [r.user_id, r.user_name])).entries()]
+            if (!ps.length) return <p className="text-fg-3 py-6">No leave booked in {year}.</p>
+            return <div className="grid gap-1 items-center text-[11px]" style={{ gridTemplateColumns: '118px repeat(12,minmax(0,1fr))' }}>
+              <div />{MONTHS.map((m, i) => <div key={m} className={`text-center pb-1 ${String(year) === today.slice(0, 4) && i === +today.slice(5, 7) - 1 ? 'text-violet-strong font-medium' : 'text-fg-3'}`}>{m}</div>)}
+              {ps.map(([u, n]) => [<div key={u} className="truncate text-xs text-fg-2 pr-2">{n}</div>, ...MONTHS.map((m, i) => {
+                const k = `${year}-${pad(i + 1)}`, d = R.filter(r => r.user_id === u && r.type === 'leave' && live(r) && startOf(r).slice(0, 7) === k).reduce((a, r) => a + Number(r.days || 0), 0)
+                return <div key={u + m} title={d ? `${n}, ${m}: ${plural(d, 'day')}` : undefined} className="h-[30px] rounded-md grid place-items-center text-xs font-medium"
+                  style={{ background: d ? `color-mix(in srgb, var(--color-violet) ${Math.min(25 + d * 20, 100)}%, transparent)` : 'var(--color-surface-2)' }}>{d || ''}</div>
+              })])}
+              <div className="micro col-span-full pt-2">Leave days per month</div>
+            </div>
+          })() : !people.length ? <p className="text-fg-3 py-6">No one is on leave {PER_LABEL[per]}.</p> : (
+            <div className={`grid ${dense ? 'gap-0.5' : 'gap-1'} items-center text-[11px]`} style={{ gridTemplateColumns: `118px repeat(${days.length},minmax(0,1fr))` }}>
+              <div />{days.map(s => { const d = new Date(s + 'T00:00:00'); return (
+                <div key={s} className={`text-center pb-1 leading-tight ${isWe(s) ? 'opacity-50' : ''}`}>{!dense && <span className="text-fg-3">{WDAY[d.getDay()][0]}</span>}
+                  <b className={`block font-medium ${dense ? 'text-[9px]' : 'text-xs'} ${s === today ? 'rounded bg-violet text-white' : 'text-fg-2'}`}>{d.getDate()}</b></div>) })}
+              {people.map(([u, n]) => [<div key={u} className="truncate text-xs text-fg-2 pr-2">{n}</div>, ...days.map(s => {
+                if (hol[s]) return <div key={u + s} title={hol[s]} className="h-[30px] rounded-md bg-ok/20" />
+                if (isWe(s)) return <div key={u + s} className="h-[30px]" />
+                const r = cellOf(u, s)
+                if (!r) return <div key={u + s} className="h-[30px] rounded-md bg-surface-2" />
+                const lv = r.type === 'leave', pend = r.status === 'pending'
+                const style = lv ? (pend ? { background: 'repeating-linear-gradient(45deg,var(--color-violet),var(--color-violet) 3px,transparent 3px,transparent 6px)', boxShadow: 'inset 0 0 0 1px var(--color-violet)' } : { background: 'var(--color-violet)' })
+                  : { background: `linear-gradient(to top, ${pend ? 'color-mix(in srgb,var(--color-brk) 35%,transparent)' : 'var(--color-brk)'} 45%, var(--color-surface-2) 45%)`, ...(pend && { boxShadow: 'inset 0 0 0 1px var(--color-brk)' }) }
+                return <button key={u + s} onClick={() => setOpen(r.id)} title={`${n} · ${lv ? (r.leave_type_name || 'Leave') : 'Permission'} · ${STATUS[r.status].label}`} className="h-[30px] rounded-md hover:scale-y-110 transition" style={style} />
+              })])}
+              <div className="micro pt-2">On leave</div>
+              {days.map(s => { const c = people.filter(([u]) => { const r = cellOf(u, s); return r && r.type === 'leave' }).length
+                return <span key={s} className={`text-center pt-2 ${c >= 2 ? 'text-idle font-semibold' : 'text-fg-3'}`}>{isWe(s) || hol[s] || !c ? '' : c}</span> })}
+            </div>)}
+          <div className="flex-1 min-h-3" />
+          <div className="flex flex-wrap gap-4 pt-4 mt-4 border-t border-line text-[11px] text-fg-3">
+            {per === 'year' ? <span>Darker = more leave days that month</span> : <>
+              <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded bg-violet" />On leave</span>
+              <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded" style={{ background: 'repeating-linear-gradient(45deg,var(--color-violet),var(--color-violet) 3px,transparent 3px,transparent 6px)', boxShadow: 'inset 0 0 0 1px var(--color-violet)' }} />Waiting</span>
+              <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded" style={{ background: 'linear-gradient(to top,var(--color-brk) 45%,var(--color-surface-2) 45%)' }} />Permission</span>
+              <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded bg-ok/20" />Holiday</span></>}
+          </div>
+        </Card>
+      </div>
+
+      {/* All requests */}
+      <Card id="team-list" className="mt-5 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+          <h3 className="font-display text-lg">All requests</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <input value={q} onChange={e => setF(setQ)(e.target.value)} placeholder="Search a name…" aria-label="Search a name"
+              className="w-44 rounded-md border border-line bg-surface px-3 py-1.5 text-xs text-fg outline-none focus:border-violet" />
+            <Seg small value={fType} set={setF(setFType)} opts={[['', 'All'], ['leave', 'Leave'], ['permission', 'Permission']]} />
+            <select value={fStatus} onChange={e => setF(setFStatus)(e.target.value)} aria-label="Status" className="rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs text-fg-2">
+              <option value="">Any status</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+            <select value={fMonth} onChange={e => setF(setFMonth)(e.target.value)} aria-label="Month" className="rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs text-fg-2">
+              <option value="">Any month</option>{months.map(m => <option key={m} value={m}>{MONTHS[+m.slice(5) - 1]} {m.slice(0, 4)}</option>)}</select>
+          </div>
+        </div>
+        <div className="hidden md:grid grid-cols-[1.5fr_110px_1.7fr_90px_110px_100px] gap-4 px-6 py-2.5 bg-surface-2 micro whitespace-nowrap">
+          <span>Employee</span><span>Type</span><span>When</span><span>Duration</span><span>Balance left</span><span>Status</span></div>
+        {rows === null ? <div className="p-6"><Skeleton className="h-32" /></div> : !listed.length
+          ? <div className="px-6 py-10 text-center text-fg-3 border-t border-line">No requests match these filters.</div>
+          : listed.slice(pg * PER_PAGE, pg * PER_PAGE + PER_PAGE).map(r => (
+            <button key={r.id} onClick={() => setOpen(r.id)} className="w-full text-left grid grid-cols-[1fr_auto] md:grid-cols-[1.5fr_110px_1.7fr_90px_110px_100px] gap-4 items-center px-6 py-3 border-t border-line text-sm hover:bg-surface-2 hover:shadow-[inset_3px_0_0_var(--color-violet)]">
+              <span className="flex items-center gap-2.5 min-w-0"><Avatar photo={r.photo} name={r.user_name} size={30} />
+                <span className="min-w-0"><b className="block font-medium truncate">{r.user_name}{r.mine && <span className="text-fg-3 font-normal"> (you)</span>}</b><small className="block text-xs text-fg-3">{r.emp_no || ''}</small></span></span>
+              <span className="hidden md:inline-flex items-center gap-2 text-xs text-fg-2"><i className={`w-2 h-2 rounded-full ${r.type === 'leave' ? 'bg-violet' : 'bg-brk'}`} />{r.type === 'leave' ? 'Leave' : 'Permission'}</span>
+              <span className="hidden md:block min-w-0"><b className="block font-medium">{whenOf(r)}</b><small className="block text-xs text-fg-3 truncate">{r.type === 'leave' ? `${r.leave_type_name || 'Leave'} · ` : ''}{r.subject}</small></span>
+              <span className="hidden md:block font-mono">{durOf(r)}</span>
+              <span className="hidden md:block text-fg-2">{r.balance_after != null ? `${r.balance_after} of ${r.balance_of}` : '—'}</span>
+              <span><StatusTag s={r.status} /></span>
+            </button>))}
+        <div className="flex items-center justify-between px-6 py-3 border-t border-line text-xs text-fg-3">
+          <span>{listed.length ? `${pg * PER_PAGE + 1}–${Math.min(listed.length, (pg + 1) * PER_PAGE)} of ${listed.length}` : '0 of 0'}</span>
+          <span className="flex items-center gap-3">
+            <button disabled={!pg} onClick={() => setPage(pg - 1)} className="rounded-md border border-line p-1 disabled:opacity-30" aria-label="Previous page"><ChevronLeft size={14} /></button>
+            Page {pg + 1} of {pages}
+            <button disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)} className="rounded-md border border-line p-1 disabled:opacity-30" aria-label="Next page"><ChevronRight size={14} /></button>
+          </span>
+        </div>
+      </Card>
+
+      {/* One request */}
+      <Drawer open={!!x} onClose={() => setOpen(null)} title={x ? (x.type === 'leave' ? (x.leave_type_name || 'Leave') : 'Permission') : ''} sub={x ? whenOf(x) : ''}>
+        {x && (() => {
+          const ov = overlaps(x), others = !x.mine
+          return <div className="space-y-5 pb-4">
+            <div className="flex items-center gap-3 rounded-lg bg-surface-2 px-4 py-3">
+              <Avatar photo={x.photo} name={x.user_name} size={38} />
+              <div className="min-w-0"><b className="font-medium">{x.user_name}</b><small className="block text-xs text-fg-3">{x.emp_no || ''}</small></div>
+              <span className="ml-auto"><StatusTag s={x.status} /></span>
+            </div>
+            {x.status === 'pending' && ov.length > 0 && (
+              <div className="rounded-lg bg-idle/10 px-4 py-3 text-sm text-fg-2"><b className="block text-idle font-medium mb-0.5">Others on leave on these dates</b>
+                {ov.map(o => <div key={o.id}>{o.user_name} · {whenOf(o)} ({STATUS[o.status].label.toLowerCase()})</div>)}</div>)}
+            <dl className="grid grid-cols-[130px_1fr] gap-x-4 gap-y-2.5 text-sm">
+              <dt className="text-fg-3">Duration</dt><dd>{durOf(x)}</dd>
+              <dt className="text-fg-3">Subject</dt><dd>{x.subject}</dd>
+              {x.balance_after != null && <><dt className="text-fg-3">{x.leave_type_name}</dt><dd>{x.status === 'pending' ? <>{x.balance_after + Number(x.days)} of {x.balance_of} left → <b className={x.balance_after < 0 ? 'text-idle' : ''}>{x.balance_after} after</b></> : `${x.balance_after} of ${x.balance_of} left after this`}</dd></>}
+            </dl>
+            {x.reason && <div><div className="micro mb-2">Letter</div><div className="rounded-lg bg-surface-2 px-4 py-3 text-sm text-fg-2 whitespace-pre-line">{x.reason}</div></div>}
+            {x.decision_note && <div className={`rounded-lg px-4 py-3 text-sm text-fg-2 ${x.status === 'rejected' ? 'bg-off/10' : 'bg-surface-2'}`}><b className={`block font-medium mb-0.5 ${x.status === 'rejected' ? 'text-off' : 'text-fg'}`}>Note</b>{x.decision_note}</div>}
+            <div><div className="micro mb-2.5">History</div>
+              <ol className="border-l-2 border-line ml-1.5 pl-5 space-y-3 text-sm">
+                <li className="relative"><span className="absolute -left-[27px] top-1 w-2.5 h-2.5 rounded-full bg-violet" />{x.user_name} applied<small className="block text-xs text-fg-3">{fmtDate(x.created_at)}</small></li>
+                {x.status === 'pending' ? <li className="relative"><span className="absolute -left-[27px] top-1 w-2.5 h-2.5 rounded-full bg-idle" />Waiting for a decision</li>
+                  : <li className="relative"><span className={`absolute -left-[27px] top-1 w-2.5 h-2.5 rounded-full ${x.status === 'approved' ? 'bg-ok' : x.status === 'rejected' ? 'bg-off' : 'bg-fg-3'}`} />{STATUS[x.status].label}{x.decided_by_name ? ` by ${x.decided_by_name}` : ''}{x.decided_at && <small className="block text-xs text-fg-3">{fmtDate(x.decided_at)}</small>}</li>}
+              </ol></div>
+            {others && x.status === 'pending' && <div className="flex justify-end gap-2 pt-2 border-t border-line">
+              <Button variant="ghost" className="!text-off" onClick={() => { setOpen(null); onDecide(x, 'rejected') }}>Decline</Button>
+              <Button variant="primary" onClick={() => { setOpen(null); onDecide(x, 'approved') }}>Approve</Button></div>}
+            {others && x.status === 'approved' && endOf(x) >= today && <div className="pt-2 border-t border-line">
+              <Button variant="ghost" className="!text-off" onClick={() => { setOpen(null); onDecide(x, 'cancelled') }}>Cancel this approved {x.type}</Button></div>}
+          </div>
+        })()}
+      </Drawer>
+    </div>
   )
 }

@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Pause, Monitor, Download, ShieldAlert, Sparkles, Puzzle, MapPin, Smartphone, LogIn, LogOut, Bell, BellOff, AlertTriangle } from 'lucide-react'
 import { api } from '../lib/api.js'
+import { toast } from '../lib/toast.js'
 import { pushState, turnOnPush, sendTestPush } from '../lib/push.js'
 import { useAuth } from '../auth.jsx'
 import { useMyDays } from '../mobile/MyAttendance.jsx'
 import MyDay from './MyDay.jsx'
-import { Card, Pill, PageHeader, Table, Button, Chip, StatusDot, Avatar, KpiCard, Drawer, ProgressRing, Skeleton, EmptyState, Modal, Dropdown } from '../components/ui.jsx'
+import { Card, Pill, PageHeader, Table, Button, Chip, StatusDot, Avatar, KpiCard, Drawer, ProgressRing, Skeleton, EmptyState, Modal, Dropdown, MonthPicker, DatePicker } from '../components/ui.jsx'
 import AgentStatus, { AGENT_CODES } from '../components/AgentStatus.jsx'
 
 // Attendance (DESIGN.md §8, design/tracker-light-prototype.html). Hours and breaks come from the desktop agent.
@@ -228,10 +229,274 @@ function Tabs({ tab, setTab, admin }) {
 export default function Attendance() {
   const { user } = useAuth()
   const [tab, setTab] = useState('day')
-  // Staff have one page (today, overview, my day); the Month report and Site rules are for leads and admins.
   const lead = user.role === 'admin' || user.role === 'tl'
-  const tabs = lead ? <Tabs tab={tab} setTab={setTab} admin={user.role === 'admin'} /> : null
+  // Staff: their own attendance. Day = today's page; Week / Month / Custom = MyRange.
+  if (!lead) {
+    const tabs = <ModeSwitch value={tab} onChange={setTab} />
+    return tab === 'day' ? <DayView tabs={tabs} /> : <MyRange mode={tab} tabs={tabs} />
+  }
+  // Leads and admins: the team Day view and the team Month report; Site rules are admin only.
+  const tabs = <Tabs tab={tab} setTab={setTab} admin={user.role === 'admin'} />
   return tab === 'day' ? <DayView tabs={tabs} /> : tab === 'month' ? <MonthView tabs={tabs} /> : <RulesView tabs={tabs} />
+}
+
+// ---- Staff: My attendance for a week, a month or a custom range ----
+const MODES = [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['custom', 'Custom']]
+function ModeSwitch({ value, onChange }) {
+  return (
+    <div className="flex rounded-md border border-line bg-surface p-1 gap-0.5" role="tablist" aria-label="Range">
+      {MODES.map(([k, l]) => (
+        <button key={k} role="tab" aria-selected={value === k} onClick={() => onChange(k)}
+          className={`px-3 py-1.5 rounded-md text-sm transition duration-150 ${value === k ? 'bg-violet-tint text-violet-strong font-medium' : 'text-fg-2 hover:text-fg'}`}>{l}</button>
+      ))}
+    </div>
+  )
+}
+
+const MAX_RANGE = 92
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const MOL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const pd = s => new Date(`${s}T00:00:00`)
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const addD = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ymd(d) }
+const isWeekend = s => [0, 6].includes(pd(s).getDay())
+const dayLabel = s => { const d = pd(s); return `${WD[d.getDay()]}, ${d.getDate()} ${MO[d.getMonth()]}` }
+const short = m => (m < 60 ? `${m}m` : hm(m))
+function rangeOf(mode, anchor, custom) {
+  if (mode === 'custom') return [custom.from, custom.to]
+  if (mode === 'week') { const mon = addD(anchor, -((pd(anchor).getDay() + 6) % 7)); return [mon, addD(mon, 6)] }
+  const d = pd(anchor); return [ymd(new Date(d.getFullYear(), d.getMonth(), 1)), ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0))]
+}
+function rangeTitle(mode, from, to) {
+  const a = pd(from), b = pd(to)
+  if (mode === 'month') return `${MOL[a.getMonth()]} ${a.getFullYear()}`
+  if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return `${a.getDate()} – ${b.getDate()} ${MO[b.getMonth()]} ${b.getFullYear()}`
+  return `${a.getDate()} ${MO[a.getMonth()]}${a.getFullYear() !== b.getFullYear() ? ` ${a.getFullYear()}` : ''} – ${b.getDate()} ${MO[b.getMonth()]} ${b.getFullYear()}`
+}
+
+function MyRange({ mode, tabs }) {
+  const [today, setToday] = useState(() => ymd(new Date()))
+  const [anchor, setAnchor] = useState(() => ymd(new Date()))
+  const [custom, setCustom] = useState(() => ({ from: addD(ymd(new Date()), -13), to: ymd(new Date()) }))
+  const [data, setData] = useState(null)
+  const [holidays, setHolidays] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [err, setErr] = useState('')
+  const [sel, setSel] = useState(null)
+  const [open, setOpen] = useState(null) // date shown in the drawer
+  const [day, setDay] = useState(null)
+  const [from, to] = rangeOf(mode, anchor, custom)
+  const end = to > today ? today : to
+
+  useEffect(() => {
+    setErr(''); setLoading(true)
+    api(`/attendance/month?from=${from}&to=${end}`)
+      .then(d => { setData(d); if (d.today) setToday(d.today) })
+      .catch(e => setErr(e.message)).finally(() => setLoading(false))
+  }, [from, end])
+  useEffect(() => { // holidays of the years on screen, so they are not counted as "no record"
+    const years = [...new Set([from.slice(0, 4), to.slice(0, 4)])]
+    Promise.all(years.map(y => api(`/holidays?year=${y}`).catch(() => ({ holidays: [] }))))
+      .then(list => setHolidays(Object.fromEntries(list.flatMap(x => x.holidays || []).map(h => [String(h.holiday_date).slice(0, 10), h.name]))))
+  }, [from.slice(0, 4), to.slice(0, 4)])
+  useEffect(() => {
+    if (!open) return
+    setDay(null)
+    api(`/attendance/day?date=${open}`).then(setDay).catch(e => { toast.error(e.message); setOpen(null) })
+  }, [open])
+
+  const dates = []
+  for (let s = from; s <= to && dates.length < 400; s = addD(s, 1)) dates.push(s)
+  const byDate = Object.fromEntries((data?.rows || []).map(r => [r.date, r]))
+  const noRec = s => !byDate[s] && !isWeekend(s) && !holidays[s] && s < today
+  const worked = dates.filter(s => byDate[s])
+  const sum = k => worked.reduce((a, s) => a + (byDate[s][k] || 0), 0)
+  const T = { n: worked.length, work: sum('workMinutes'), brk: sum('breakMinutes'), idle: sum('idleMinutes'), off: sum('offlineMinutes'),
+    review: worked.filter(s => byDate[s].checks > 0).length, nr: dates.filter(noRec).length }
+  const workdays = dates.filter(s => !isWeekend(s) && !holidays[s] && s <= today).length
+  const current = sel && dates.includes(sel) ? sel : (worked[worked.length - 1] || dates.filter(s => s <= today).pop() || dates[0])
+
+  const step = n => mode === 'week' ? setAnchor(a => addD(a, 7 * n))
+    : setAnchor(a => { const d = pd(a); return ymd(new Date(d.getFullYear(), d.getMonth() + n, 1)) })
+  const setRange = (k, v) => setCustom(c => {
+    let { from: a, to: b } = { ...c, [k]: v }
+    if (b > today) b = today
+    if (a > b) [a, b] = [b, a]
+    if ((pd(b) - pd(a)) / 864e5 + 1 > MAX_RANGE) { toast.error(`Pick up to ${MAX_RANGE} days (about 3 months).`); b = addD(a, MAX_RANGE - 1) }
+    return { from: a, to: b }
+  })
+  const title = rangeTitle(mode, from, to)
+  const unit = mode === 'custom' ? 'range' : mode
+  const jump = kind => setSel(kind === 'review' ? worked.find(s => byDate[s].checks > 0) : dates.find(noRec))
+
+  return (
+    <>
+      <PageHeader title="My attendance" sub={`${mode === 'week' ? 'Week of ' : ''}${title}${mode === 'custom' ? ` · ${dates.length} days` : ''}`}
+        actions={<>
+          {tabs}
+          {mode === 'custom'
+            ? <div className="flex items-center gap-2">
+                <DatePicker value={custom.from} onChange={v => v && setRange('from', v)} maxYear={Number(today.slice(0, 4))} className="w-40" />
+                <span className="text-fg-3">→</span>
+                <DatePicker value={custom.to} onChange={v => v && setRange('to', v)} maxYear={Number(today.slice(0, 4))} className="w-40" />
+              </div>
+            : <div className="flex items-center rounded-md border border-line bg-surface p-1">
+                <button onClick={() => step(-1)} className="px-2.5 py-1 rounded text-fg-2 hover:bg-violet-tint" aria-label={`Previous ${mode}`}>‹</button>
+                <b className="px-2 min-w-[150px] text-center text-sm font-medium text-fg">{title}</b>
+                <button onClick={() => step(1)} disabled={to >= today} className="px-2.5 py-1 rounded text-fg-2 hover:bg-violet-tint disabled:opacity-35 disabled:hover:bg-transparent" aria-label={`Next ${mode}`}>›</button>
+              </div>}
+          <a href={`/api/attendance/month?from=${from}&to=${end}&format=xlsx`} download
+            className="border border-line bg-surface text-fg-2 hover:text-fg rounded-md px-3.5 py-2 text-sm inline-flex items-center gap-1.5"><Download size={15} />Excel</a>
+        </>} />
+      {err && <p className="text-off mb-4" role="alert">{err}</p>}
+
+      {loading && !data ? (
+        <div className="space-y-4" aria-busy="true" aria-label="Loading your attendance">
+          <Skeleton className="h-[188px] rounded-lg" /><Skeleton className="h-[300px] rounded-lg" /><Skeleton className="h-40 rounded-lg" />
+        </div>
+      ) : (
+        <div className={`space-y-6 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+          <Card className="p-7 flex flex-wrap items-center gap-8">
+            <ProgressRing value={workdays ? Math.min(100, (T.n / workdays) * 100) : 0} size={148} stroke={8}>
+              <div className="text-center"><div className="font-mono font-light text-[24px] text-fg">{hm(T.work)}</div><div className="micro mt-0.5">Worked</div></div>
+            </ProgressRing>
+            <div className="flex-1 min-w-[240px]">
+              <h2 className="font-display font-light text-[26px] text-fg">{T.n} day{T.n === 1 ? '' : 's'} worked{mode === 'week' ? ' this week' : mode === 'custom' ? ' in this range' : ''}</h2>
+              <p className="text-fg-2 mt-1.5 mb-3">{T.n ? <><b className="text-fg font-medium">{hm(Math.round(T.work / T.n))}</b> average per worked day</> : `Nothing recorded in this ${unit} yet.`}</p>
+              <div className="flex flex-wrap gap-2">
+                {T.review > 0 && <button onClick={() => jump('review')} className="rounded-full bg-idle/15 text-idle font-medium px-3 py-1 text-xs hover:bg-idle/25">{T.review} day{T.review > 1 ? 's' : ''} to review</button>}
+                {T.nr > 0 && <button onClick={() => jump('nr')} className="rounded-full bg-idle/15 text-idle font-medium px-3 py-1 text-xs hover:bg-idle/25">{T.nr} day{T.nr > 1 ? 's' : ''} with no record</button>}
+                {!T.review && !T.nr && T.n > 0 && <span className="rounded-full bg-surface-2 text-fg-2 px-3 py-1 text-xs">All days look good</span>}
+              </div>
+            </div>
+            <div className="flex flex-wrap">
+              {[['At desk', T.work, 'bg-ok'], ['Breaks', T.brk, 'bg-brk'], ['Idle', T.idle, 'bg-idle'], ['Offline', T.off, 'bg-off']].map(([l, v, c], i) => (
+                <div key={l} className={`px-6 py-0.5 ${i ? 'border-l border-line' : ''}`}>
+                  <span className="micro inline-flex items-center gap-2"><i className={`w-[7px] h-[7px] rounded-full ${c}`} />{l}</span>
+                  <b className="block font-mono font-light text-[22px] text-fg mt-2">{hm(v)}</b>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card className="p-7">
+            <div className="micro">Hours worked</div>
+            <h3 className="font-display font-light text-[24px] text-fg">{mode === 'week' ? 'This week, day by day' : mode === 'custom' ? 'Your range, day by day' : 'Overview'}</h3>
+            <HoursChart dates={dates} byDate={byDate} noRec={noRec} sel={current} onPick={setSel} />
+            <div className="flex gap-5 mt-3.5 text-[11px] text-fg-3">
+              <span className="inline-flex items-center gap-2"><i className="w-2 h-2 rounded-full bg-idle" />To review</span>
+              <span className="inline-flex items-center gap-2"><i className="w-2 h-2 rounded-full border-[1.5px] border-idle" />No record</span>
+            </div>
+            {current && (
+              <div className="flex justify-between items-center mt-3.5 pt-3 border-t border-line text-sm">
+                <span className="text-violet-strong">{dayLabel(current)}</span>
+                <span>
+                  <b className="font-mono font-medium text-fg">{byDate[current] ? hm(byDate[current].workMinutes) : isWeekend(current) ? 'Weekend' : holidays[current] || (current > today ? 'Upcoming' : noRec(current) ? 'No record' : 'Not started')}</b>
+                  {(byDate[current] || noRec(current)) && <button onClick={() => setOpen(current)} className="ml-3 text-xs font-medium text-violet hover:underline">View day →</button>}
+                </span>
+              </div>
+            )}
+          </Card>
+
+          <Card className="p-0 overflow-hidden">
+            <div className="flex justify-between items-center px-7 py-4">
+              <h3 className="font-display font-light text-[18px] text-fg">Daily log</h3>
+              <span className="text-xs text-fg-3">{T.n} day{T.n === 1 ? '' : 's'} worked{T.nr ? ` · ${T.nr} no record` : ''}</span>
+            </div>
+            <DailyLog dates={dates.filter(s => byDate[s] || noRec(s)).reverse()} byDate={byDate} onOpen={setOpen} unit={unit} />
+          </Card>
+        </div>
+      )}
+
+      <Drawer open={!!open} onClose={() => setOpen(null)} title={open ? dayLabel(open) : ''}
+        sub={open && byDate[open] ? `${byDate[open].login || '–'} → ${byDate[open].logout || '–'}` : open && noRec(open) ? 'No attendance recorded' : ''}>
+        {open && !byDate[open] && noRec(open)
+          ? <div className="rounded-lg border border-dashed border-idle/60 p-5 text-fg-2">The agent didn’t record any time on this working day. If you were on leave, apply for it from Leave &amp; Permission.
+              <div className="mt-3"><a href="/leave" className="grad-brand text-white font-medium rounded-md px-4 py-2 inline-block text-sm">Apply leave</a></div></div>
+          : !day ? <div className="space-y-3"><Skeleton className="h-24" /><Skeleton className="h-40" /></div>
+          : <DayDetail data={day} lead={false} isToday={open === today} onChanged={() => api(`/attendance/day?date=${open}`).then(setDay)} />}
+      </Drawer>
+    </>
+  )
+}
+
+// One slot per day; a smooth curve joins the days that have a record.
+function HoursChart({ dates, byDate, noRec, sel, onPick }) {
+  const N = dates.length
+  const pts = dates.map((s, i) => byDate[s] && [i, byDate[s].workMinutes]).filter(Boolean)
+  const max = Math.max(600, ...pts.map(p => p[1] + 60))
+  const xy = ([i, m]) => [((i + 0.5) / N) * 100, (1 - m / max) * 100]
+  const P = pts.map(xy)
+  let path = ''
+  if (P.length) {
+    path = `M${P[0][0]} ${P[0][1]}`
+    for (let i = 0; i < P.length - 1; i++) {
+      const a = P[i - 1] || P[i], b = P[i], c = P[i + 1], e = P[i + 2] || c
+      path += ` C${b[0] + (c[0] - a[0]) / 6} ${b[1] + (c[1] - a[1]) / 6} ${c[0] - (e[0] - b[0]) / 6} ${c[1] - (e[1] - b[1]) / 6} ${c[0]} ${c[1]}`
+    }
+  }
+  const si = dates.indexOf(sel), sr = byDate[sel], mk = sr && xy([si, sr.workMinutes])
+  const few = N <= 7, every = Math.max(1, Math.ceil(N / 8))
+  return (
+    <>
+      <div className="relative h-[220px] mt-8 flex">
+        {dates.map(s => (
+          <button key={s} onClick={() => onPick(s)} title={dayLabel(s)} aria-label={dayLabel(s)}
+            className={`flex-1 relative flex justify-center transition ${few ? 'rounded-xl' : 'rounded-full'} ${s === sel ? 'bg-violet-tint' : 'hover:bg-violet/5'}`}>
+            <span className={`${few ? 'w-2.5' : 'w-1.5'} h-full rounded-full ${s === sel ? 'bg-violet/20' : 'bg-surface-2'}`} />
+            {byDate[s]?.checks > 0 && <i className="absolute top-0.5 left-1/2 -ml-1 w-2 h-2 rounded-full bg-idle" />}
+            {noRec(s) && <i className="absolute bottom-0 left-1/2 -ml-1 w-2 h-2 rounded-full border-[1.5px] border-idle bg-bg" />}
+          </button>
+        ))}
+        {P.length > 0 && (
+          <svg className="absolute inset-0 w-full h-full pointer-events-none overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <defs><linearGradient id="hrsFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--color-violet)" stopOpacity=".26" /><stop offset="1" stopColor="var(--color-violet)" stopOpacity="0" /></linearGradient></defs>
+            {P.length > 1 && <path d={`${path} L${P[P.length - 1][0]} 100 L${P[0][0]} 100Z`} fill="url(#hrsFill)" />}
+            <path d={path} fill="none" stroke="var(--color-violet)" strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          </svg>
+        )}
+        {mk && <>
+          <span className="absolute w-4 h-4 rounded-full border-[3px] border-violet bg-surface -translate-x-1/2 -translate-y-1/2 pointer-events-none transition-all" style={{ left: `${mk[0]}%`, top: `${mk[1]}%` }} />
+          <span className="absolute -translate-x-1/2 -translate-y-[calc(100%+16px)] bg-surface border border-line shadow-card rounded-lg px-3 py-1 text-[13px] font-medium text-fg pointer-events-none whitespace-nowrap transition-all" style={{ left: `${mk[0]}%`, top: `${mk[1]}%` }}>{short(sr.workMinutes)}</span>
+        </>}
+      </div>
+      <div className="flex mt-2.5">
+        {dates.map((s, i) => { const d = pd(s); return (
+          <span key={s} className="flex-1 text-center text-[10px] text-fg-3 whitespace-nowrap">
+            {few ? <>{WD[d.getDay()]}<b className="block text-xs font-medium text-fg-2">{d.getDate()}</b></>
+              : N > 7 && N <= 31 && d.getDate() === 1 && i === 0 ? 1
+              : N <= 31 && dates[0].slice(8) === '01' ? ([1, 5, 10, 15, 20, 25, 30].includes(d.getDate()) ? d.getDate() : '')
+              : (i % every === 0 || i === N - 1) ? `${d.getDate()} ${MO[d.getMonth()]}` : ''}
+          </span>) })}
+      </div>
+    </>
+  )
+}
+
+function DailyLog({ dates, byDate, onOpen, unit }) {
+  if (!dates.length) return <div className="px-7 py-6 border-t border-line text-fg-3 text-sm">Nothing recorded in this {unit} yet.</div>
+  const cols = 'grid grid-cols-2 lg:grid-cols-[1.1fr_1.5fr_.8fr_1.7fr_1fr] gap-x-[18px] gap-y-2 items-center px-7'
+  return (
+    <div>
+      <div className={`${cols} hidden lg:grid py-2.5 border-t border-line micro`}><span>Date</span><span>In – out</span><span>Worked</span><span>Split</span><span /></div>
+      {dates.map(s => { const r = byDate[s]; return (
+        <button key={s} onClick={() => onOpen(s)} className={`${cols} w-full text-left py-3 border-t border-line text-sm hover:bg-surface-2`}>
+          <span className="text-fg">{dayLabel(s)}</span>
+          {r ? <>
+            <span className="font-mono text-xs text-fg-2">{r.login || '–'} – {r.logout || '–'}</span>
+            <span className="font-mono text-fg">{hm(r.workMinutes)}</span>
+            <span className="flex h-1.5 rounded-full overflow-hidden gap-0.5 bg-surface-2">
+              {[['workMinutes', 'bg-ok'], ['breakMinutes', 'bg-brk'], ['idleMinutes', 'bg-idle'], ['offlineMinutes', 'bg-off']].map(([k, c]) => r[k] > 0 && <i key={k} className={`block h-full ${c}`} style={{ flex: r[k] }} />)}
+            </span>
+            <span>{r.checks > 0 && <span className="rounded-full bg-idle/15 text-idle font-medium px-2.5 py-0.5 text-xs">{r.checks} to review</span>}</span>
+          </> : <>
+            <span className="text-idle text-xs">No attendance recorded</span><span className="font-mono text-fg-3">—</span><span className="h-1.5 rounded-full bg-surface-2" />
+            <span><span className="rounded-full bg-idle/15 text-idle font-medium px-2.5 py-0.5 text-xs">No record</span></span>
+          </>}
+        </button>) })}
+    </div>
+  )
 }
 
 // Month: totals per person and one row per day worked; downloadable as Excel.
@@ -240,12 +505,21 @@ function MonthView({ tabs }) {
   const [data, setData] = useState(null)
   const [open, setOpen] = useState(null) // person whose days are shown
   const [err, setErr] = useState('')
+  const [loading, setLoading] = useState(true)
   useEffect(() => {
-    setErr('')
+    setErr(''); setLoading(true)
     api(`/attendance/month${month ? `?month=${month}` : ''}`)
       .then(d => { setData(d); if (!month) setMonth(d.month); if (d.people.length === 1) setOpen(d.people[0].userId) })
       .catch(e => setErr(e.message))
+      .finally(() => setLoading(false))
   }, [month])
+  const now = new Date()
+  const ym = month ? { y: Number(month.slice(0, 4)), m: Number(month.slice(5, 7)) - 1 } : { y: now.getFullYear(), m: now.getMonth() }
+  const pick = ({ y, m }) => {
+    const v = `${y}-${String(m + 1).padStart(2, '0')}`
+    if (data?.today && v > data.today.slice(0, 7)) return toast.error('That month has not started yet.')
+    setMonth(v)
+  }
 
   const label = month && new Date(`${month}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
   return (
@@ -253,16 +527,21 @@ function MonthView({ tabs }) {
       <PageHeader title="Attendance" sub={`Month report${label ? ` · ${label}` : ''}`}
         actions={<>
           {tabs}
-          <input type="month" value={month} max={data?.today.slice(0, 7)} onChange={e => e.target.value && setMonth(e.target.value)}
-            className="border border-line rounded-md px-3 py-2 bg-surface" aria-label="Month" />
+          <MonthPicker value={ym} onChange={pick} className="rounded-md border border-line bg-surface" />
           {month && <a href={`/api/attendance/month?month=${month}&format=xlsx`} download
             className="grad-brand text-white font-medium rounded-md px-3.5 py-1.5 inline-flex items-center gap-1.5"><Download size={15} />Excel</a>}
         </>} />
       {err && <p className="text-off mb-4" role="alert">{err}</p>}
-      {data && (
+      {loading ? (
+        <Card className="p-4 space-y-3" aria-busy="true" aria-label="Loading month report">
+          <Skeleton className="h-8 w-full" />
+          {[0, 1, 2, 3, 4].map(i => <Skeleton key={i} className="h-10 w-full" />)}
+        </Card>
+      ) : data && !data.people.length ? (
+        <Card><EmptyState text="No attendance to show for this month. Only tracked staff have attendance." /></Card>
+      ) : data && (
         <Card>
-          <Table head={['Name', 'Days worked', 'Working (total)', 'At desk', 'Idle', 'Breaks', 'Offline', /* 'Unproductive', */ 'Avg per day', '']}>
-            {data.people.map(p => (
+          <Table head={['Name', 'Days worked', 'Working (total)', 'At desk', 'Idle', 'Breaks', 'Offline', /* 'Unproductive', */ 'Avg per day', '']} filters={[p => p.name, null, null, null, null, null, null, null, null]} rows={data.people} render={p => (
               <Fragment key={p.userId}>
                 <tr>
                   <td className="font-medium">{p.name}</td>
@@ -295,8 +574,7 @@ function MonthView({ tabs }) {
                   </tr>
                 ))}
               </Fragment>
-            ))}
-          </Table>
+            )} />
           {!data.rows.length && <p className="p-4 text-sm text-fg-3">No activity recorded in this month yet.</p>}
         </Card>
       )}
@@ -360,8 +638,7 @@ function RulesView({ tabs }) {
       </Card>
       {rules && (
         <Card>
-          <Table head={['Shown as', 'Type', 'Website / program', 'Counts as', '']}>
-            {rules.map(r => (
+          <Table head={['Shown as', 'Type', 'Website / program', 'Counts as', '']} filters={[r => r.label, { select: true, get: r => r.kind === 'site' ? 'Website' : 'Program' }, r => r.pattern, { select: true, get: r => r.rating === 'unproductive' ? 'Unproductive' : 'Productive' }, null]} rows={rules} render={r => (
               <tr key={r.id}>
                 <td className="font-medium">{r.label}</td>
                 <td className="text-fg-3">{r.kind === 'site' ? 'Website' : 'Program'}</td>
@@ -369,8 +646,7 @@ function RulesView({ tabs }) {
                 <td><Pill tone={r.rating === 'unproductive' ? 'late' : 'ok'}>{r.rating === 'unproductive' ? 'Unproductive' : 'Productive'}</Pill></td>
                 <td className="text-right"><Button variant="ghost" onClick={() => remove(r.id)}>Remove</Button></td>
               </tr>
-            ))}
-          </Table>
+            )} />
         </Card>
       )}
       <OfficeNetworks />
@@ -833,7 +1109,8 @@ function DayView({ tabs }) {
           {/* My own day (tracked roles): the "My day" design: hero, timeline + time away, overview. */}
           {!untracked && mine && (
             <MyDay data={data} rows={my.rows} isToday={isToday} checkedOut={checkedOut} punch={punch} saving={saving}
-              showTitle={!lead} dateControl={!lead && <DateStepper date={date} today={data.today} onChange={setDate} />} />
+              showTitle={!lead} tabs={!lead && tabs} title="My attendance" sub={isToday ? 'Today' : 'Day view'}
+              dateControl={!lead && <DateStepper date={date} today={data.today} onChange={setDate} />} />
           )}
 
           {user.role === 'admin' && team?.reservations?.length > 0 && <ReservationsBanner items={team.reservations} onChanged={load} />}

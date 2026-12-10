@@ -28,8 +28,7 @@ export default function Departments() {
         {loading ? <div className="p-8 text-center text-slate-400">Loading…</div>
           : rows.length === 0 ? <div className="p-8 text-center text-slate-400">No departments yet. Add the first one.</div>
           : (
-            <Table head={['Department', 'Roles', 'Status', '']}>
-              {rows.map(d => (
+            <Table head={['Department', 'Roles', 'Status', '']} filters={[d => d.name, null, { select: true, get: d => d.status === 'active' ? 'Active' : 'Inactive' }, null]} rows={rows} render={d => (
                 <tr key={d.id} className="hover:bg-slate-50">
                   <td className="font-medium text-slate-800">{d.name}</td>
                   <td className="text-slate-600">{Number(d.role_count) || '—'}</td>
@@ -38,8 +37,7 @@ export default function Departments() {
                     <button onClick={() => setEditing(d)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Edit"><Pencil size={16} /></button>
                   </td>
                 </tr>
-              ))}
-            </Table>
+              )} />
           )}
       </Card>
 

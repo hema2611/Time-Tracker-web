@@ -3,7 +3,10 @@ import { FlaskConical, RotateCcw, CheckCircle2, X, Clock } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { fmtDT } from '../lib/tickets.jsx'
 import { toast } from '../lib/toast.js'
-import { Card, Button, PageHeader, Modal, Textarea } from '../components/ui.jsx'
+import { Card, Button, PageHeader, Modal, Textarea, useTableTools } from '../components/ui.jsx'
+
+const Q_FILTERS = [t => t.text, { select: true, get: t => t.project_name }, { select: true, get: t => t.priority }, { select: true, get: t => t.moved_by_name }]
+const Q_LABELS = ['Task', 'Project', 'Priority', 'Moved by']
 
 // Status chip (shared vocabulary with My Tasks).
 const ST = {
@@ -57,6 +60,7 @@ export default function TestingQueue() {
   }
 
   const rows = (data?.tasks || []).filter(t => !tab || t.status === tab)
+  const qt = useTableTools(rows, Q_FILTERS)
 
   return (
     <div className="max-w-5xl">
@@ -88,11 +92,17 @@ export default function TestingQueue() {
           <Card className="p-10 text-center text-slate-500">Nothing in {TABS.find(t => t.v === tab)?.label.toLowerCase()} right now.</Card>
         ) : (
           <Card className="p-0 overflow-hidden">
-            <div className="divide-y divide-line">
-              {rows.map(t => (
+            {qt.toolbar}
+            {qt.open && <div className="grid gap-2 sm:grid-cols-4 px-4 pb-3 border-b border-line">
+              {Q_LABELS.map((h, i) => <label key={h} className="text-xs text-fg-3">{h}{qt.field(i, h)}</label>)}
+            </div>}
+            {qt.empty}
+            <div className="divide-y divide-line border-t border-line">
+              {qt.rows.map(t => (
                 <QueueRow key={`${t.item_id}:${t.work_id}`} t={t} onAct={act} onReturn={() => setReturning(t)} />
               ))}
             </div>
+            {qt.pager && <div className="border-t border-line">{qt.pager}</div>}
           </Card>
         )}
 

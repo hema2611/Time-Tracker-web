@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
-import { Card, Pill, Button, PageHeader } from '../components/ui.jsx'
+import { Card, Pill, Button, PageHeader, useTableTools } from '../components/ui.jsx'
 
 // Configuration → Manage Roles: pick a role on the left, set what it can view / create / edit on the right.
 // (Used to be a pop-up behind the shield icon in the Role Master list.) Admin only.
@@ -24,6 +24,7 @@ export default function ManageRoles() {
   }, [mode])
 
   const shown = roles.filter(r => `${r.name} ${r.department_name || ''} ${r.role_name || ''}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const list = useTableTools(shown, [], 20) // paging; the search box above is its filter
   // If the search hides the selected one, show the first match instead (or nothing).
   useEffect(() => { if (!loading && !shown.some(r => r.id === selected?.id)) setSelected(shown[0] || null) }, [search, roles])
 
@@ -46,7 +47,7 @@ export default function ManageRoles() {
           <div className="flex-1 min-h-0 overflow-y-auto">
             {loading ? <p className="p-6 text-center text-slate-400">Loading…</p>
               : shown.length === 0 ? <p className="p-6 text-center text-slate-400">No roles found.</p>
-              : shown.map(r => (
+              : list.rows.map(r => (
                 <button key={r.id} onClick={() => setSelected(r)}
                   className={`w-full text-left px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 ${selected?.id === r.id ? 'bg-indigo-50 text-indigo-700' : 'hover:bg-slate-50'}`}>
                   <span><span className="block font-medium">{r.name}</span><span className="block text-xs text-slate-400">{mode === 'role' ? (r.department_name || '—') : r.sub}</span></span>
@@ -55,6 +56,7 @@ export default function ManageRoles() {
                 </button>
               ))}
           </div>
+          {list.pager && <div className="border-t border-slate-200 [&>div]:px-2">{list.pager}</div>}
         </Card>
         {selected
           ? <PermissionsEditor key={`${mode}-${selected.id}`} role={selected} mode={mode} />
@@ -90,6 +92,13 @@ function PermissionsEditor({ role, mode }) {
     finally { setBusy(false) }
   }
   const groups = [...new Set(modules.map(m => m.group))]
+  const anyAccess = k => ['create', 'edit', 'view'].some(a => !!perms[k]?.[a] || locked(k, a))
+  const modFilters = useMemo(() => [
+    { select: true, get: m => m.group },
+    m => `${m.label} ${m.hint || ''}`,
+    { select: true, get: m => (anyAccess(m.key) ? 'Has access' : 'No access') },
+  ], [perms, fromRole, mode])
+  const t = useTableTools(modules, modFilters, 50)
   return (
     <Card className="p-0 overflow-hidden flex flex-col lg:min-h-0">
       <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3">
@@ -102,8 +111,16 @@ function PermissionsEditor({ role, mode }) {
       <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5">
         {loading ? <p className="text-center text-slate-400 py-8">Loading access…</p> : mode === 'user'
           ? <UserExtraAccess person={role} perms={perms} setPerms={setPerms} fromRole={fromRole} />
-          : groups.map(group => {
-          const items = modules.filter(m => m.group === group)
+          : <>
+          <div className="flex items-start justify-end gap-2 -mt-2">
+            {t.open && <div className="flex-1 grid gap-2 sm:grid-cols-3">
+              {[['Group'], ['Module'], ['Access']].map(([h], i) => <label key={h} className="text-xs text-slate-500">{h}{t.field(i, h)}</label>)}
+            </div>}
+            <div className="[&>div]:p-0">{t.toolbar}</div>
+          </div>
+          {t.empty}
+          {groups.filter(g => t.rows.some(m => m.group === g)).map(group => {
+          const items = t.rows.filter(m => m.group === group)
           const has = (k, a) => !!perms[k]?.[a] || locked(k, a)
           const full = k => ['create', 'edit', 'view'].every(a => !can(k, a) || has(k, a))
           const enabled = items.every(m => full(m.key))
@@ -112,6 +129,8 @@ function PermissionsEditor({ role, mode }) {
             <table className="w-full text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-sky-700"><tr><th className="px-4 py-2 text-left text-slate-400">Module</th>{['create', 'edit', 'view'].map(a => <th key={a} className="px-4 py-2">{a}</th>)}<th className="px-4 py-2">Allow all</th></tr></thead><tbody>{items.map(m => { const checked = full(m.key); return <tr key={m.key} className="even:bg-slate-50"><td className="px-4 py-2 text-sky-700">{m.label}{m.hint && <span className="block text-xs text-slate-400">{m.hint}</span>}</td>{['create', 'edit', 'view'].map(a => <td key={a} className="text-center">{!can(m.key, a) ? <span className="text-slate-300" title="Not used on this screen">—</span> : <input aria-label={`${m.label} ${a}`} type="checkbox" checked={has(m.key, a)} disabled={locked(m.key, a)} title={locked(m.key, a) ? 'Given by the role' : undefined} className={locked(m.key, a) ? 'opacity-50' : ''} onChange={e => toggle(m.key, a, e.target.checked)} />}</td>)}<td className="text-center"><input aria-label={`${m.label} allow all`} type="checkbox" checked={checked} onChange={e => setPerms(p => ({ ...p, [m.key]: allOf(m.key, e.target.checked) }))} /></td></tr> })}</tbody></table>
           </section>
         })}
+          {t.pager && <div className="rounded-xl border border-slate-200">{t.pager}</div>}
+          </>}
       </div>
     </Card>
   )

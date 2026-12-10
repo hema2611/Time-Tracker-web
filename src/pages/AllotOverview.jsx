@@ -3,7 +3,7 @@ import { Plus, Search, ChevronRight, ChevronDown, ChevronsDownUp, X, Pencil, Tra
 import { api, fmtDate, toDate } from '../lib/api.js'
 import { dur } from '../lib/tickets.jsx'
 import { toast } from '../lib/toast.js'
-import { Card, Button, Avatar, ConfirmDialog, DatePicker } from '../components/ui.jsx'
+import { Card, Button, Avatar, ConfirmDialog, DatePicker, useTableTools } from '../components/ui.jsx'
 import AllotWorkForm from '../components/AllotWorkForm.jsx'
 import { QuickTaskModal } from './WorkAllotment.jsx'
 
@@ -235,15 +235,29 @@ export default function AllotOverview({ user, perms }) {
 }
 
 // ---- List: one row per person ----
+const LIST_FILTERS = [
+  p => `${p.name} ${p.emp_no || ''}`,
+  { select: true, get: p => (p.cls === 'hv' ? 'Heavy' : LOAD[p.cls].label) },
+  p => p.entries.map(en => en.i.project_name).join(' '),
+  p => p.n,
+  { select: true, get: p => (p.eod ? 'EOD sent' : 'EOD not yet') },
+  null,
+]
 function ListView({ list, onOpen, isToday }) {
   const scale = Math.max(CAP * 1.35, ...list.map(p => p.n * 1.05), 1)
+  const t = useTableTools(list, LIST_FILTERS)
   if (!list.length) return <Card className="mt-3.5 p-12 text-center text-fg-3">Nothing matches these filters.</Card>
   return (
     <Card className="mt-3.5 p-0 overflow-hidden">
-      <div className="hidden lg:grid grid-cols-[1.3fr_2fr_2.2fr_.8fr_.9fr_20px] gap-4 items-center px-5 h-11 border-b border-line text-[10px] tracking-[0.18em] uppercase text-fg-3 font-medium">
+      {t.toolbar}
+      <div className={`hidden lg:grid lg:grid-cols-[1.3fr_2fr_2.2fr_.8fr_.9fr_20px] gap-4 items-center px-5 h-11 border-y border-line text-[10px] tracking-[0.18em] uppercase text-fg-3 font-medium`}>
         <span>Employee</span><span>Workload · line = {CAP} tasks</span><span>Allotted work</span><span>Tasks</span><span>EOD</span><span />
       </div>
-      {list.map(p => {
+      {t.open && <div className={`grid grid-cols-1 lg:grid-cols-[1.3fr_2fr_2.2fr_.8fr_.9fr_20px] gap-2 lg:gap-4 items-center px-5 py-2 border-b border-line`}>
+        {['Employee', 'Workload', 'Allotted work', 'Tasks', 'EOD', ''].map((h, i) => <span key={i}>{t.field(i, h)}</span>)}
+      </div>}
+      {t.empty}
+      {t.rows.map(p => {
         const c = LOAD[p.cls].c, more = p.entries.length - 2
         return (
           <button key={p.id} onClick={() => onOpen(p.id)}
@@ -283,15 +297,21 @@ function ListView({ list, onOpen, isToday }) {
           </button>
         )
       })}
+      {t.pager && <div className="border-t border-line">{t.pager}</div>}
     </Card>
   )
 }
 
 // ---- Matrix: people × projects, tasks per cell, a dot per allotment ----
 function MatrixView({ list, projects, onOpen }) {
+  const filters = useMemo(() => [p => `${p.name} ${p.emp_no || ''}`,
+    ...projects.map(([id]) => ({ select: true, get: p => (p.entries.some(en => en.i.project_id === id) ? 'Has work' : 'None') })),
+    { select: true, get: p => (p.entries.length ? 'Has work' : 'No work') }], [projects])
+  const t = useTableTools(list, filters)
   if (!list.length) return <Card className="mt-3.5 p-12 text-center text-fg-3">Nothing matches these filters.</Card>
   return (
     <Card className="mt-3.5 p-0 overflow-x-auto">
+      {t.toolbar}
       <table className="w-full min-w-[640px] border-collapse">
         <thead><tr className="border-b border-line">
           <th className="px-5 py-3.5 text-left font-normal"><span className="text-[10px] tracking-[0.18em] uppercase text-fg-3 font-medium">Employee</span></th>
@@ -300,9 +320,11 @@ function MatrixView({ list, projects, onOpen }) {
             return <th key={id} className="px-5 py-3.5 text-left font-normal"><b className="block text-sm font-medium text-fg">{name}</b><small className="text-[11px] text-fg-3">{ppl} {ppl === 1 ? 'person' : 'people'}</small></th>
           })}
           <th />
-        </tr></thead>
+        </tr>
+        {t.open && <tr className="border-b border-line">{[['Employee'], ...projects.map(([, n]) => [n]), ['']].map(([h], i) => <th key={i} className="px-5 py-2 font-normal">{t.field(i, h)}</th>)}</tr>}
+        </thead>
         <tbody>
-          {list.map(p => (
+          {t.rows.map(p => (
             <tr key={p.id} className="border-b border-line last:border-0 hover:bg-surface-2">
               <td className="px-5 py-3"><span className="flex items-center gap-3"><Avatar photo={p.photo} name={p.name} size={30} /><b className="font-medium text-fg">{p.name}</b></span></td>
               {projects.map(([id]) => {
@@ -319,6 +341,8 @@ function MatrixView({ list, projects, onOpen }) {
           ))}
         </tbody>
       </table>
+      {t.empty}
+      {t.pager && <div className="border-t border-line">{t.pager}</div>}
       <div className="px-5 py-2.5 text-xs text-fg-3 border-t border-line">Numbers show tasks. Dots show the status of each allotment.</div>
     </Card>
   )

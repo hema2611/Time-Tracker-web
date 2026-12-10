@@ -94,8 +94,7 @@ export default function Reimbursements() {
               {!team && perms.create && <p className="text-sm text-slate-400 mt-1">Use <b>New claim</b> above.</p>}
             </div>
           ) : (
-            <Table head={['Claim', ...(team ? ['Employee'] : []), 'Amount', 'Bills', 'Submitted', 'Status', '']}>
-              {rows.map(x => {
+            <Table head={['Claim', ...(team ? ['Employee'] : []), 'Amount', 'Bills', 'Submitted', 'Status', '']} filters={[x => `${x.title} ${x.description || ''}`, ...(team ? [x => `${x.user_name} ${x.emp_no || ''}`] : []), x => x.amount, null, x => fmtDate(x.created_at), { select: true, get: x => STATUS[x.status]?.label }, null]} rows={rows} render={x => {
                 const s = STATUS[x.status]
                 const others = team && (!x.mine || user?.role === 'admin')
                 return (
@@ -142,8 +141,7 @@ export default function Reimbursements() {
                     </td>
                   </tr>
                 )
-              })}
-            </Table>
+              }} />
           )}
       </Card>
 

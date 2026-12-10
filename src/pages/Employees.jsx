@@ -64,8 +64,7 @@ export default function Employees() {
         {loading ? <div className="p-8 text-center text-slate-400">Loading…</div>
           : rows.length === 0 ? <div className="p-10 text-center text-slate-400">No employees yet. Add the first one.</div>
           : (
-            <Table head={['Employee', 'Employee No', 'Email', 'Department', 'Role', 'Mobile No', 'Joining Date', 'Status', '']}>
-              {rows.map(e => (
+            <Table head={['Employee', 'Employee No', 'Email', 'Department', 'Role', 'Mobile No', 'Joining Date', 'Status', '']} filters={[e => e.name, e => e.emp_no, e => e.email, { select: true, get: e => e.department_name }, { select: true, get: e => e.role_name }, e => e.phone, e => fmtDate(e.join_date), { select: true, get: e => statusMeta(e.status).label }, null]} rows={rows} render={e => (
                 <tr key={e.id} className={`hover:bg-slate-50 align-middle [&>td]:whitespace-nowrap ${isActive(e) ? '' : 'opacity-60'}`}>
                   <td>
                     <div className="flex items-center gap-3">
@@ -95,8 +94,7 @@ export default function Employees() {
                     </button>
                   </td>
                 </tr>
-              ))}
-            </Table>
+              )} />
           )}
       </Card>
 

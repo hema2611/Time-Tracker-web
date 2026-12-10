@@ -385,23 +385,20 @@ function TimeLogs({ d, live, me }) {
       {d.per_user.length > 0 && (
         <section>
           <h3 className="text-sm font-semibold text-slate-800 mb-2">By person</h3>
-          <Table head={['User', 'Role', 'Total', 'Sessions', 'Starts', 'Pauses', 'Resumes', 'Stops']}>
-            {d.per_user.map(u => (
+          <Table head={['User', 'Role', 'Total', 'Sessions', 'Starts', 'Pauses', 'Resumes', 'Stops']} filters={[u => u.user_name, { select: true, get: u => u.role_name }, null, null, null, null, null, null]} rows={d.per_user} render={u => (
               <tr key={u.user_id}>
                 <td><div className="flex items-center gap-2"><Avatar photo={u.photo} name={u.user_name} size={26} /><span className="font-medium text-slate-800">{u.user_name}</span></div></td>
                 <td className="text-slate-600">{u.role_name || '—'}</td>
                 <td className="font-semibold tabular-nums text-slate-800">{dur(u.seconds + (u.user_id === me.id ? live : 0))}</td>
                 {['sessions', 'starts', 'pauses', 'resumes', 'stops'].map(k => <td key={k} className="tabular-nums text-slate-600">{u[k]}</td>)}
               </tr>
-            ))}
-          </Table>
+            )} />
         </section>
       )}
       <section>
         <h3 className="text-sm font-semibold text-slate-800 mb-2">Every stretch of work</h3>
         {!d.time_logs.length ? <p className="text-sm text-slate-400">No time logged yet. Use Start timer or Log time.</p> : (
-          <Table head={['User', 'Duration', 'Date', 'From – to', 'Notes']}>
-            {d.time_logs.map(l => (
+          <Table head={['User', 'Duration', 'Date', 'From – to', 'Notes']} filters={[l => l.user_name, null, null, null, l => l.note]} rows={d.time_logs} render={l => (
               <tr key={l.id} className="align-top">
                 <td><div className="flex items-center gap-2"><Avatar photo={l.photo} name={l.user_name} size={26} />
                   <div><div className="font-medium text-slate-800">{l.user_name}</div><div className="text-xs text-slate-500">{l.role_name || '—'}</div></div></div></td>
@@ -411,8 +408,7 @@ function TimeLogs({ d, live, me }) {
                   : <>{fmtDT(l.started_at).split(', ').pop()} – {l.ended_at ? fmtDT(l.ended_at).split(', ').pop() : 'now'}</>}</td>
                 <td className="text-slate-600 max-w-[280px]"><span className="line-clamp-2">{l.note || '—'}</span></td>
               </tr>
-            ))}
-          </Table>
+            )} />
         )}
       </section>
     </div>
