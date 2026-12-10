@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Plus, Pencil, UserPlus, X, Users, KeyRound, Eye, Paperclip, FileText, UserRoundPlus, Phone, Mail, CalendarDays, Building2, FolderKanban, Download } from 'lucide-react'
 import { api, apiUpload, fmtDate } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
-import { Card, Pill, Button, PageHeader, Input, Table, Modal, ConfirmDialog, Dropdown, MultiSelect, Avatar } from '../components/ui.jsx'
+import { Card, Pill, Button, PageHeader, Input, Table, Modal, Dropdown, MultiSelect, Avatar } from '../components/ui.jsx'
 import { PhoneInput, fmtPhone, phoneError } from '../components/PhoneInput.jsx'
 
 const blank = { name: '', ticket_prefix: '', project_type: '', client_name: '', address: '', contact_person: '', contact_dial: '+91', contact_phone: '',
@@ -25,7 +25,7 @@ export default function Projects() {
   const [err, setErr] = useState('')
   const [editing, setEditing] = useState(null)
   const [viewing, setViewing] = useState(null)
-  const [confirming, setConfirming] = useState(null)
+  const [inviting, setInviting] = useState(null)
   const [assigning, setAssigning] = useState(null)
 
   const load = () => {
@@ -38,21 +38,7 @@ export default function Projects() {
   const [perms, setPerms] = useState({ view: true, create: false, edit: false })
   useEffect(() => { api('/permissions/me').then(p => setPerms(p.modules?.projects || { view: true })).catch(() => {}) }, [])
 
-  const sendPins = p => {
-    if (!p.client_emails?.length) { toast.error(`“${p.name}” has no client emails yet. Add one in Edit first.`); return }
-    setConfirming({
-      title: 'Send login PIN to clients?',
-      message: `Each client of “${p.name}” (${p.client_emails.join(', ')}) gets a fresh 4-digit PIN by email, so they can sign in and follow this project's tickets. Any previous PIN stops working.`,
-      confirmLabel: 'Send login PIN', tone: 'warn',
-      onConfirm: async () => {
-        try {
-          const d = await api(`/project-master/${p.id}/resend-client-pins`, { method: 'POST' })
-          if (d.sent === d.clients) toast.success(`Login PIN sent successfully to ${d.sent} client${d.sent === 1 ? '' : 's'}.`)
-          else toast.error(`Login PIN sent to ${d.sent} of ${d.clients} clients. Some emails could not be sent.`)
-        } catch (e) { toast.error(e.message) }
-      },
-    })
-  }
+  const sendPins = p => setInviting(p)
 
   const act = 'inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-indigo-600 hover:border-indigo-300 hover:bg-indigo-50 transition'
   return (
@@ -106,7 +92,7 @@ export default function Projects() {
 
       {editing && <ProjectForm project={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
       {viewing && <ProjectDetails project={viewing} onClose={() => setViewing(null)} />}
-      {confirming && <ConfirmDialog {...confirming} onClose={() => setConfirming(null)} />}
+      {inviting && <InviteClientsDialog project={inviting} onClose={() => setInviting(null)} onDone={load} />}
       {assigning && <AssignDialog project={assigning} onClose={() => setAssigning(null)} onSaved={() => { setAssigning(null); load() }} />}
     </div>
   )
@@ -239,6 +225,80 @@ function ProjectDetails({ project: p, onClose }) {
 }
 
 // Pick the employees who work on this project. Newly added ones get an email with the project details and documents.
+// Send login PINs: lists the project's current clients and lets you add more before sending.
+// New emails are saved to the project first; then every client gets a fresh PIN by email.
+function InviteClientsDialog({ project, onClose, onDone }) {
+  const existing = project.client_emails || []
+  const [added, setAdded] = useState([])
+  const [draft, setDraft] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const all = [...existing, ...added]
+
+  const addDraft = () => {
+    const parts = draft.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean)
+    if (!parts.length) return
+    const bad = parts.find(x => !EMAIL.test(x))
+    if (bad) { setErr(`“${bad}” is not a valid email.`); return }
+    setAdded(a => [...new Set([...a, ...parts.filter(x => !all.includes(x))])])
+    setDraft(''); setErr('')
+  }
+
+  const send = async () => {
+    setBusy(true); setErr('')
+    try {
+      if (added.length) {
+        const cols = ['name', 'ticket_prefix', 'project_type', 'client_name', 'address', 'contact_person', 'contact_dial', 'contact_phone',
+          'secondary_contact_person', 'secondary_contact_dial', 'secondary_contact_phone', 'status']
+        const body = Object.fromEntries(cols.map(c => [c, project[c]]))
+        await api(`/project-master/${project.id}`, { method: 'PUT', body: { ...body, client_emails: all } })
+      }
+      const d = await api(`/project-master/${project.id}/resend-client-pins`, { method: 'POST' })
+      if (d.sent === d.clients) toast.success(`Login PIN sent to ${d.sent} client${d.sent === 1 ? '' : 's'}.`)
+      else toast.error(`Login PIN sent to ${d.sent} of ${d.clients} clients. Some emails could not be sent.`)
+      onDone(); onClose()
+    } catch (e) { setErr(e.message); setBusy(false) }
+  }
+
+  return (
+    <Modal title="Send login PIN to clients" sub={project.name} size="max-w-md" onClose={onClose}>
+      <div className="p-5 space-y-4">
+        <div>
+          <span className="block text-xs font-medium text-slate-600 mb-1.5">Clients ({all.length})</span>
+          {all.length === 0 ? <p className="text-sm text-slate-400">No clients yet. Add one below.</p> : (
+            <ul className="space-y-1.5 max-h-56 overflow-y-auto">
+              {all.map(e => (
+                <li key={e} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700">
+                  <span className="inline-flex items-center gap-2 truncate"><Mail size={14} className="text-slate-400 shrink-0" />{e}</span>
+                  {added.includes(e)
+                    ? <button type="button" onClick={() => setAdded(a => a.filter(x => x !== e))} className="text-slate-400 hover:text-red-600 shrink-0" aria-label={`Remove ${e}`}><X size={14} /></button>
+                    : <span className="text-[11px] uppercase tracking-wide text-slate-400 shrink-0">client</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div>
+          <span className="block text-xs font-medium text-slate-600 mb-1">Add more clients</span>
+          <div className="flex gap-2">
+            <input value={draft} type="email" autoComplete="off" placeholder="client@company.com"
+              onChange={e => { setDraft(e.target.value); if (err) setErr('') }}
+              onKeyDown={e => { if (['Enter', ',', ';'].includes(e.key)) { e.preventDefault(); addDraft() } }}
+              className="flex-1 rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+            <Button variant="ghost" onClick={addDraft} disabled={!draft.trim()}>Add</Button>
+          </div>
+          {err && <span className="block text-xs text-red-600 mt-1">{err}</span>}
+        </div>
+        <p className="text-xs text-slate-500">Each client gets a fresh 4-digit PIN by email so they can sign in and follow this project's tickets. Any previous PIN stops working.</p>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="primary" onClick={send} disabled={busy || !all.length}>{busy ? 'Sending…' : 'Send login PIN'}</Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
 function AssignDialog({ project, onClose, onSaved }) {
   const [emps, setEmps] = useState([])
   const [ids, setIds] = useState(project.members?.map(m => m.id) || [])
