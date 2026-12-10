@@ -123,15 +123,17 @@ export default function Tickets() {
 
       {/* Filters (team only — clients use the tabs above) */}
       {!isClient && (
-      <div className="flex flex-wrap items-center gap-2.5 mb-4">
-        <Dropdown className="w-56" value={f.project_id} onChange={v => set('project_id', v)} placeholder="All projects"
-          options={[{ value: '', label: 'All projects' }, ...projects.map(p => ({ value: p.id, label: p.name }))]} />
-        <Dropdown className="w-40" value={f.sort} onChange={v => set('sort', v)}
-          options={[{ value: 'desc', label: 'Newest first' }, { value: 'asc', label: 'Oldest first' }]} />
-        <Dropdown className="w-40" value={f.type} onChange={v => set('type', v)} placeholder="All types" options={[{ value: '', label: 'All types' }, ...opts(TYPES)]} />
-        <Dropdown className="w-40" value={f.priority} onChange={v => set('priority', v)} placeholder="All priorities" options={[{ value: '', label: 'All priorities' }, ...opts(PRIORITIES)]} />
-        <Dropdown className="w-40" value={f.due || ''} onChange={v => set('due', v)} placeholder="Any due date"
-          options={[{ value: '', label: 'Any due date' }, { value: 'overdue', label: 'Overdue' }, { value: 'nodue', label: 'No due date' }]} />
+      <div className="space-y-2.5 mb-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          <Dropdown className="w-full" value={f.project_id} onChange={v => set('project_id', v)} placeholder="All projects"
+            options={[{ value: '', label: 'All projects' }, ...projects.map(p => ({ value: p.id, label: p.name }))]} />
+          <Dropdown className="w-full" value={f.sort} onChange={v => set('sort', v)}
+            options={[{ value: 'desc', label: 'Newest first' }, { value: 'asc', label: 'Oldest first' }]} />
+          <Dropdown className="w-full" value={f.type} onChange={v => set('type', v)} placeholder="All types" options={[{ value: '', label: 'All types' }, ...opts(TYPES)]} />
+          <Dropdown className="w-full" value={f.priority} onChange={v => set('priority', v)} placeholder="All priorities" options={[{ value: '', label: 'All priorities' }, ...opts(PRIORITIES)]} />
+          <Dropdown className="w-full" value={f.due || ''} onChange={v => set('due', v)} placeholder="Any due date"
+            options={[{ value: '', label: 'Any due date' }, { value: 'overdue', label: 'Overdue' }, { value: 'nodue', label: 'No due date' }]} />
+        </div>
         <div className="flex items-center gap-1.5" title="Tickets raised between these dates">
           <DatePicker className="w-40" value={f.from || ''} onChange={v => setF(s => ({ ...s, from: v || '', to: s.to && v && s.to < v ? v : s.to }))} placeholder="From" />
           <span className="text-slate-400 text-sm">–</span>
