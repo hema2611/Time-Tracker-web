@@ -6,7 +6,7 @@ import { pushState, turnOnPush, sendTestPush } from '../lib/push.js'
 import { useAuth } from '../auth.jsx'
 import { useMyDays } from '../mobile/MyAttendance.jsx'
 import MyDay from './MyDay.jsx'
-import { Card, Pill, PageHeader, Table, Button, Chip, StatusDot, Avatar, KpiCard, Drawer, ProgressRing, Skeleton, EmptyState, Modal, Dropdown, MonthPicker, DatePicker } from '../components/ui.jsx'
+import { Card, Pill, PageHeader, ViewTabs, Table, Button, Chip, StatusDot, Avatar, KpiCard, Drawer, ProgressRing, Skeleton, EmptyState, Modal, Dropdown, MonthPicker, DatePicker } from '../components/ui.jsx'
 import AgentStatus, { AGENT_CODES } from '../components/AgentStatus.jsx'
 
 // Attendance (DESIGN.md §8, design/tracker-light-prototype.html). Hours and breaks come from the desktop agent.
@@ -214,44 +214,24 @@ function ProjectSplit({ d }) {
   )
 }
 
-// Day / Month switch shown in the page header of both views.
-function Tabs({ tab, setTab, admin }) {
-  return (
-    <div className="flex rounded-md border border-line bg-surface p-1 gap-0.5" role="tablist">
-      {[['day', 'Day'], ['month', 'Month'], ...(admin ? [/* Site rules: hidden for now ['rules', 'Site rules'] */] : [])].map(([k, l]) => (
-        <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-          className={`px-3 py-1.5 rounded-md text-sm transition duration-150 ${tab === k ? 'bg-violet-tint text-violet-strong font-medium' : 'text-fg-2 hover:text-fg'}`}>{l}</button>
-      ))}
-    </div>
-  )
-}
-
 export default function Attendance() {
   const { user } = useAuth()
   const [tab, setTab] = useState('day')
   const lead = user.role === 'admin' || user.role === 'tl'
+  // The Day/Week/Month/… switch is rendered ONCE here as underline tabs, above every view's title,
+  // so toggling never moves or remounts it — the per-view titles, filters and buttons swap below it.
+  const items = (lead ? [['day', 'Day'], ['month', 'Month']] : MODES).map(([key, label]) => ({ key, label }))
+  const switcher = <ViewTabs value={tab} onChange={setTab} items={items} />
   // Staff: their own attendance. Day = today's page; Week / Month / Custom = MyRange.
   if (!lead) {
-    const tabs = <ModeSwitch value={tab} onChange={setTab} />
-    return tab === 'day' ? <DayView tabs={tabs} /> : <MyRange mode={tab} tabs={tabs} />
+    return <>{switcher}{tab === 'day' ? <DayView /> : <MyRange mode={tab} />}</>
   }
   // Leads and admins: the team Day view and the team Month report; Site rules are admin only.
-  const tabs = <Tabs tab={tab} setTab={setTab} admin={user.role === 'admin'} />
-  return tab === 'day' ? <DayView tabs={tabs} /> : tab === 'month' ? <MonthView tabs={tabs} /> : <RulesView tabs={tabs} />
+  return <>{switcher}{tab === 'day' ? <DayView /> : tab === 'month' ? <MonthView /> : <RulesView />}</>
 }
 
 // ---- Staff: My attendance for a week, a month or a custom range ----
 const MODES = [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['custom', 'Custom']]
-function ModeSwitch({ value, onChange }) {
-  return (
-    <div className="flex rounded-md border border-line bg-surface p-1 gap-0.5" role="tablist" aria-label="Range">
-      {MODES.map(([k, l]) => (
-        <button key={k} role="tab" aria-selected={value === k} onClick={() => onChange(k)}
-          className={`px-3 py-1.5 rounded-md text-sm transition duration-150 ${value === k ? 'bg-violet-tint text-violet-strong font-medium' : 'text-fg-2 hover:text-fg'}`}>{l}</button>
-      ))}
-    </div>
-  )
-}
 
 const MAX_RANGE = 92
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -275,7 +255,7 @@ function rangeTitle(mode, from, to) {
   return `${a.getDate()} ${MO[a.getMonth()]}${a.getFullYear() !== b.getFullYear() ? ` ${a.getFullYear()}` : ''} – ${b.getDate()} ${MO[b.getMonth()]} ${b.getFullYear()}`
 }
 
-function MyRange({ mode, tabs }) {
+function MyRange({ mode }) {
   const [today, setToday] = useState(() => ymd(new Date()))
   const [anchor, setAnchor] = useState(() => ymd(new Date()))
   const [custom, setCustom] = useState(() => ({ from: addD(ymd(new Date()), -13), to: ymd(new Date()) }))
@@ -328,13 +308,12 @@ function MyRange({ mode, tabs }) {
   })
   const title = rangeTitle(mode, from, to)
   const unit = mode === 'custom' ? 'range' : mode
-  const jump = kind => setSel(kind === 'review' ? worked.find(s => byDate[s].checks > 0) : dates.find(noRec))
+  const jump = () => setSel(dates.find(noRec))
 
   return (
     <>
       <PageHeader title="My attendance" sub={`${mode === 'week' ? 'Week of ' : ''}${title}${mode === 'custom' ? ` · ${dates.length} days` : ''}`}
         actions={<>
-          {tabs}
           {mode === 'custom'
             ? <div className="flex items-center gap-2">
                 <DatePicker value={custom.from} onChange={v => v && setRange('from', v)} maxYear={Number(today.slice(0, 4))} className="w-40" />
@@ -365,9 +344,8 @@ function MyRange({ mode, tabs }) {
               <h2 className="font-display font-light text-[26px] text-fg">{T.n} day{T.n === 1 ? '' : 's'} worked{mode === 'week' ? ' this week' : mode === 'custom' ? ' in this range' : ''}</h2>
               <p className="text-fg-2 mt-1.5 mb-3">{T.n ? <><b className="text-fg font-medium">{hm(Math.round(T.work / T.n))}</b> average per worked day</> : `Nothing recorded in this ${unit} yet.`}</p>
               <div className="flex flex-wrap gap-2">
-                {T.review > 0 && <button onClick={() => jump('review')} className="rounded-full bg-idle/15 text-idle font-medium px-3 py-1 text-xs hover:bg-idle/25">{T.review} day{T.review > 1 ? 's' : ''} to review</button>}
-                {T.nr > 0 && <button onClick={() => jump('nr')} className="rounded-full bg-idle/15 text-idle font-medium px-3 py-1 text-xs hover:bg-idle/25">{T.nr} day{T.nr > 1 ? 's' : ''} with no record</button>}
-                {!T.review && !T.nr && T.n > 0 && <span className="rounded-full bg-surface-2 text-fg-2 px-3 py-1 text-xs">All days look good</span>}
+                {T.nr > 0 && <button onClick={jump} className="rounded-full bg-idle/15 text-idle font-medium px-3 py-1 text-xs hover:bg-idle/25">{T.nr} day{T.nr > 1 ? 's' : ''} with no record</button>}
+                {!T.nr && T.n > 0 && <span className="rounded-full bg-surface-2 text-fg-2 px-3 py-1 text-xs">All days look good</span>}
               </div>
             </div>
             <div className="flex flex-wrap">
@@ -385,7 +363,6 @@ function MyRange({ mode, tabs }) {
             <h3 className="font-display font-light text-[24px] text-fg">{mode === 'week' ? 'This week, day by day' : mode === 'custom' ? 'Your range, day by day' : 'Overview'}</h3>
             <HoursChart dates={dates} byDate={byDate} noRec={noRec} sel={current} onPick={setSel} />
             <div className="flex gap-5 mt-3.5 text-[11px] text-fg-3">
-              <span className="inline-flex items-center gap-2"><i className="w-2 h-2 rounded-full bg-idle" />To review</span>
               <span className="inline-flex items-center gap-2"><i className="w-2 h-2 rounded-full border-[1.5px] border-idle" />No record</span>
             </div>
             {current && (
@@ -445,7 +422,6 @@ function HoursChart({ dates, byDate, noRec, sel, onPick }) {
           <button key={s} onClick={() => onPick(s)} title={dayLabel(s)} aria-label={dayLabel(s)}
             className={`flex-1 relative flex justify-center transition ${few ? 'rounded-xl' : 'rounded-full'} ${s === sel ? 'bg-violet-tint' : 'hover:bg-violet/5'}`}>
             <span className={`${few ? 'w-2.5' : 'w-1.5'} h-full rounded-full ${s === sel ? 'bg-violet/20' : 'bg-surface-2'}`} />
-            {byDate[s]?.checks > 0 && <i className="absolute top-0.5 left-1/2 -ml-1 w-2 h-2 rounded-full bg-idle" />}
             {noRec(s) && <i className="absolute bottom-0 left-1/2 -ml-1 w-2 h-2 rounded-full border-[1.5px] border-idle bg-bg" />}
           </button>
         ))}
@@ -489,7 +465,7 @@ function DailyLog({ dates, byDate, onOpen, unit }) {
             <span className="flex h-1.5 rounded-full overflow-hidden gap-0.5 bg-surface-2">
               {[['workMinutes', 'bg-ok'], ['breakMinutes', 'bg-brk'], ['idleMinutes', 'bg-idle'], ['offlineMinutes', 'bg-off']].map(([k, c]) => r[k] > 0 && <i key={k} className={`block h-full ${c}`} style={{ flex: r[k] }} />)}
             </span>
-            <span>{r.checks > 0 && <span className="rounded-full bg-idle/15 text-idle font-medium px-2.5 py-0.5 text-xs">{r.checks} to review</span>}</span>
+            <span />
           </> : <>
             <span className="text-idle text-xs">No attendance recorded</span><span className="font-mono text-fg-3">—</span><span className="h-1.5 rounded-full bg-surface-2" />
             <span><span className="rounded-full bg-idle/15 text-idle font-medium px-2.5 py-0.5 text-xs">No record</span></span>
@@ -500,7 +476,7 @@ function DailyLog({ dates, byDate, onOpen, unit }) {
 }
 
 // Month: totals per person and one row per day worked; downloadable as Excel.
-function MonthView({ tabs }) {
+function MonthView() {
   const [month, setMonth] = useState('')
   const [data, setData] = useState(null)
   const [open, setOpen] = useState(null) // person whose days are shown
@@ -526,7 +502,6 @@ function MonthView({ tabs }) {
     <>
       <PageHeader title="Attendance" sub={`Month report${label ? ` · ${label}` : ''}`}
         actions={<>
-          {tabs}
           <MonthPicker value={ym} onChange={pick} className="rounded-md border border-line bg-surface" />
           {month && <a href={`/api/attendance/month?month=${month}&format=xlsx`} download
             className="grad-brand text-white font-medium rounded-md px-3.5 py-1.5 inline-flex items-center gap-1.5"><Download size={15} />Excel</a>}
@@ -606,7 +581,7 @@ function Unproductive({ d }) {
 }
 
 // Admin: the company list of unproductive / productive sites and apps.
-function RulesView({ tabs }) {
+function RulesView() {
   const [rules, setRules] = useState(null)
   const [f, setF] = useState({ kind: 'site', pattern: '', label: '', rating: 'unproductive' })
   const [err, setErr] = useState('')
@@ -620,7 +595,7 @@ function RulesView({ tabs }) {
   const field = 'border border-line rounded-md px-3 py-2 bg-surface'
   return (
     <>
-      <PageHeader title="Attendance" sub="Site rules: which websites and programs count as unproductive" actions={tabs} />
+      <PageHeader title="Attendance" sub="Site rules: which websites and programs count as unproductive" />
       <Card className="p-4 mb-4">
         <form onSubmit={add} className="flex flex-wrap items-end gap-2">
           <label className="text-xs text-fg-2">Type<br />
@@ -1017,7 +992,7 @@ function Kpis({ people, isToday }) {
   )
 }
 
-function DayView({ tabs }) {
+function DayView() {
   const { user } = useAuth()
   const lead = user.role === 'admin' || user.role === 'tl'
   const [date, setDate] = useState('')
@@ -1087,10 +1062,7 @@ function DayView({ tabs }) {
     <>
       {lead && <PageHeader title="Attendance"
         sub="Login, logout and breaks, recorded by the desktop agent on each computer."
-        actions={<>
-          {tabs}
-          {lead && data && <DateStepper date={date} today={data.today} onChange={setDate} />}
-        </>} />}
+        actions={lead && data && <DateStepper date={date} today={data.today} onChange={setDate} />} />}
 
       {err && <p className="text-off mb-4" role="alert">{err}</p>}
 
@@ -1109,7 +1081,7 @@ function DayView({ tabs }) {
           {/* My own day (tracked roles): the "My day" design: hero, timeline + time away, overview. */}
           {!untracked && mine && (
             <MyDay data={data} rows={my.rows} isToday={isToday} checkedOut={checkedOut} punch={punch} saving={saving}
-              showTitle={!lead} tabs={!lead && tabs} title="My attendance" sub={isToday ? 'Today' : 'Day view'}
+              showTitle={!lead} title="My attendance" sub={isToday ? 'Today' : 'Day view'}
               dateControl={!lead && <DateStepper date={date} today={data.today} onChange={setDate} />} />
           )}
 

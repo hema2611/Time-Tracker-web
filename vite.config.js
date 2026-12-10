@@ -2,7 +2,18 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import http from 'node:http'
 // WEB_PORT / TRACKER_API let a second copy run beside the usual one (defaults: 5180 -> API on 4000).
+// 127.0.0.1 (not localhost): Node resolves localhost to IPv6 ::1 first on Windows, so an API bound to
+// IPv4 only gives a 502. keepAlive:false means a restarted API never strands the proxy on a dead socket.
+const API = process.env.TRACKER_API || 'http://127.0.0.1:4000'
+const apiProxy = {
+  '/api': {
+    target: API,
+    changeOrigin: true,
+    ...(API.startsWith('http://') ? { agent: new http.Agent({ keepAlive: false }) } : {}),
+  },
+}
 export default defineConfig({
   plugins: [
     // Dev only: a phone that once installed the BUILT app keeps its old /sw.js serving the old copy.
@@ -54,7 +65,7 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
   ],
   // 127.0.0.1 (not only IPv6 ::1): Chrome's USB port forwarding to a phone connects over IPv4.
   // WEB_HOST=0.0.0.0 opens it to the local Wi-Fi (testing on a phone); default stays on this computer only.
-  server: { host: process.env.WEB_HOST || '127.0.0.1', port: +(process.env.WEB_PORT || 5180), strictPort: true, allowedHosts: ['.trycloudflare.com'], proxy: { '/api': process.env.TRACKER_API || 'http://localhost:4000' } },
+  server: { host: process.env.WEB_HOST || '127.0.0.1', port: +(process.env.WEB_PORT || 5180), strictPort: true, allowedHosts: ['.trycloudflare.com'], proxy: apiProxy },
   // `vite preview` (the built app, real service worker): same address rules, for testing the install on a phone.
-  preview: { host: process.env.WEB_HOST || '127.0.0.1', port: +(process.env.WEB_PORT || 5180), strictPort: true, proxy: { '/api': process.env.TRACKER_API || 'http://localhost:4000' } },
+  preview: { host: process.env.WEB_HOST || '127.0.0.1', port: +(process.env.WEB_PORT || 5180), strictPort: true, proxy: apiProxy },
 })
