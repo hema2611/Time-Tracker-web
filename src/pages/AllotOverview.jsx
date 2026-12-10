@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, Search, ChevronRight, X, Pencil, Trash2, CheckCircle2, Circle } from 'lucide-react'
+import { Plus, Search, ChevronRight, ChevronDown, ChevronsDownUp, X, Pencil, Trash2, CheckCircle2, Circle } from 'lucide-react'
 import { api, fmtDate, toDate } from '../lib/api.js'
 import { dur } from '../lib/tickets.jsx'
 import { toast } from '../lib/toast.js'
@@ -26,8 +26,9 @@ const LOAD = { // workload by number of tasks
 }
 const PRI = { high: ['High', 'var(--color-off)'], medium: ['Medium', 'var(--color-idle)'], low: ['Low', 'var(--color-fg-3)'] }
 const CAP = 5 // line on the bar: a full day is about 5 tasks
-// Short name for summaries: skip a leading initial ("S Shakina banu" -> "Shakina").
-const short = n => (n || '').split(' ').find(w => w.replace('.', '').length > 1) || n
+const CARRY_STALE = 3 // a task carried this many days or more is flagged red (the API carries forward up to 7 days)
+// Whole days between a past date (YYYY-MM-DD, local) and today.
+const dayDiff = iso => { if (!iso) return 0; const d = toDate(iso); const t = new Date(); d.setHours(0, 0, 0, 0); t.setHours(0, 0, 0, 0); return Math.max(0, Math.round((t - d) / 86400000)) }
 const hm = s => (s >= 60 ? dur(s) : '0m')
 const clockT = v => (v ? toDate(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }) : '')
 
@@ -54,7 +55,7 @@ export default function AllotOverview({ user, perms }) {
   const [departments, setDepartments] = useState({})
   const [staff, setStaff] = useState([]) // everyone, for "no work" (only for people who see all allotments)
   const [loading, setLoading] = useState(true)
-  const [F, setF] = useState({ q: '', dept: '', proj: '', load: '', attn: '', sort: 'att', view: 'list' })
+  const [F, setF] = useState({ q: '', dept: '', proj: '', attn: '', sort: 'att', view: 'list' })
   const [open, setOpen] = useState(null) // employee id in the side panel
   const [form, setForm] = useState(null) // { item } for AllotWorkForm
   const [quick, setQuick] = useState(null) // { a, i, people }
@@ -63,7 +64,7 @@ export default function AllotOverview({ user, perms }) {
   const undoTimer = useRef(null)
   const isToday = date === todayISO()
   const seesAll = user?.role === 'admin' || !!perms.edit
-  const set = (k, v) => setF(f => ({ ...f, [k]: f[k] === v && ['load', 'attn'].includes(k) ? '' : v }))
+  const set = (k, v) => setF(f => ({ ...f, [k]: f[k] === v && k === 'attn' ? '' : v }))
 
   const load = () => {
     setLoading(true)
@@ -94,10 +95,12 @@ export default function AllotOverview({ user, perms }) {
       const n = tasks.length, done = tasks.filter(t => t.completed).length
       const cls = !p.entries.length ? 'no' : n < 3 ? 'lt' : n <= CAP ? 'bl' : 'hv'
       const today = p.entries.filter(en => en.a.is_today)
+      const carried = p.entries.filter(en => en.a.carry_over)
       return {
         ...p, dept: deptOf.get(p.id) ?? p.dept, n, done, cls, today,
         notStarted: p.entries.length > 0 && p.entries.every(en => en.status === 'idle'),
-        paused: p.entries.filter(en => en.status === 'pause').length,
+        carriedTasks: carried.reduce((s, en) => s + en.tasks.length, 0),
+        carryDays: carried.reduce((m, en) => Math.max(m, dayDiff(en.a.allot_date)), 0),
         eodMissing: today.length > 0 && today.some(en => !en.e.eod),
         eodSent: today.length > 0 && today.every(en => en.e.eod),
         secs: p.entries.reduce((s, en) => s + en.secs, 0),
@@ -109,15 +112,14 @@ export default function AllotOverview({ user, perms }) {
   const q = F.q.trim().toLowerCase()
   const base = people.filter(p => (!q || p.name.toLowerCase().includes(q) || p.entries.some(en => en.i.project_name.toLowerCase().includes(q) || en.tasks.some(t => t.text.toLowerCase().includes(q))))
     && (!F.dept || String(p.dept) === F.dept) && (!F.proj || p.entries.some(en => String(en.i.project_id) === F.proj)))
-  const shown = base.filter(p => (!F.load || p.cls === F.load)
-    && (!F.attn || (F.attn === 'ns' ? p.notStarted : F.attn === 'pz' ? p.paused > 0 : F.attn === 'eod' ? p.eodMissing : true)))
+  const shown = base.filter(p => (!F.attn || (F.attn === 'ns' ? p.notStarted : F.attn === 'carry' ? p.carriedTasks > 0 : F.attn === 'eod' ? p.eodMissing : true)))
   const R = { no: 0, hv: 1, lt: 2, bl: 3 }
   shown.sort((x, y) => F.sort === 'name' ? x.name.localeCompare(y.name) : F.sort === 'hi' ? y.n - x.n : F.sort === 'lo' ? x.n - y.n
     : (R[x.cls] - R[y.cls]) || (y.notStarted - x.notStarted) || (y.n - x.n) || x.name.localeCompare(y.name))
-  const byLoad = k => base.filter(p => p.cls === k)
-  const noWork = byLoad('no'), heavy = byLoad('hv').sort((a, b) => b.n - a.n)
-  const nNS = base.filter(p => p.notStarted).length, nPZ = base.reduce((s, p) => s + p.paused, 0), nEOD = base.filter(p => p.eodMissing).length
-  const filtered = F.q || F.dept || F.proj || F.load || F.attn
+  const nNS = base.filter(p => p.notStarted).length
+  const nCarry = base.reduce((s, p) => s + p.carriedTasks, 0)
+  const nEOD = base.filter(p => p.eodMissing).length
+  const filtered = F.q || F.dept || F.proj || F.attn
 
   // ---- Actions ----
   const full = a => rows.find(r => r.id === a.id) || a
@@ -170,45 +172,22 @@ export default function AllotOverview({ user, perms }) {
       </div>
 
       {loading && !rows.length ? <Card className="mt-6 p-8 text-center text-fg-3">Loading…</Card> : <>
-        {/* Workload summary */}
-        <Card className="mt-6 p-5 md:p-6">
-          <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
-            <b className="font-display font-light text-[28px] text-fg">Workload by person</b>
-            <span className="text-sm text-fg-2">
-              {[noWork.length && seesAll && isToday ? <span key="n"><b className="text-fg font-medium">{noWork.map(p => short(p.name)).slice(0, 3).join(', ')}{noWork.length > 3 ? ` +${noWork.length - 3}` : ''}</b> {noWork.length === 1 ? 'has' : 'have'} no work</span> : null,
-                heavy.length ? <span key="h"><b className="text-fg font-medium">{heavy[0].name}</b> carries the most ({heavy[0].n} tasks)</span> : null]
-                .filter(Boolean).reduce((acc, x, k) => (k ? [...acc, ' · ', x] : [x]), []) }
-              {!noWork.length && !heavy.length && 'Everyone has a reasonable load.'}
-            </span>
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
-            {['no', 'lt', 'bl', 'hv'].filter(k => k !== 'no' || (seesAll && isToday)).map(k => {
-              const list = byLoad(k)
-              return (
-                <button key={k} onClick={() => set('load', k)}
-                  className={`text-left rounded-2xl border px-4 py-3.5 transition hover:-translate-y-0.5 ${F.load === k ? 'border-violet ring-2 ring-violet/25' : 'border-line'} bg-surface`}>
-                  <span className="flex items-center gap-2 text-[10px] tracking-[0.18em] uppercase text-fg-3 font-medium"><Dot c={LOAD[k].c} hollow={LOAD[k].hollow} />{LOAD[k].label}</span>
-                  <b className="block font-display font-light text-[30px] text-fg mt-1">{list.length}</b>
-                  <small className="block text-xs text-fg-3 truncate">{list.length ? list.slice(0, 3).map(p => short(p.name)).join(', ') + (list.length > 3 ? ` +${list.length - 3}` : '') : 'No one'}</small>
-                </button>
-              )
-            })}
-          </div>
-          <p className="text-xs text-fg-3 mt-3">Light: under 3 tasks · Balanced: 3–{CAP} · Heavy: over {CAP} tasks (today's tasks plus unfinished ones carried over)</p>
-        </Card>
-
         {/* Needs attention */}
-        <div className="flex flex-wrap items-center gap-2 mt-4">
+        <div className="flex flex-wrap items-center gap-2 mt-6">
           <span className="text-[10px] tracking-[0.18em] uppercase text-fg-3 font-medium mr-1">Needs attention</span>
-          {[[nNS, `${nNS === 1 ? 'person has' : 'people have'} work but ${nNS === 1 ? "hasn't" : "haven't"} started`, 'ns'], [nPZ, `allotment${nPZ === 1 ? '' : 's'} paused`, 'pz']].filter(x => x[0]).map(([n, l, k]) => (
-            <button key={k} onClick={() => set('attn', k)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm text-idle border-idle/30 bg-idle/10 hover:bg-idle/20 ${F.attn === k ? 'ring-2 ring-idle/30' : ''}`}><b className="font-semibold">{n}</b>{l}</button>
-          ))}
+          {nNS > 0 && (
+            <button onClick={() => set('attn', 'ns')}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm text-idle border-idle/30 bg-idle/10 hover:bg-idle/20 ${F.attn === 'ns' ? 'ring-2 ring-idle/30' : ''}`}><b className="font-semibold">{nNS}</b>{nNS === 1 ? 'person has' : 'people have'} work but {nNS === 1 ? "hasn't" : "haven't"} started</button>
+          )}
+          {nCarry > 0 && (
+            <button onClick={() => set('attn', 'carry')}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm text-off border-off/30 bg-off/10 hover:bg-off/20 ${F.attn === 'carry' ? 'ring-2 ring-off/30' : ''}`}><b className="font-semibold">{nCarry}</b>task{nCarry === 1 ? '' : 's'} carried over — re-plan or close</button>
+          )}
           {isToday && nEOD > 0 && (
             <button onClick={() => set('attn', 'eod')}
               className={`inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-3.5 py-1.5 text-sm text-fg-2 ${F.attn === 'eod' ? 'ring-2 ring-violet/25' : ''}`}><b className="font-semibold">{nEOD}</b>EOD not submitted yet</button>
           )}
-          {!nNS && !nPZ && <span className="text-sm text-ok">Nothing else</span>}
+          {!nNS && !nCarry && !(isToday && nEOD > 0) && <span className="text-sm text-ok">Nothing needs attention</span>}
         </div>
 
         {/* Filters */}
@@ -225,7 +204,7 @@ export default function AllotOverview({ user, perms }) {
           <select className={sel} value={F.sort} onChange={e => setF(f => ({ ...f, sort: e.target.value }))} aria-label="Sort">
             <option value="att">Needs attention first</option><option value="hi">Most tasks</option><option value="lo">Fewest tasks</option><option value="name">Name</option>
           </select>
-          {filtered && <button onClick={() => setF(f => ({ ...f, q: '', dept: '', proj: '', load: '', attn: '' }))} className="text-xs font-medium text-violet hover:underline">Clear filters</button>}
+          {filtered && <button onClick={() => setF(f => ({ ...f, q: '', dept: '', proj: '', attn: '' }))} className="text-xs font-medium text-violet hover:underline">Clear filters</button>}
           <span className="flex-1" />
           <span className="text-xs text-fg-3">Showing {shown.length} of {people.length} {people.length === 1 ? 'person' : 'people'}</span>
           <div className={seg}>{[['list', 'List'], ['matrix', 'Matrix']].map(([v, l]) => <button key={v} onClick={() => setF(f => ({ ...f, view: v }))} className={segBtn(F.view === v)}>{l}</button>)}</div>
@@ -290,7 +269,7 @@ function ListView({ list, onOpen, isToday }) {
                 {p.entries.slice(0, 2).map(en => (
                   <span key={`${en.a.id}-${en.i.id}`} className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-0.5 text-xs text-fg-2 max-w-full truncate" title={ST[en.status].label}>
                     <Dot c={ST[en.status].c} hollow={ST[en.status].hollow} pulse={en.status === 'run'} /><b className="font-medium text-fg">{en.i.project_name}</b>
-                    {en.a.carry_over && <em className="not-italic text-[11px] text-idle">from {fmtDate(en.a.allot_date)}</em>}
+                    {en.a.carry_over && (() => { const d = dayDiff(en.a.allot_date); return <em className={`not-italic text-[11px] ${d >= CARRY_STALE ? 'text-off' : 'text-idle'}`}>carried {d}d</em> })()}
                   </span>
                 ))}
                 {more > 0 && <span className="rounded-full border border-dashed border-line px-2.5 py-0.5 text-xs text-fg-2">+{more} more</span>}
@@ -348,13 +327,17 @@ function MatrixView({ list, projects, onOpen }) {
 // ---- Side panel: one person's allotments ----
 function PersonPanel({ p, isToday, perms, onClose, onEdit, onRemove, onQuick, onAllot }) {
   const [tl, setTl] = useState({})
+  const [collapsed, setCollapsed] = useState({})
   useEffect(() => { const k = e => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [])
+  const keys = p.entries.map(en => `${en.a.id}-${en.i.id}`)
+  const allCollapsed = keys.length > 0 && keys.every(k => collapsed[k])
+  const toggleAll = () => setCollapsed(allCollapsed ? {} : Object.fromEntries(keys.map(k => [k, true])))
   const byProject = new Map()
   for (const en of p.entries) byProject.set(en.i.project_id, [...(byProject.get(en.i.project_id) || []), en])
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/50" onClick={onClose} />
-      <aside className="fixed top-0 right-0 bottom-0 z-50 w-full max-w-[560px] bg-surface border-l border-line overflow-y-auto px-6 py-6 rise" aria-label={`${p.name} details`}>
+      <aside className="fixed top-0 right-0 bottom-0 z-50 w-full max-w-[640px] bg-surface border-l border-line overflow-y-auto px-6 py-6 rise" aria-label={`${p.name} details`}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Avatar photo={p.photo} name={p.name} size={42} />
@@ -365,7 +348,12 @@ function PersonPanel({ p, isToday, perms, onClose, onEdit, onRemove, onQuick, on
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg text-fg-3 hover:bg-surface-2 hover:text-fg" aria-label="Close"><X size={18} /></button>
+          <div className="flex items-center gap-1 shrink-0">
+            {p.entries.length > 1 && (
+              <button onClick={toggleAll} className="p-1.5 rounded-lg text-fg-3 hover:bg-surface-2 hover:text-fg" title={allCollapsed ? 'Expand all' : 'Collapse all'} aria-label={allCollapsed ? 'Expand all' : 'Collapse all'}><ChevronsDownUp size={18} /></button>
+            )}
+            <button onClick={onClose} className="p-1.5 rounded-lg text-fg-3 hover:bg-surface-2 hover:text-fg" aria-label="Close"><X size={18} /></button>
+          </div>
         </div>
 
         {!p.entries.length && (
@@ -380,35 +368,43 @@ function PersonPanel({ p, isToday, perms, onClose, onEdit, onRemove, onQuick, on
               return (
                 <div key={k} className="rounded-2xl bg-surface-2 px-4 py-3.5 mb-2.5">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <span className={`rounded-full px-2.5 py-0.5 text-xs ${en.a.carry_over ? 'bg-idle/15 text-idle' : 'bg-surface text-fg-2'}`}>{en.a.is_today ? 'Today' : `From ${fmtDate(en.a.allot_date)}`}</span>
+                    <button onClick={() => setCollapsed(c => ({ ...c, [k]: !c[k] }))} className="-ml-1 p-0.5 rounded text-fg-3 hover:text-fg shrink-0" aria-label={collapsed[k] ? 'Expand allotment' : 'Collapse allotment'} aria-expanded={!collapsed[k]}>
+                      <ChevronDown size={16} className={`transition-transform duration-200 ${collapsed[k] ? '-rotate-90' : ''}`} />
+                    </button>
+                    {en.a.carry_over
+                      ? (() => { const d = dayDiff(en.a.allot_date); return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${d >= CARRY_STALE ? 'bg-off/15 text-off' : 'bg-idle/15 text-idle'}`}>Carried over · {d}d</span> })()
+                      : <span className="rounded-full bg-surface px-2.5 py-0.5 text-xs text-fg-2">Today</span>}
                     <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium" style={{ color: st.c, background: `color-mix(in srgb, ${st.c} 15%, transparent)` }}><Dot c={st.c} hollow={st.hollow} />{st.label}</span>
+                    {collapsed[k] && en.tasks.length > 0 && <span className="font-mono text-[11px] text-fg-3">{en.tasks.filter(t => t.completed).length}/{en.tasks.length} done</span>}
                     <span className="ml-auto font-mono font-light text-sm text-fg-2">{hm(en.secs)}</span>
                     {en.a.can_edit && <>
                       <button onClick={() => onEdit(en.a)} className="p-1.5 rounded-lg text-fg-3 hover:bg-violet-tint hover:text-violet" title="Edit allotment"><Pencil size={14} /></button>
                       <button onClick={() => onRemove(en.a, en.i, p)} className="p-1.5 rounded-lg text-fg-3 hover:bg-off/10 hover:text-off" title={`Remove ${p.name} from this project`}><Trash2 size={14} /></button>
                     </>}
                   </div>
-                  <p className="text-xs text-fg-3 mt-2">Project {hm(en.e.project_seconds || 0)} · Tickets {hm(en.e.ticket_seconds || 0)} · {en.a.self_allotted ? 'Self-allotted' : `Allotted by ${en.a.created_by_name || '—'}`}</p>
-                  <div className="flex justify-between text-[11px] tracking-[0.12em] uppercase text-fg-3 mt-3"><span>Tasks</span><span>{en.tasks.filter(t => t.completed).length}/{en.tasks.length} done</span></div>
-                  {en.tasks.length ? en.tasks.map(t => (
-                    <div key={t.id} className="flex items-center gap-2.5 py-2 border-t border-line text-[13px] mt-1.5 first-of-type:mt-1.5">
-                      {t.completed ? <CheckCircle2 size={15} className="text-ok shrink-0" /> : <Circle size={15} className={`shrink-0 ${t.timer?.state === 'running' ? 'text-ok' : 'text-fg-3'}`} />}
-                      <span className={`flex-1 min-w-0 ${t.completed ? 'line-through text-fg-3' : 'text-fg'}`}>{t.text}{t.self_added && <span className="ml-1.5 text-[11px] text-fg-3">(added by them)</span>}</span>
-                      {t.seconds > 0 && <span className="font-mono text-[11px] text-fg-3">{hm(t.seconds)}</span>}
-                      {PRI[t.priority] && <span className="rounded-full px-2 py-px text-[11px] font-medium" style={{ color: PRI[t.priority][1], background: `color-mix(in srgb, ${PRI[t.priority][1]} 15%, transparent)` }}>{PRI[t.priority][0]}</span>}
-                    </div>
-                  )) : <p className="text-xs text-fg-3 py-2 border-t border-line mt-1.5">No tasks. {p.name} can add their own from My Tasks.</p>}
-                  {en.a.is_today && en.a.can_edit && <button onClick={() => onQuick(en.a, en.i)} className="mt-1.5 text-xs font-medium text-violet hover:underline">+ Task</button>}
-                  <div>
-                    <button onClick={() => setTl(x => ({ ...x, [k]: !x[k] }))} className="mt-1.5 text-xs font-medium text-violet hover:underline">
-                      Timeline · {timeline.length ? `${timeline.length} entr${timeline.length === 1 ? 'y' : 'ies'}` : 'no activity yet'}
-                    </button>
-                    {tl[k] && timeline.length > 0 && (
-                      <div className="mt-1.5 text-xs text-fg-2 font-mono font-light space-y-0.5">
-                        {timeline.map((x, n) => <div key={n}>{clockT(x.started_at)} – {x.ended_at ? clockT(x.ended_at) : 'now'} · {x.kind === 'ticket' ? `${x.ticket_no} ${x.title}` : 'Project'} · {hm(x.seconds)}</div>)}
+                  {!collapsed[k] && <>
+                    <p className="text-xs text-fg-3 mt-2">Project {hm(en.e.project_seconds || 0)} · Tickets {hm(en.e.ticket_seconds || 0)} · {en.a.self_allotted ? 'Self-allotted' : `Allotted by ${en.a.created_by_name || '—'}`}</p>
+                    <div className="flex justify-between text-[11px] tracking-[0.12em] uppercase text-fg-3 mt-3"><span>Tasks</span><span>{en.tasks.filter(t => t.completed).length}/{en.tasks.length} done</span></div>
+                    {en.tasks.length ? en.tasks.map(t => (
+                      <div key={t.id} className="flex items-center gap-2.5 py-2 border-t border-line text-[13px] mt-1.5 first-of-type:mt-1.5">
+                        {t.completed ? <CheckCircle2 size={15} className="text-ok shrink-0" /> : <Circle size={15} className={`shrink-0 ${t.timer?.state === 'running' ? 'text-ok' : 'text-fg-3'}`} />}
+                        <span className={`flex-1 min-w-0 ${t.completed ? 'line-through text-fg-3' : 'text-fg'}`}>{t.text}{t.self_added && <span className="ml-1.5 text-[11px] text-fg-3">(added by them)</span>}</span>
+                        {t.seconds > 0 && <span className="font-mono text-[11px] text-fg-3">{hm(t.seconds)}</span>}
+                        {PRI[t.priority] && <span className="rounded-full px-2 py-px text-[11px] font-medium" style={{ color: PRI[t.priority][1], background: `color-mix(in srgb, ${PRI[t.priority][1]} 15%, transparent)` }}>{PRI[t.priority][0]}</span>}
                       </div>
-                    )}
-                  </div>
+                    )) : <p className="text-xs text-fg-3 py-2 border-t border-line mt-1.5">No tasks. {p.name} can add their own from My Tasks.</p>}
+                    {en.a.is_today && en.a.can_edit && <button onClick={() => onQuick(en.a, en.i)} className="mt-1.5 text-xs font-medium text-violet hover:underline">+ Task</button>}
+                    <div>
+                      <button onClick={() => setTl(x => ({ ...x, [k]: !x[k] }))} className="mt-1.5 text-xs font-medium text-violet hover:underline">
+                        Timeline · {timeline.length ? `${timeline.length} entr${timeline.length === 1 ? 'y' : 'ies'}` : 'no activity yet'}
+                      </button>
+                      {tl[k] && timeline.length > 0 && (
+                        <div className="mt-1.5 text-xs text-fg-2 font-mono font-light space-y-0.5">
+                          {timeline.map((x, n) => <div key={n}>{clockT(x.started_at)} – {x.ended_at ? clockT(x.ended_at) : 'now'} · {x.kind === 'ticket' ? `${x.ticket_no} ${x.title}` : 'Project'} · {hm(x.seconds)}</div>)}
+                        </div>
+                      )}
+                    </div>
+                  </>}
                 </div>
               )
             })}
