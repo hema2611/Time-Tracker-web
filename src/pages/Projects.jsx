@@ -54,7 +54,7 @@ export default function Projects() {
     })
   }
 
-  const icon = 'text-slate-400 hover:text-indigo-600 p-1.5'
+  const act = 'inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-indigo-600 hover:border-indigo-300 hover:bg-indigo-50 transition'
   return (
     <div>
       <PageHeader title="Project Master" sub="Projects, their company, contacts, documents and assigned employees."
@@ -90,12 +90,14 @@ export default function Projects() {
                   </td>
                   <td><Pill tone={p.status === 'active' ? 'ok' : 'neutral'}>{p.status === 'active' ? 'Active' : 'Inactive'}</Pill></td>
                   <td className="text-right whitespace-nowrap">
-                    <button onClick={() => setViewing(p)} className={icon} title="View details"><Eye size={16} /></button>
-                    {perms.edit && <>
-                      <button onClick={() => sendPins(p)} className={icon} title="Send login PIN to clients"><KeyRound size={16} /></button>
-                      <button onClick={() => setAssigning(p)} className={icon} title="Assign employees"><UserPlus size={16} /></button>
-                      <button onClick={() => setEditing(p)} className={icon} title="Edit"><Pencil size={16} /></button>
-                    </>}
+                    <div className="inline-flex items-center gap-1.5">
+                      <button onClick={() => setViewing(p)} className={act} title="View project details"><Eye size={14} /><span className="hidden sm:inline">View</span></button>
+                      {perms.edit && <>
+                        <button onClick={() => sendPins(p)} className={act} title="Email this project's client(s) their sign-in PIN (reissued if already sent)"><Mail size={14} /><span className="hidden sm:inline">Invite client</span></button>
+                        <button onClick={() => setAssigning(p)} className={act} title="Assign employees to this project"><UserPlus size={14} /><span className="hidden sm:inline">Assign</span></button>
+                        <button onClick={() => setEditing(p)} className={act} title="Edit project"><Pencil size={14} /><span className="hidden sm:inline">Edit</span></button>
+                      </>}
+                    </div>
                   </td>
                 </tr>
               )} />
@@ -254,7 +256,7 @@ function AssignDialog({ project, onClose, onSaved }) {
   return (
     <Modal title="Assign Employees" sub={project.name} onClose={onClose} size="max-w-lg">
       <div className="p-5 space-y-4">
-        <MultiSelect label="Employees" value={ids} onChange={setIds} placeholder="Select employees"
+        <MultiSelect inline label="Employees" value={ids} onChange={setIds} placeholder="Select employees"
           options={emps.map(e => ({ value: e.id, label: e.emp_no ? `${e.name} (${e.emp_no})` : e.name }))} />
         <p className="text-xs text-slate-500 flex items-center gap-1.5"><Users size={13} />{ids.length} selected. Newly assigned employees get an email with the project details{project.documents?.length ? ' and documents' : ''}.</p>
         <div className="flex justify-end gap-2">

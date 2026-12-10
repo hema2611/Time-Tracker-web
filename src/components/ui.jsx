@@ -40,7 +40,7 @@ export function useDismiss(open, ref, close) {
 }
 
 // Multi-select with search, checkboxes and removable chips. value = array of option values.
-export function MultiSelect({ label, value = [], onChange, options, placeholder = 'Select…', req, error, hint, className = '', onAddNew, addLabel }) {
+export function MultiSelect({ label, value = [], onChange, options, placeholder = 'Select…', req, error, hint, className = '', onAddNew, addLabel, inline = false }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const ref = useRef(null)
@@ -65,7 +65,7 @@ export function MultiSelect({ label, value = [], onChange, options, placeholder 
           <ChevronDown size={16} className={`shrink-0 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
         </button>
         {open && (
-          <div className="absolute z-50 mt-1 w-full bg-surface border border-slate-200 rounded-xl shadow-pop">
+          <div className={`${inline ? 'relative' : 'absolute z-50 shadow-pop'} mt-1 w-full bg-surface border border-slate-200 rounded-xl`}>
             <div className="p-2 border-b border-slate-100">
               <div className="relative">
                 <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
