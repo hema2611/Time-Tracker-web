@@ -3,7 +3,7 @@ import { CalendarPlus, Clock, X, Check, ChevronLeft, ChevronRight, CalendarOff, 
 import { api, fmtDate } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
 import { toast } from '../lib/toast.js'
-import { Card, Pill, Button, PageHeader, Input, Textarea, Table, Modal, ConfirmDialog, Dropdown, DatePicker, TimeSelect, Avatar, fmtTime, Skeleton, Drawer } from '../components/ui.jsx'
+import { Card, Pill, Button, PageHeader, ViewTabs, Input, Textarea, Table, Modal, ConfirmDialog, Dropdown, DatePicker, TimeSelect, Avatar, fmtTime, Skeleton, Drawer } from '../components/ui.jsx'
 import { LetterReason, letterBody, asLetter, useSignature } from '../components/LetterReason.jsx'
 
 const STATUS = {
@@ -69,34 +69,22 @@ export default function LeavePermission() {
   })
 
   // Everyone looking at their OWN requests gets the personal page. Leave managers switch to Team requests for the team table.
-  const scopeSwitch = manager && !admin && (
-    <div className="flex rounded-md border border-line bg-surface p-1 gap-0.5">
-      {[['mine', 'My requests'], ['team', 'Team requests']].map(([v, l]) => (
-        <button key={v} onClick={() => setScope(v)} aria-pressed={scope === v}
-          className={`px-3 py-1.5 rounded text-sm transition ${scope === v ? 'bg-violet-tint text-violet-strong font-medium' : 'text-fg-2 hover:text-fg'}`}>
-          {l}{v === 'team' && teamPending > 0 && <span className="ml-1.5 rounded-full bg-idle/20 text-idle text-[11px] px-1.5">{teamPending}</span>}
-        </button>))}
-    </div>
-  )
-  if (!admin && scope === 'mine') return (
+  // The My/Team switch is rendered ONCE here, above the swapped body, so switching tabs never moves or remounts it.
+  const scopeTabs = manager && !admin ? (
+    <ViewTabs value={scope} onChange={setScope}
+      items={[{ key: 'mine', label: 'My requests' }, { key: 'team', label: 'Team requests', badge: teamPending || undefined }]} />
+  ) : null
+  if (!admin) return (
     <>
-      <MyLeave year={year} setYear={setYear} summary={summary} rows={rows} loading={loading} canApply={!!perms.create}
-        onApply={setApplying} onWithdraw={cancel} extra={scopeSwitch} />
-      {applying === 'leave' && <ApplyLeave summary={summary} onClose={() => setApplying(null)} onSaved={() => { setApplying(null); reload() }} />}
-      {applying === 'permission' && <ApplyPermission onClose={() => setApplying(null)} onSaved={() => { setApplying(null); reload() }} />}
+      {scopeTabs}
+      {scope === 'mine'
+        ? <MyLeave year={year} setYear={setYear} summary={summary} rows={rows} loading={loading} canApply={!!perms.create}
+            onApply={setApplying} onWithdraw={cancel} />
+        : <TeamLeave user={user} year={year} setYear={setYear} reloadKey={teamKey} onDecide={(x, status) => setDeciding({ x, status })}
+            extra={canTypes && <Button variant="ghost" onClick={() => setConfiguring(true)}><Settings2 size={15} className="inline -mt-0.5 mr-1.5" />Leave types</Button>} />}
+      {applying && <ApplyDialog tab={applying} onTab={setApplying} summary={summary} onClose={() => setApplying(null)} onSaved={() => { setApplying(null); reload() }} />}
+      {deciding && <DecisionDialog {...deciding} onClose={() => setDeciding(null)} onDone={() => { setDeciding(null); setTeamKey(k => k + 1); reload() }} />}
       {confirming && <ConfirmDialog {...confirming} tone="warn" onClose={() => setConfirming(null)} />}
-    </>
-  )
-
-  const [reloadKey, setReloadKey] = [teamKey, setTeamKey]
-  if (manager) return (
-    <>
-      <TeamLeave user={user} year={year} setYear={setYear} reloadKey={reloadKey} onDecide={(x, status) => setDeciding({ x, status })}
-        extra={<>
-          {canTypes && <Button variant="ghost" onClick={() => setConfiguring(true)}><Settings2 size={15} className="inline -mt-0.5 mr-1.5" />Leave types</Button>}
-          {scopeSwitch}
-        </>} />
-      {deciding && <DecisionDialog {...deciding} onClose={() => setDeciding(null)} onDone={() => { setDeciding(null); setReloadKey(k => k + 1); reload() }} />}
       {configuring && <LeaveTypes onClose={() => setConfiguring(false)} onChanged={loadSummary} />}
     </>
   )
@@ -253,8 +241,7 @@ export default function LeavePermission() {
           )}
       </Card>
 
-      {applying === 'leave' && <ApplyLeave summary={summary} onClose={() => setApplying(null)} onSaved={() => { setApplying(null); reload() }} />}
-      {applying === 'permission' && <ApplyPermission onClose={() => setApplying(null)} onSaved={() => { setApplying(null); reload() }} />}
+      {applying && <ApplyDialog tab={applying} onTab={setApplying} summary={summary} onClose={() => setApplying(null)} onSaved={() => { setApplying(null); reload() }} />}
       {deciding && <DecisionDialog {...deciding} onClose={() => setDeciding(null)} onDone={() => { setDeciding(null); reload() }} />}
       {confirming && <ConfirmDialog {...confirming} tone="warn" onClose={() => setConfirming(null)} />}
       {configuring && <LeaveTypes onClose={() => setConfiguring(false)} onChanged={loadSummary} />}
@@ -272,7 +259,7 @@ const durOf = x => x.type === 'leave' ? plural(Number(x.days) || 0, 'day') : fmt
 const ST_CLS = { pending: 'bg-idle/15 text-idle', approved: 'bg-ok/15 text-ok', rejected: 'bg-off/15 text-off', cancelled: 'bg-surface-2 text-fg-3' }
 const StatusTag = ({ s }) => <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${ST_CLS[s] || ST_CLS.cancelled}`}>{STATUS[s]?.label || s}</span>
 
-function MyLeave({ year, setYear, summary, rows, loading, canApply, onApply, onWithdraw, extra = null }) {
+function MyLeave({ year, setYear, summary, rows, loading, canApply, onApply, onWithdraw }) {
   const [fType, setFType] = useState('')
   const [fStatus, setFStatus] = useState('')
   const [open, setOpen] = useState(null)
@@ -296,16 +283,12 @@ function MyLeave({ year, setYear, summary, rows, loading, canApply, onApply, onW
     <div>
       <PageHeader title="My leave & permission" sub="Your balance, your requests, and what’s coming up."
         actions={<>
+          {canApply && <Button variant="primary" onClick={() => onApply('leave')}><CalendarPlus size={15} className="inline -mt-0.5 mr-1.5" />New request</Button>}
           <div className="flex items-center rounded-md border border-line bg-surface p-1">
             <button onClick={() => setYear(y => y - 1)} className="p-1.5 rounded text-fg-2 hover:bg-violet-tint" aria-label="Previous year"><ChevronLeft size={16} /></button>
             <span className="px-2 font-mono text-sm text-fg">{year}</span>
             <button onClick={() => setYear(y => y + 1)} className="p-1.5 rounded text-fg-2 hover:bg-violet-tint" aria-label="Next year"><ChevronRight size={16} /></button>
           </div>
-          {canApply && <>
-            <Button onClick={() => onApply('permission')}><Clock size={15} className="inline -mt-0.5 mr-1.5" />Ask for permission</Button>
-            <Button variant="primary" onClick={() => onApply('leave')}><CalendarPlus size={15} className="inline -mt-0.5 mr-1.5" />Apply leave</Button>
-          </>}
-          {extra /* My / Team switch: last, so it sits in the same top-right spot on both views */}
         </>} />
 
       {!summary ? (
@@ -439,7 +422,35 @@ function MyLeave({ year, setYear, summary, rows, loading, canApply, onApply, onW
   )
 }
 
-/* ---------- Apply leave ---------- */
+/* ---------- Apply: one dialog, two tabs (Leave / Permission) ---------- */
+
+// The tab switcher shared by both apply forms. Switching flips the parent's `applying`
+// state, so the two forms read as one dialog with two tabs.
+function ApplyTabs({ active, onTab }) {
+  return (
+    <div className="flex rounded-md border border-line bg-surface-2 p-1 gap-0.5" role="tablist">
+      {[['leave', 'Apply leave', CalendarPlus], ['permission', 'Ask for permission', Clock]].map(([v, l, Ic]) => (
+        <button key={v} type="button" role="tab" aria-selected={active === v} onClick={() => active !== v && onTab(v)}
+          className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-sm transition ${active === v ? 'bg-surface text-violet-strong font-medium shadow-sm' : 'text-fg-2 hover:text-fg'}`}>
+          <Ic size={15} />{l}
+        </button>))}
+    </div>
+  )
+}
+
+// One dialog, two tabs. The Modal (and its backdrop + open animation) stays mounted
+// across tab switches; only the form body inside is swapped, so there is no blink.
+function ApplyDialog({ tab, onTab, summary, onClose, onSaved }) {
+  const sub = tab === 'leave' ? 'Weekends and holidays inside the dates are not counted.' : 'A few hours away on a working day.'
+  return (
+    <Modal title="New request" sub={sub} onClose={onClose} size="max-w-xl">
+      <div className="px-5 pt-4"><ApplyTabs active={tab} onTab={onTab} /></div>
+      {tab === 'leave'
+        ? <ApplyLeave summary={summary} onClose={onClose} onSaved={onSaved} />
+        : <ApplyPermission onClose={onClose} onSaved={onSaved} />}
+    </Modal>
+  )
+}
 
 // Name and role for the letter's sign-off. The Reason box starts empty: the person types first, AI writes after.
 const useLetterTemplate = () => useSignature()
@@ -493,9 +504,8 @@ function ApplyLeave({ summary, onClose, onSaved }) {
   }
 
   return (
-    <Modal title="Apply leave" sub="Weekends and holidays inside the dates are not counted." onClose={onClose} size="max-w-xl">
-      <form onSubmit={submit} noValidate className="flex flex-col max-h-[80vh]">
-        <div className="p-5 space-y-4 overflow-y-auto">
+      <form onSubmit={submit} noValidate className="flex flex-col max-h-[72vh]">
+        <div className="px-5 pt-3 pb-5 space-y-4 overflow-y-auto">
           <LetterReason label="Reason" req kind="leave" sig={sig} value={f.reason} error={errors.reason} onChange={v => set('reason', v)} onSubject={v => set('subject', v)}
             onFacts={o => { if (o.leave_type_id && types.some(t => t.id === o.leave_type_id)) set('leave_type_id', String(o.leave_type_id)); if (o.from_date) { set('from_date', o.from_date); set('to_date', o.to_date || o.from_date) } else toast.info('No valid dates in your note. Pick the dates below.') }}
             details={[picked?.name, f.from_date && `from ${fmtDate(f.from_date)}`, f.to_date && `to ${fmtDate(f.to_date)}`, preview?.days && `${plural(preview.days, 'working day')}`].filter(Boolean).join(', ')} />
@@ -553,7 +563,6 @@ function ApplyLeave({ summary, onClose, onSaved }) {
           <Button type="submit" variant="primary" disabled={busy || checking || over || !!preview?.error}>{busy ? 'Applying…' : 'Apply leave'}</Button>
         </div>
       </form>
-    </Modal>
   )
 }
 
@@ -606,9 +615,8 @@ function ApplyPermission({ onClose, onSaved }) {
   }
 
   return (
-    <Modal title="Apply permission" sub="A few hours away on a working day." onClose={onClose} size="max-w-xl">
-      <form onSubmit={submit} noValidate className="flex flex-col max-h-[80vh]">
-        <div className="p-5 space-y-4 overflow-y-auto">
+      <form onSubmit={submit} noValidate className="flex flex-col max-h-[72vh]">
+        <div className="px-5 pt-3 pb-5 space-y-4 overflow-y-auto">
           <LetterReason label="Reason" req kind="permission" sig={sig} value={f.reason} error={errors.reason} onChange={v => set('reason', v)} onSubject={v => set('subject', v)}
             onFacts={o => { if (o.date) set('date', o.date); if (o.start_time) set('start_time', o.start_time); if (o.end_time) set('end_time', o.end_time); if (!o.date) toast.info('No valid date in your note. Pick the date and time below.') }}
             details={[f.date && `on ${fmtDate(f.date)}`, f.start_time && `from ${fmtTime(f.start_time)}`, f.end_time && `to ${fmtTime(f.end_time)}`].filter(Boolean).join(' ')} />
@@ -630,7 +638,6 @@ function ApplyPermission({ onClose, onSaved }) {
           <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Applying…' : 'Apply permission'}</Button>
         </div>
       </form>
-    </Modal>
   )
 }
 
@@ -849,7 +856,7 @@ function TeamLeave({ user, year, setYear, reloadKey, onDecide, extra }) {
           </button>))}
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-5 mt-5 items-stretch">
+      <div className="grid lg:grid-cols-2 gap-5 mt-5 items-start">
         {/* Waiting for you */}
         <Card id="team-inbox" className="p-6 flex flex-col">
           <div className="flex items-center justify-between mb-4"><h3 className="font-display text-lg">Waiting for you</h3><span className="text-xs text-fg-3">{pending.length ? `${pending.length} to decide` : ''}</span></div>
@@ -920,7 +927,21 @@ function TeamLeave({ user, year, setYear, reloadKey, onDecide, extra }) {
               {days.map(s => { const c = people.filter(([u]) => { const r = cellOf(u, s); return r && r.type === 'leave' }).length
                 return <span key={s} className={`text-center pt-2 ${c >= 2 ? 'text-idle font-semibold' : 'text-fg-3'}`}>{isWe(s) || hol[s] || !c ? '' : c}</span> })}
             </div>)}
-          <div className="flex-1 min-h-3" />
+          {/* What's next: fills the card with something useful instead of empty space */}
+          {rows !== null && (() => {
+            const next = R.filter(r => live(r) && endOf(r) >= today && startOf(r) <= addDays(today, 30)).sort((a, b) => startOf(a).localeCompare(startOf(b))).slice(0, 5)
+            return <div className="mt-5 pt-4 border-t border-line">
+              <div className="flex items-center justify-between mb-2"><span className="micro">Coming up · next 30 days</span>{next.length > 0 && <span className="text-xs text-fg-3">{next.length}</span>}</div>
+              {!next.length ? <p className="text-sm text-fg-3 py-2">No leave or permission coming up.</p> : next.map(n => (
+                <button key={n.id} onClick={() => setOpen(n.id)} className="w-full flex items-center gap-3 rounded-md px-2 py-2 -mx-2 text-left hover:bg-surface-2">
+                  <span className={`w-1 self-stretch rounded-full ${n.type === 'leave' ? 'bg-violet' : 'bg-brk'}`} />
+                  <span className="min-w-0 flex-1"><b className="block text-sm font-medium truncate">{n.user_name}</b>
+                    <small className="block text-xs text-fg-3 truncate">{n.type === 'leave' ? (n.leave_type_name || 'Leave') : 'Permission'} · {whenOf(n)}</small></span>
+                  <span className="text-xs font-mono text-fg-2 shrink-0">{durOf(n)}</span>
+                  <StatusTag s={n.status} />
+                </button>))}
+            </div>
+          })()}
           <div className="flex flex-wrap gap-4 pt-4 mt-4 border-t border-line text-[11px] text-fg-3">
             {per === 'year' ? <span>Darker = more leave days that month</span> : <>
               <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded bg-violet" />On leave</span>

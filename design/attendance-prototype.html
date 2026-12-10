@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Attendance — real-page prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root[data-theme="dark"]{--bg:#000;--surface:#0D0A12;--surface-2:#181220;--line:rgba(185,143,215,.16);--fg:#F5F0FA;--fg-2:#B8AFC7;--fg-3:#8F869E;--violet:#A077C6;--violet-strong:#D1ADE9;--violet-tint:rgba(160,119,198,.16);--ok:#34D399;--idle:#FBBF24;--brk:#FB923C;--off:#FB7185;--grad-brand:linear-gradient(100deg,#68428C,#8C5FB1);--shadow-card:0 1px 2px rgba(0,0,0,.6),0 8px 24px rgba(0,0,0,.5)}
+  :root[data-theme="light"]{--bg:#fff;--surface:#fff;--surface-2:#F7F3FB;--line:rgba(68,34,104,.12);--fg:#1A0833;--fg-2:#55486B;--fg-3:#7A6E8F;--violet:#7B519D;--violet-strong:#442268;--violet-tint:#F4EDFA;--ok:#059669;--idle:#D99A0B;--brk:#EA7A1C;--off:#E5546B;--grad-brand:linear-gradient(100deg,#58317E,#8C5FB1);--shadow-card:0 1px 2px rgba(68,34,104,.06),0 8px 24px rgba(68,34,104,.08)}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
+  .display{font-family:Outfit,sans-serif;font-weight:300}
+  .mono{font-family:'JetBrains Mono',monospace;font-weight:300;font-variant-numeric:tabular-nums}
+  .micro{font-size:11px;text-transform:uppercase;letter-spacing:.18em;color:var(--fg-3);font-weight:500}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 32px 80px}
+  h1.title{font-family:Outfit;font-weight:300;font-size:32px;line-height:1.15;margin:0}
+  .sub{color:var(--fg-2);margin:4px 0 0}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-card)}
+  .btn{display:inline-flex;align-items:center;gap:6px;border-radius:11px;padding:8px 14px;font-size:14px;font-weight:500;border:1px solid var(--line);background:var(--surface);color:var(--fg-2);cursor:pointer;white-space:nowrap}
+  .btn:hover{color:var(--fg)}
+  .btn.primary{border:0;background:var(--grad-brand);color:#fff}
+  .nav{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:11px;background:var(--surface);overflow:hidden}
+  .nav button{border:0;background:none;color:var(--fg-2);padding:7px 10px;cursor:pointer;font-size:14px}
+  .nav b{padding:0 10px;font-family:'JetBrains Mono',monospace;font-weight:300;font-size:14px;color:var(--fg)}
+  .datebox{border:1px solid var(--line);border-radius:11px;background:var(--surface);padding:8px 12px;font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--fg)}
+
+  .toolbar{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);margin:18px 0 24px}
+  .tabs{display:flex;gap:28px;margin-bottom:-1px}
+  .tabs button{appearance:none;background:none;border:0;border-bottom:2px solid transparent;color:var(--fg-2);padding:0 0 12px;font:inherit;font-size:14px;cursor:pointer;transition:color .15s}
+  .tabs button:hover{color:var(--fg)}
+  .tabs button[aria-selected="true"]{color:var(--fg);font-weight:500;border-bottom-color:var(--violet)}
+  .tool-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-bottom:10px}
+
+  .topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 32px;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .hint{color:var(--fg-3);font-size:12.5px}
+  .ring{width:128px;height:128px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--violet) 0 62%,var(--surface-2) 0);position:relative}
+  .ring::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--surface)}
+  .ring .c{position:relative;z-index:1;text-align:center}
+  .pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:500}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .stat{display:flex;flex-direction:column;gap:3px}
+  .grid{display:grid;gap:16px}
+  .daybar{flex:1;background:var(--surface-2);border-radius:5px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="display" style="font-size:16px">Attendance — real-page prototype</div>
+    <div style="display:flex;gap:10px;align-items:center">
+      <span class="hint">Day / Week / Month / Custom change the subtitle, buttons and body — the tabs stay fixed.</span>
+      <button class="btn" onclick="tt()" id="tb">☾ Dark</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <h1 class="title">My attendance</h1>
+    <p class="sub" id="h-sub">Today</p>
+
+    <div class="toolbar">
+      <nav class="tabs" role="tablist">
+        <button aria-selected="true"  id="t-day"    onclick="go('day')">Day</button>
+        <button aria-selected="false" id="t-week"   onclick="go('week')">Week</button>
+        <button aria-selected="false" id="t-month"  onclick="go('month')">Month</button>
+        <button aria-selected="false" id="t-custom" onclick="go('custom')">Custom</button>
+      </nav>
+      <div class="tool-actions" id="actions"></div>
+    </div>
+
+    <!-- ===== DAY ===== -->
+    <div id="view-day">
+      <div class="card" style="padding:26px;display:flex;gap:34px;align-items:center;flex-wrap:wrap">
+        <div class="ring"><div class="c"><div class="mono" style="font-size:22px">2h 36m</div><div class="micro" style="margin-top:2px">Worked</div></div></div>
+        <div style="flex:1;min-width:220px">
+          <h2 class="display" style="font-size:25px;margin:0">Checked in at 11:59 AM</h2>
+          <p style="margin:8px 0 0;color:var(--fg-2)">📍 Office · Chennai office</p>
+        </div>
+        <div style="display:flex;gap:34px">
+          <div class="stat"><span class="micro"><i class="dot" style="background:var(--ok)"></i> At desk</span><b class="mono" style="font-size:22px">2h 36m</b></div>
+          <div class="stat"><span class="micro"><i class="dot" style="background:var(--brk)"></i> Breaks</span><b class="mono" style="font-size:22px">46m</b></div>
+          <div class="stat"><span class="micro"><i class="dot" style="background:var(--idle)"></i> Idle</span><b class="mono" style="font-size:22px">0m</b></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:18px;padding:22px"><div class="micro" style="margin-bottom:14px">Today, hour by hour</div><div style="height:46px;border-radius:10px;background:linear-gradient(90deg,var(--ok) 0 60%,var(--brk) 60% 78%,var(--ok) 78% 100%)"></div></div>
+    </div>
+
+    <!-- ===== WEEK / MONTH / CUSTOM share one body shape ===== -->
+    <div id="view-range" hidden>
+      <div class="card" style="padding:26px;display:flex;gap:34px;align-items:center;flex-wrap:wrap">
+        <div class="ring"><div class="c"><div class="mono" style="font-size:20px" id="r-worked">16h 51m</div><div class="micro" style="margin-top:2px">Worked</div></div></div>
+        <div style="flex:1;min-width:240px">
+          <h2 class="display" style="font-size:25px;margin:0" id="r-head">4 days worked this week</h2>
+          <p style="margin:8px 0 12px;color:var(--fg-2)" id="r-avg">4h 13m average per worked day</p>
+          <div style="display:flex;gap:8px"><span class="pill" style="background:color-mix(in srgb,var(--idle) 16%,transparent);color:var(--idle)">1 day to review</span><span class="pill" style="background:color-mix(in srgb,var(--idle) 16%,transparent);color:var(--idle)">6 days with no record</span></div>
+        </div>
+        <div style="display:flex;gap:30px">
+          <div class="stat"><span class="micro">At desk</span><b class="mono" style="font-size:20px">16h 51m</b></div>
+          <div class="stat"><span class="micro">Breaks</span><b class="mono" style="font-size:20px">2h 48m</b></div>
+          <div class="stat"><span class="micro">Idle</span><b class="mono" style="font-size:20px">0h 24m</b></div>
+          <div class="stat"><span class="micro">Offline</span><b class="mono" style="font-size:20px">0h 52m</b></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:18px;padding:22px">
+        <h3 class="display" style="font-size:20px;margin:0 0 16px" id="r-list">This week, day by day</h3>
+        <div style="display:flex;gap:8px;align-items:flex-end;height:110px">
+          <div class="daybar" style="height:70%"></div><div class="daybar" style="height:90%"></div><div class="daybar" style="height:40%"></div><div class="daybar" style="height:80%"></div><div class="daybar" style="height:20%"></div><div class="daybar" style="height:10%"></div><div class="daybar" style="height:10%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const ACTIONS = {
+    day:   '<span class="nav"><button>‹</button><b>Thu, 10 Dec 2026</b><button>›</button></span><span class="pill" style="background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)"><i class="dot" style="background:var(--ok)"></i> Working</span><button class="btn primary">Check out</button>',
+    week:  '<span class="nav"><button>‹</button><b>7 – 13 Dec 2026</b><button>›</button></span><button class="btn">⬇ Excel</button>',
+    month: '<span class="nav"><button>‹</button><b>December 2026</b><button>›</button></span><button class="btn">⬇ Excel</button>',
+    custom:'<span class="datebox">27 Nov 2026</span><span style="color:var(--fg-3)">→</span><span class="datebox">10 Dec 2026</span><button class="btn">⬇ Excel</button>'
+  };
+  const SUB = { day:'Today', week:'Week of 7 – 13 Dec 2026', month:'December 2026', custom:'27 Nov – 10 Dec 2026 · 14 days' };
+  const R = {
+    week:  ['16h 51m','4 days worked this week','4h 13m average per worked day','This week, day by day'],
+    month: ['72h 10m','18 days worked in December','4h 00m average per worked day','This month, day by day'],
+    custom:['16h 51m','4 days worked in this range','4h 13m average per worked day','Your range, day by day']
+  };
+  function go(v){
+    ['day','week','month','custom'].forEach(k=>document.getElementById('t-'+k).setAttribute('aria-selected', k===v));
+    document.getElementById('h-sub').textContent = SUB[v];
+    document.getElementById('actions').innerHTML = ACTIONS[v];
+    const isDay = v==='day';
+    document.getElementById('view-day').hidden = !isDay;
+    document.getElementById('view-range').hidden = isDay;
+    if(!isDay){ const d=R[v]; r_worked.textContent=d[0]; r_head.textContent=d[1]; r_avg.textContent=d[2]; r_list.textContent=d[3]; }
+  }
+  function tt(){const r=document.documentElement,d=r.getAttribute('data-theme')==='dark';r.setAttribute('data-theme',d?'light':'dark');document.getElementById('tb').textContent=d?'☀ Light':'☾ Dark';}
+  go('day');
+</script>
+</body>
+</html>

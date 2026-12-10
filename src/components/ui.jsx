@@ -548,6 +548,25 @@ export const PageHeader = ({ title, sub, actions }) => (
   </div>
 )
 
+// Page-level view switch as underline tabs with a full-width hairline. Render it ONCE,
+// high in the page (above the per-view title), so switching never moves or remounts it —
+// the per-view title, filters and buttons swap below it without disturbing the tabs.
+// It sticks to the top of the viewport on scroll (the page is the scroll container).
+export const ViewTabs = ({ items, value, onChange, className = '' }) => (
+  <div className={`sticky top-0 z-20 -mt-1 bg-bg flex flex-wrap gap-x-7 gap-y-1 border-b border-line mb-6 pt-2 ${className}`} role="tablist">
+    {items.map(t => {
+      const on = value === t.key
+      return (
+        <button key={t.key} role="tab" aria-selected={on} onClick={() => onChange(t.key)}
+          className={`-mb-px inline-flex items-center gap-2 pb-3 border-b-2 text-sm transition-colors ${on ? 'border-violet text-fg font-medium' : 'border-transparent text-fg-2 hover:text-fg'}`}>
+          {t.label}
+          {t.badge ? <span className="rounded-full bg-idle/20 text-idle text-[11px] font-semibold leading-[18px] min-w-[18px] text-center px-1.5">{t.badge}</span> : null}
+        </button>
+      )
+    })}
+  </div>
+)
+
 export const Textarea = ({ label, hint, error, req, className = '', ...p }) => (
   <label className={`block ${className}`}>
     {label && <span className="block text-xs font-medium text-slate-600 mb-1">{label}{req && <span className="text-red-500"> *</span>}</span>}

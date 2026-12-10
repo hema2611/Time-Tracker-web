@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Leave & Permission — real-page prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root[data-theme="dark"]{--bg:#000;--surface:#0D0A12;--surface-2:#181220;--line:rgba(185,143,215,.16);--fg:#F5F0FA;--fg-2:#B8AFC7;--fg-3:#8F869E;--violet:#A077C6;--violet-strong:#D1ADE9;--violet-tint:rgba(160,119,198,.16);--ok:#34D399;--idle:#FBBF24;--brk:#FB923C;--off:#FB7185;--grad-brand:linear-gradient(100deg,#68428C,#8C5FB1);--shadow-card:0 1px 2px rgba(0,0,0,.6),0 8px 24px rgba(0,0,0,.5)}
+  :root[data-theme="light"]{--bg:#fff;--surface:#fff;--surface-2:#F7F3FB;--line:rgba(68,34,104,.12);--fg:#1A0833;--fg-2:#55486B;--fg-3:#7A6E8F;--violet:#7B519D;--violet-strong:#442268;--violet-tint:#F4EDFA;--ok:#059669;--idle:#D99A0B;--brk:#EA7A1C;--off:#E5546B;--grad-brand:linear-gradient(100deg,#58317E,#8C5FB1);--shadow-card:0 1px 2px rgba(68,34,104,.06),0 8px 24px rgba(68,34,104,.08)}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
+  .display{font-family:Outfit,sans-serif;font-weight:300}
+  .mono{font-family:'JetBrains Mono',monospace;font-weight:300;font-variant-numeric:tabular-nums}
+  .micro{font-size:11px;text-transform:uppercase;letter-spacing:.18em;color:var(--fg-3);font-weight:500}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 32px 80px}
+  h1.title{font-family:Outfit;font-weight:300;font-size:32px;line-height:1.15;margin:0}
+  .sub{color:var(--fg-2);margin:4px 0 0}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-card)}
+  .btn{display:inline-flex;align-items:center;gap:6px;border-radius:11px;padding:8px 14px;font-size:14px;font-weight:500;border:1px solid var(--line);background:var(--surface);color:var(--fg-2);cursor:pointer;white-space:nowrap}
+  .btn:hover{color:var(--fg)}
+  .btn.primary{border:0;background:var(--grad-brand);color:#fff}
+  .nav{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:11px;background:var(--surface);overflow:hidden}
+  .nav button{border:0;background:none;color:var(--fg-2);padding:7px 10px;cursor:pointer;font-size:14px}
+  .nav b{padding:0 8px;font-family:'JetBrains Mono',monospace;font-weight:300;font-size:14px;color:var(--fg)}
+  .seg{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:11px;background:var(--surface);padding:4px}
+  .seg button{border:0;background:none;color:var(--fg-2);padding:6px 12px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer}
+  .seg button[aria-selected="true"]{background:var(--violet-tint);color:var(--violet-strong);font-weight:500}
+
+  /* fixed header toolbar + underline tabs */
+  .toolbar{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);margin:18px 0 24px}
+  .tabs{display:flex;gap:28px;margin-bottom:-1px}
+  .tabs button{appearance:none;background:none;border:0;border-bottom:2px solid transparent;color:var(--fg-2);padding:0 0 12px;font:inherit;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:color .15s}
+  .tabs button:hover{color:var(--fg)}
+  .tabs button[aria-selected="true"]{color:var(--fg);font-weight:500;border-bottom-color:var(--violet)}
+  .count{font-size:11px;font-weight:600;line-height:18px;min-width:18px;text-align:center;padding:0 5px;border-radius:999px;background:color-mix(in srgb,var(--idle) 20%,transparent);color:var(--idle)}
+  .tool-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-bottom:10px}
+
+  .topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 32px;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .hint{color:var(--fg-3);font-size:12.5px}
+  .grid{display:grid;gap:16px}
+  .ring{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--violet) 0 100%,var(--surface-2) 0);position:relative}
+  .ring::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--surface)}
+  .ring .c{position:relative;z-index:1;text-align:center}
+  .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--fg-2);border-radius:999px;padding:5px 11px;font-size:12px}
+  .pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:500}
+  .dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+  .filterpills{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:11px;background:var(--surface);padding:4px}
+  .filterpills button{border:0;background:none;color:var(--fg-2);padding:5px 11px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer}
+  .filterpills button[aria-selected="true"]{background:var(--violet-tint);color:var(--violet-strong);font-weight:500}
+  table{width:100%;border-collapse:collapse}
+  th{ text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:var(--fg-3);font-weight:500;padding:10px 12px;border-bottom:1px solid var(--line)}
+  td{padding:14px 12px;border-bottom:1px solid var(--line);color:var(--fg-2);font-size:13px}
+  .avatar{width:34px;height:34px;border-radius:50%;background:var(--violet-tint);color:var(--violet-strong);display:grid;place-items:center;font-size:12px;font-weight:600}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="display" style="font-size:16px">Leave &amp; Permission — real-page prototype</div>
+    <div style="display:flex;gap:10px;align-items:center">
+      <span class="hint">Switch My ⇄ Team: title, buttons and whole page change — the tabs don’t move.</span>
+      <button class="btn" onclick="tt()" id="tb">☾ Dark</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <!-- swapped head -->
+    <h1 class="title" id="h-title">My leave &amp; permission</h1>
+    <p class="sub" id="h-sub">Your balance, your requests, and what’s coming up.</p>
+
+    <!-- FIXED toolbar: tabs persist, actions swap -->
+    <div class="toolbar">
+      <nav class="tabs" role="tablist">
+        <button aria-selected="true"  id="tab-mine" onclick="go('mine')">My requests</button>
+        <button aria-selected="false" id="tab-team" onclick="go('team')">Team requests <span class="count">2</span></button>
+      </nav>
+      <div class="tool-actions" id="actions"></div>
+    </div>
+
+    <!-- ===== MY REQUESTS ===== -->
+    <div id="view-mine">
+      <div class="card" style="padding:26px;display:grid;grid-template-columns:auto 1fr auto;gap:36px;align-items:center">
+        <div class="ring"><div class="c"><div class="mono" style="font-size:30px">15</div><div class="micro" style="margin-top:2px">Days left</div></div></div>
+        <div>
+          <h2 class="display" style="font-size:25px;margin:0">15 of 15 leave days left in 2026</h2>
+          <p style="color:var(--fg-2);margin:7px 0 16px">You’ve taken <b style="color:var(--fg)">0 days</b> this year.</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px">
+            <div style="background:var(--surface-2);border-radius:12px;padding:12px 14px"><div style="font-size:12px;color:var(--fg-2)">Casual Leave</div><b class="mono" style="font-size:20px">12<small style="font-family:Inter;color:var(--fg-3);font-size:12px"> of 12 left</small></b></div>
+            <div style="background:var(--surface-2);border-radius:12px;padding:12px 14px"><div style="font-size:12px;color:var(--fg-2)">Emergency Leave</div><b class="mono" style="font-size:20px">3<small style="font-family:Inter;color:var(--fg-3);font-size:12px"> of 3 left</small></b></div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:14px;min-width:200px">
+          <div style="display:flex;justify-content:space-between"><span class="chip" style="border:0;background:none;padding:0"><i class="dot" style="background:var(--idle)"></i> Pending</span><b class="mono" style="font-size:20px">0</b></div>
+          <div style="display:flex;justify-content:space-between"><span class="chip" style="border:0;background:none;padding:0"><i class="dot" style="background:var(--ok)"></i> Approved</span><b class="mono" style="font-size:20px">0</b></div>
+          <div style="display:flex;justify-content:space-between"><span class="chip" style="border:0;background:none;padding:0"><i class="dot" style="background:var(--off)"></i> Declined</span><b class="mono" style="font-size:20px">0</b></div>
+          <div style="display:flex;justify-content:space-between"><span class="chip" style="border:0;background:none;padding:0"><i class="dot" style="background:var(--brk)"></i> Permission</span><b class="mono" style="font-size:20px">0h</b></div>
+        </div>
+      </div>
+
+      <div class="grid" style="grid-template-columns:1fr 1.35fr;margin-top:20px">
+        <div class="card" style="padding:26px"><div style="display:flex;justify-content:space-between;margin-bottom:10px"><h3 class="display" style="font-size:18px;margin:0">Coming up</h3></div><p style="color:var(--fg-3)">Nothing planned. When you apply, it shows here.</p></div>
+        <div class="card" style="padding:26px"><div style="display:flex;justify-content:space-between"><h3 class="display" style="font-size:18px;margin:0">Your year at a glance</h3><span class="hint">Leave &amp; permissions by month</span></div>
+          <div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:16px">
+            <!-- 12 month baseline bars -->
+            <div style="flex:1;height:100%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;height:100%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;height:100%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;height:100%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;height:100%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;height:100%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;height:100%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;height:100%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;height:100%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;height:100%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;height:100%;background:var(--surface-2);border-radius:5px"></div><div style="flex:1;height:100%;background:var(--surface-2);border-radius:5px"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:20px;overflow:hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 26px">
+          <h3 class="display" style="font-size:18px;margin:0">My requests</h3>
+          <div style="display:flex;gap:8px">
+            <div class="filterpills"><button aria-selected="true">All</button><button>Leave</button><button>Permission</button></div>
+            <div class="filterpills"><button aria-selected="true">Any status</button><button>Pending</button><button>Approved</button><button>Declined</button></div>
+          </div>
+        </div>
+        <p style="padding:30px;text-align:center;color:var(--fg-3);border-top:1px solid var(--line);margin:0">No requests in 2026. Use New request above.</p>
+      </div>
+    </div>
+
+    <!-- ===== TEAM REQUESTS ===== -->
+    <div id="view-team" hidden>
+      <div class="card" style="padding:24px 26px;display:flex;justify-content:space-between;align-items:center;gap:20px;background-image:radial-gradient(600px 220px at 100% 0%, color-mix(in srgb,var(--violet) 20%,transparent),transparent)">
+        <div>
+          <h2 class="display" style="font-size:24px;margin:0">Good afternoon, hemA</h2>
+          <p style="color:var(--fg-2);margin:6px 0 12px">2 requests waiting for your decision.</p>
+          <div style="display:flex;gap:8px"><span class="chip">1 on leave today</span><span class="chip">3 on leave this week</span><span class="chip">10 Dec 2026</span></div>
+        </div>
+        <button class="btn primary">Review requests</button>
+      </div>
+
+      <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-top:18px">
+        <div class="card" style="padding:18px"><div class="micro"><i class="dot" style="background:var(--idle)"></i> Waiting for you</div><b class="mono" style="font-size:32px;display:block;margin:10px 0 4px">2</b><small class="hint">oldest applied 8 Dec</small></div>
+        <div class="card" style="padding:18px"><div class="micro"><i class="dot" style="background:var(--violet)"></i> On leave today</div><b class="mono" style="font-size:32px;display:block;margin:10px 0 4px">1</b><small class="hint">Test Developer</small></div>
+        <div class="card" style="padding:18px"><div class="micro"><i class="dot" style="background:var(--brk)"></i> On leave this week</div><b class="mono" style="font-size:32px;display:block;margin:10px 0 4px">3</b><small class="hint">7 Dec – 13 Dec</small></div>
+        <div class="card" style="padding:18px"><div class="micro"><i class="dot" style="background:var(--ok)"></i> Approved this week</div><b class="mono" style="font-size:32px;display:block;margin:10px 0 4px">4</b><small class="hint">3 leave days · 2h permission</small></div>
+      </div>
+
+      <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:18px;align-items:start">
+        <div class="card" style="padding:22px">
+          <div style="display:flex;justify-content:space-between;margin-bottom:14px"><h3 class="display" style="font-size:18px;margin:0">Waiting for you</h3><span class="hint">2 to decide</span></div>
+          <div style="display:flex;gap:12px;align-items:start;padding:12px 0;border-top:1px solid var(--line)">
+            <div class="avatar">TD</div>
+            <div style="flex:1"><div style="color:var(--fg)">Test Developer <span style="color:var(--fg-3)">· Casual Leave</span></div><div class="hint" style="margin:3px 0 8px">12 – 13 Dec 2026 · 2 days · applied 8 Dec</div>
+              <div style="display:flex;gap:6px"><span class="pill" style="background:var(--violet-tint);color:var(--violet-strong)">5 Casual left → 3 after</span><span class="pill" style="background:var(--surface-2);color:var(--fg-2)">No one else on leave</span></div></div>
+            <div style="display:flex;gap:8px"><button class="btn" style="color:var(--off)">Decline</button><button class="btn primary">Approve</button></div>
+          </div>
+        </div>
+        <div class="card" style="padding:22px">
+          <div style="display:flex;justify-content:space-between;margin-bottom:14px"><h3 class="display" style="font-size:18px;margin:0">Leave calendar</h3><span class="hint">7 Dec – 13 Dec</span></div>
+          <div style="height:120px;border:1px dashed var(--line);border-radius:12px;display:grid;place-items:center;color:var(--fg-3)">week grid · who’s on leave</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:18px;overflow:hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 26px;flex-wrap:wrap">
+          <h3 class="display" style="font-size:18px;margin:0">All requests</h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input placeholder="Search a name…" style="background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:7px 12px;color:var(--fg);font:inherit"/>
+            <div class="filterpills"><button aria-selected="true">All</button><button>Leave</button><button>Permission</button></div>
+            <span class="btn">Any status ▾</span><span class="btn">Any month ▾</span>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Employee</th><th>Type</th><th>When</th><th>Duration</th><th>Balance left</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td><div style="display:flex;gap:10px;align-items:center"><div class="avatar">TD</div>Test Developer</div></td><td>Casual Leave</td><td>12 – 13 Dec 2026</td><td class="mono">2 days</td><td class="mono">3 of 12</td><td><span class="pill" style="background:color-mix(in srgb,var(--idle) 18%,transparent);color:var(--idle)">Pending</span></td></tr>
+            <tr><td><div style="display:flex;gap:10px;align-items:center"><div class="avatar">RK</div>Ravi Kumar</div></td><td>Permission</td><td>9 Dec 2026</td><td class="mono">1 h</td><td class="mono">—</td><td><span class="pill" style="background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)">Approved</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const ACTIONS = {
+    mine: '<button class="btn primary">＋ New request</button><span class="nav"><button>‹</button><b>2026</b><button>›</button></span>',
+    team: '<div class="seg"><button aria-selected="false">Today</button><button aria-selected="true">Week</button><button aria-selected="false">Month</button><button aria-selected="false">Year</button></div><span class="nav"><button>‹</button><b>2026</b><button>›</button></span><button class="btn">⚙ Leave types</button>'
+  };
+  const HEAD = {
+    mine:['My leave & permission','Your balance, your requests, and what’s coming up.'],
+    team:['Team leave & permission','Decide what’s waiting, see who’s on leave, look up any request.']
+  };
+  function go(v){
+    document.getElementById('tab-mine').setAttribute('aria-selected', v==='mine');
+    document.getElementById('tab-team').setAttribute('aria-selected', v==='team');
+    document.getElementById('h-title').textContent = HEAD[v][0];
+    document.getElementById('h-sub').textContent = HEAD[v][1];
+    document.getElementById('actions').innerHTML = ACTIONS[v];
+    document.getElementById('view-mine').hidden = v!=='mine';
+    document.getElementById('view-team').hidden = v!=='team';
+  }
+  function tt(){const r=document.documentElement,d=r.getAttribute('data-theme')==='dark';r.setAttribute('data-theme',d?'light':'dark');document.getElementById('tb').textContent=d?'☀ Light':'☾ Dark';}
+  go('mine');
+</script>
+</body>
+</html>
