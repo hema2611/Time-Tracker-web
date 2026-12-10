@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>My Tasks — testing flow prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --t-bg:#000;--t-surface:#0D0A12;--t-surface-2:#181220;--t-line:rgb(185 143 215/.16);
+  --t-fg:#F5F0FA;--t-fg-2:#B8AFC7;--t-fg-3:#8F869E;
+  --t-violet:#A077C6;--t-violet-strong:#D1ADE9;--t-violet-tint:rgb(160 119 198/.16);
+  --t-ok:#34D399;--t-away:#60A5FA;--t-idle:#FBBF24;--t-brk:#FB923C;--t-off:#FB7185;
+  --t-ok-tint:rgb(52 211 153/.14);--t-idle-tint:rgb(251 191 36/.14);--t-idle-text:#FBBF24;--t-off-tint:rgb(251 113 133/.14);
+  --t-away-tint:rgb(96 165 250/.14);
+  --grad:linear-gradient(100deg,#68428C,#8C5FB1);
+  --shadow-card:0 1px 2px rgba(0,0,0,.6),0 8px 24px rgba(0,0,0,.5);
+}
+[data-theme="light"]{
+  --t-bg:#fff;--t-surface:#fff;--t-surface-2:#F7F3FB;--t-line:rgb(68 34 104/.12);
+  --t-fg:#1A0833;--t-fg-2:#55486B;--t-fg-3:#7A6E8F;
+  --t-violet:#7B519D;--t-violet-strong:#442268;--t-violet-tint:#F4EDFA;
+  --t-ok:#059669;--t-away:#2F7DE1;--t-idle:#D99A0B;--t-brk:#EA7A1C;--t-off:#E5546B;
+  --t-ok-tint:#E7F6EF;--t-idle-tint:#FFF4DC;--t-idle-text:#8A5A00;--t-off-tint:#FDECEF;
+  --t-away-tint:#E8F1FD;
+  --grad:linear-gradient(100deg,#58317E,#8C5FB1);
+  --shadow-card:0 1px 2px rgba(68,34,104,.06),0 8px 24px rgba(68,34,104,.08);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--t-bg);color:var(--t-fg);font-family:Inter,system-ui,sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
+.display{font-family:Outfit,sans-serif;font-weight:300}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.micro{font-size:11px;text-transform:uppercase;letter-spacing:.18em;color:var(--t-fg-3);font-weight:500}
+.wrap{max-width:900px;margin:0 auto;padding:28px 24px 80px}
+.card{background:var(--t-surface);border:1px solid var(--t-line);border-radius:16px;box-shadow:var(--shadow-card);overflow:hidden}
+.spread{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.muted{color:var(--t-fg-2)}.dim{color:var(--t-fg-3)}
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:6px;border-radius:11px;padding:7px 12px;font-size:13px;font-weight:500;border:1px solid var(--t-line);background:var(--t-surface);color:var(--t-fg);cursor:pointer;transition:.15s;white-space:nowrap}
+.btn:hover{background:var(--t-violet-tint)}
+.btn.sm{padding:5px 10px;font-size:12px;border-radius:9px}
+.btn.primary{background:var(--grad);color:#fff;border:none;box-shadow:0 4px 14px rgba(123,81,157,.3)}
+.btn.primary:hover{filter:brightness(1.05)}
+.btn.danger{color:var(--t-off);border-color:var(--t-off)}
+.btn.danger:hover{background:var(--t-off-tint)}
+.btn.ok{color:#fff;background:var(--t-ok);border:none}
+.btn.ghost{border-color:transparent;background:transparent}
+/* chips */
+.chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:600;border:1px solid var(--t-line);background:var(--t-surface-2);color:var(--t-fg-2)}
+.chip.ok{background:var(--t-ok-tint);color:var(--t-ok);border-color:transparent}
+.chip.idle{background:var(--t-idle-tint);color:var(--t-idle-text);border-color:transparent}
+.chip.off{background:var(--t-off-tint);color:var(--t-off);border-color:transparent}
+.chip.away{background:var(--t-away-tint);color:var(--t-away);border-color:transparent}
+.chip.violet{background:var(--t-violet-tint);color:var(--t-violet-strong);border-color:transparent}
+.dot{width:7px;height:7px;border-radius:999px;display:inline-block}
+.pulse{animation:breathe 2.5s ease-out infinite}
+@keyframes breathe{0%,100%{opacity:1}50%{opacity:.35}}
+/* item row */
+.item{padding:13px 16px}
+.item+.item{border-top:1px solid var(--t-line)}
+.item .title{font-size:14px}
+.item .meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:5px}
+.acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.ret{background:var(--t-off-tint)}
+.note{font-size:12px;color:var(--t-fg-2);margin-top:4px}
+.src{font-size:11px;color:var(--t-fg-3)}
+.tno{display:inline-flex;align-items:center;gap:4px;border-radius:7px;background:var(--t-violet-tint);color:var(--t-violet-strong);padding:1px 7px;font-size:11px;font-weight:600}
+.proj{font-size:11px;color:var(--t-fg-3);margin-left:2px}
+/* header + role switch */
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.seg{display:inline-flex;background:var(--t-surface-2);border:1px solid var(--t-line);border-radius:12px;padding:4px}
+.seg button{border:none;background:transparent;color:var(--t-fg-2);padding:7px 14px;border-radius:9px;font-size:13px;font-weight:500;cursor:pointer}
+.seg button.on{background:var(--grad);color:#fff}
+h1{font-size:30px;margin:0;letter-spacing:-.01em}
+.psub{font-size:13px;color:var(--t-fg-2);margin-top:2px}
+/* STATUS TABS */
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--t-line);padding-bottom:0}
+.tab{position:relative;border:none;background:transparent;cursor:pointer;padding:9px 14px 12px;font-size:13px;font-weight:500;color:var(--t-fg-2);display:inline-flex;align-items:center;gap:7px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab:hover{color:var(--t-fg)}
+.tab.on{color:var(--t-fg)}
+.tab.on[data-c=all]{border-color:var(--t-violet)}
+.tab.on[data-c=notstarted]{border-color:var(--t-fg-3)}
+.tab.on[data-c=inprogress]{border-color:var(--t-away)}
+.tab.on[data-c=intesting]{border-color:var(--t-idle)}
+.tab.on[data-c=returned]{border-color:var(--t-off)}
+.tab.on[data-c=completed]{border-color:var(--t-ok)}
+.cnt{min-width:20px;text-align:center;border-radius:999px;background:var(--t-surface-2);border:1px solid var(--t-line);font-size:11px;font-weight:600;padding:1px 6px;font-variant-numeric:tabular-nums}
+.tab.on .cnt{background:var(--t-violet-tint);color:var(--t-violet-strong);border-color:transparent}
+.empty{padding:48px 20px;text-align:center;color:var(--t-fg-3);font-size:13px}
+.hide{display:none}
+.toggle{position:fixed;top:16px;right:16px;z-index:10}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--t-fg-2);margin:0 0 16px;padding:11px 14px;background:var(--t-surface-2);border-radius:12px;border:1px solid var(--t-line)}
+.flow .step{display:inline-flex;align-items:center;gap:5px;font-weight:500;color:var(--t-fg)}
+.arrow{color:var(--t-fg-3)}
+</style>
+</head>
+<body>
+<button class="btn sm toggle" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='light'?'dark':'light'">◐ Theme</button>
+
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <h1 class="display" id="h1">My Tasks</h1>
+      <div class="psub" id="psub">Your work for today — start, test, hand off.</div>
+    </div>
+    <div class="seg" id="seg">
+      <button data-v="user" class="on" onclick="pickRole('user')">Developer / user</button>
+      <button data-v="qa" onclick="pickRole('qa')">Testing team</button>
+      <button data-v="client" onclick="pickRole('client')">Client · Tickets</button>
+    </div>
+  </div>
+
+  <!-- status tab bar (rebuilt per role) -->
+  <div class="tabs" id="tabs"></div>
+
+  <!-- list -->
+  <div class="card" id="list"></div>
+</div>
+
+<script>
+// ---- status model ----
+const S = {
+  notstarted:{label:'Not started', chip:''},
+  inprogress:{label:'In Progress', chip:'away', dot:'--t-away', live:true},
+  intesting:{label:'In Testing', chip:'idle', dot:'--t-idle'},
+  returned:{label:'Returned', chip:'off', dot:'--t-off'},
+  completed:{label:'Completed', chip:'ok', dot:'--t-ok'},
+};
+// tab sets per role
+const TABS = {
+  user:['all','notstarted','inprogress','intesting','returned','completed'],
+  qa:['all','intesting','inprogress','returned','completed'],       // tester: In Progress = being tested now
+  client:['all','toreview','open','closed'],   // All = every ticket they raised; they only act on "To review"
+};
+const CLIENT_LABELS = { toreview:'To review', open:'Open', closed:'Closed' };
+const QA_LABELS = { intesting:'Pending', inprogress:'Testing now', returned:'Returned', completed:'Completed' };
+
+// ---- sample data ----
+const DATA = {
+  user:[
+    {t:'Build the invoice export endpoint', proj:'Acme Portal', s:'inprogress', time:'01:12:40'},
+    {t:'Login fails on Safari 17', tno:'ACM-118', proj:'Acme Portal', s:'inprogress', tag:'Client-raised'},
+    {t:'Write unit tests for the auth guard', proj:'Acme Portal', s:'notstarted', pr:'Low'},
+    {t:'Refactor the PDF builder', proj:'Beta CRM', s:'notstarted'},
+    {t:'Add CSV column for tax code', proj:'Acme Portal', s:'intesting', src:'with testing team · 1h ago'},
+    {t:'Fix totals rounding on the summary row', proj:'Acme Portal', s:'returned', src:'by Daniel Thomas · 20 min ago',
+       note:'“Totals still off by 1 cent on multi-currency invoices — see INV-4412.”'},
+    {t:'Set up the project skeleton', proj:'Acme Portal', s:'completed'},
+    {t:'Wire the login screen', proj:'Beta CRM', s:'completed'},
+  ],
+  qa:[
+    {t:'Invoice PDF missing the logo', tno:'ACM-112', proj:'Acme Portal', s:'intesting', kind:'client', src:'from Priya (dev) · 25 min ago'},
+    {t:'Slow dashboard query', tno:'INT-55', proj:'Beta CRM', s:'intesting', kind:'internal', src:'from Arun (dev) · 1h ago'},
+    {t:'Build the invoice export endpoint', proj:'Acme Portal', s:'intesting', kind:'task', src:'from Priya · 40 min ago'},
+    {t:'Export respects date filter', tno:'ACM-120', proj:'Acme Portal', s:'inprogress', kind:'client', src:'you · testing 12 min'},
+    {t:'Password reset email wording', tno:'INT-51', proj:'Beta CRM', s:'returned', kind:'internal', src:'sent back to Arun · 2h ago'},
+    {t:'Dark-mode contrast on cards', tno:'ACM-108', proj:'Acme Portal', s:'completed', kind:'client', src:'passed · with client to close'},
+  ],
+  client:[
+    {t:'Invoice PDF missing the logo', tno:'ACM-112', s:'toreview', src:'tested & passed · ready for you to close'},
+    {t:'Report header overlaps on print', tno:'ACM-119', s:'toreview', src:'tested & passed · ready for you to close'},
+    {t:'Login fails on Safari 17', tno:'ACM-118', s:'open', src:'our team is on it'},
+    {t:'Export to Excel', tno:'ACM-121', s:'open', src:'our team is on it'},
+    {t:'Typo on the dashboard', tno:'ACM-101', s:'closed', src:'closed by you · 3 days ago'},
+  ],
+};
+
+const labelOf = t => t==='all'?'All':(role==='qa'?QA_LABELS[t]:role==='client'?CLIENT_LABELS[t]:S[t].label);
+
+let role='user', tab='all';
+
+const CLIENT_CHIP = {
+  toreview:{label:'Completed', chip:'ok', dot:'--t-ok'},
+  open:{label:'Open', chip:'', dot:''},
+  closed:{label:'Closed', chip:'', dot:''},
+};
+function statusChip(s){
+  const d = role==='client' ? CLIENT_CHIP[s] : S[s];
+  if(!d) return '';
+  const dot = d.dot?`<span class="dot ${d.live?'pulse':''}" style="background:var(${d.dot})"></span>`:'';
+  return `<span class="chip ${d.chip}">${dot}${d.label}</span>`;
+}
+
+// buttons depend on role + status
+function actions(it){
+  const s=it.s;
+  if(role==='user'){
+    if(s==='notstarted') return `<button class="btn sm primary">▶ Start</button><button class="btn sm">✓ Mark completed</button>`;
+    if(s==='inprogress') return `<button class="btn sm">⏸ Pause</button><button class="btn sm danger">■ Stop</button><button class="btn sm">✓ Mark completed</button><button class="btn sm primary">⇅ Move to testing</button>`;
+    if(s==='intesting') return `<span class="dim" style="font-size:12px;padding:6px">Waiting on testing team…</span>`;
+    if(s==='returned') return `<button class="btn sm primary">▶ Start</button><button class="btn sm">⇅ Move to testing</button>`;
+    if(s==='completed') return `<button class="btn sm ghost dim">↺ Reopen</button>`;
+  }
+  if(role==='qa'){
+    const canClose = it.kind!=='client'; // tester closes internal items only
+    if(s==='intesting') return `<button class="btn sm">▶ Start testing</button><button class="btn sm danger">↩ Return</button><button class="btn sm ok">✓ Completed</button>${canClose?'<button class="btn sm">✕ Close</button>':''}`;
+    if(s==='inprogress') return `<button class="btn sm">⏸ Pause</button><button class="btn sm danger">↩ Return</button><button class="btn sm ok">✓ Completed</button>`;
+    if(s==='returned') return `<span class="dim" style="font-size:12px;padding:6px">Back with developer…</span>`;
+    if(s==='completed') return it.kind==='client'?`<span class="dim" style="font-size:12px;padding:6px">With client to close…</span>`:`<button class="btn sm ghost dim">✕ Closed</button>`;
+  }
+  if(role==='client'){
+    if(s==='toreview') return `<button class="btn sm danger">↩ Reopen</button><button class="btn sm primary">✕ Close ticket</button>`;
+    if(s==='open') return `<span class="dim" style="font-size:12px;padding:6px">Being worked on…</span>`;
+    if(s==='closed') return `<span class="dim" style="font-size:12px;padding:6px">Closed</span>`;
+  }
+  return '';
+}
+
+function tagChip(it){
+  let c='';
+  if(it.tno) c+=`<span class="tno">◇ ${it.tno}</span> `;
+  return c;
+}
+function extraChips(it){
+  let c='';
+  if(it.pr) c+=`<span class="chip violet">${it.pr}</span>`;
+  if(it.tag) c+=`<span class="chip off">${it.tag}</span>`;
+  if(role==='qa'){ if(it.kind==='internal')c+=`<span class="chip">Internal-raised</span>`; if(it.kind==='task')c+=`<span class="chip">Task</span>`; if(it.kind==='client')c+=`<span class="chip">Client ticket</span>`; }
+  return c;
+}
+
+function render(){
+  // client view: in_testing shows to client as In Progress — already mapped in data (none marked intesting for client)
+  const rows = DATA[role];
+  const counts = {all:rows.length};
+  for(const t of TABS[role]) if(t!=='all') counts[t]=rows.filter(r=>r.s===t).length;
+
+  // map a tab key to the status-colour underline class
+  const colourOf = t => ({toreview:'completed',open:'notstarted',closed:'completed'})[t] || t;
+
+  // tabs
+  document.getElementById('tabs').innerHTML = TABS[role].map(t=>
+    `<button class="tab ${t===tab?'on':''}" data-c="${colourOf(t)}" onclick="pickTab('${t}')">${labelOf(t)}<span class="cnt">${counts[t]||0}</span></button>`
+  ).join('');
+
+  // list
+  const shown = rows.filter(r=>tab==='all'||r.s===tab);
+  const html = shown.length? shown.map(it=>{
+    const live = S[it.s]?.live && it.time;
+    return `<div class="item ${it.s==='returned'?'ret':''}" ${it.s==='returned'?'style="border-left:3px solid var(--t-off)"':''}>
+      <div class="spread">
+        <div style="flex:1;min-width:0">
+          <div class="title">${tagChip(it)}${it.t}<span class="proj">· ${it.proj||''}</span></div>
+          <div class="meta">
+            ${statusChip(it.s)}
+            ${extraChips(it)}
+            ${live?`<span class="mono" style="font-size:12px;color:var(--t-ok)">● ${it.time}</span>`:''}
+            ${it.src?`<span class="src">${it.src}</span>`:''}
+          </div>
+          ${it.note?`<div class="note">${it.note}</div>`:''}
+        </div>
+        <div class="acts">${actions(it)}</div>
+      </div>
+    </div>`;
+  }).join('') : `<div class="empty">Nothing ${tab==='all'?'here':('in '+labelOf(tab)).toLowerCase()} right now.</div>`;
+  document.getElementById('list').innerHTML = html;
+}
+
+function pickRole(v){
+  role=v; tab=TABS[v][0];
+  for(const b of document.querySelectorAll('#seg button')) b.classList.toggle('on', b.dataset.v===v);
+  const h1=document.getElementById('h1'), sub=document.getElementById('psub');
+  if(v==='user'){h1.textContent='My Tasks';sub.textContent='Your work for today — start, test, hand off.';}
+  if(v==='qa'){h1.textContent='My Tasks';sub.textContent='Testing team — everything waiting for you to verify, across projects.';}
+  if(v==='client'){h1.textContent='Tickets';sub.textContent='Review what’s done and close it out.';}
+  render();
+}
+function pickTab(t){ tab=t; render(); }
+render();
+</script>
+</body>
+</html>

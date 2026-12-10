@@ -38,6 +38,7 @@ export default function TicketDetail() {
   const [logging, setLogging] = useState(false)
   const [editing, setEditing] = useState(false)
   const [changing, setChanging] = useState(false)
+  const [returning, setReturning] = useState(false)
   const [confirming, setConfirming] = useState(null)
   const fetchedAt = useRef(Date.now())
   const [, tick] = useState(0)
@@ -91,6 +92,13 @@ export default function TicketDetail() {
   const client = !!d.client
   // Admins manage tickets but don't run their own timer, so the personal timer card is hidden for them.
   const admin = user?.role === 'admin'
+  // Testing team (their employee role is flagged QA) — they pass / return / close tickets.
+  const isQa = !!user?.isQa
+  // Send a ticket back to the developer with a reason (recorded as a comment).
+  const qaReturn = async note => {
+    try { await api(`/tickets/${t.id}/status`, { method: 'POST', body: { status: 'in_progress', note } }); toast.success('Sent back to the developer.'); setReturning(false); load() }
+    catch (e) { toast.error(e.message) }
+  }
   // Clients see only the Details tab (no time logs, comments or history).
   const TABS = client ? [{ v: 'details', label: 'Details' }] : [
     { v: 'details', label: 'Details' },
@@ -118,16 +126,10 @@ export default function TicketDetail() {
                 </div>
                 <h1 className="text-xl font-semibold text-slate-900 mt-1.5 break-words">{t.title}</h1>
               </div>
-              {d.can.status
-                ? <Dropdown className="w-44" value={t.status} onChange={setStatus} options={STATUSES.filter(s => d.can.close || s.v !== 'closed' || t.status === 'closed').map(s => ({ value: s.v, label: s.label }))} />
-                : d.client
-                  ? <div className="flex items-center gap-2 flex-wrap">
-                      <StatusTag status={clientStatus(t.status)} />
-                      {t.status === 'in_testing' && <span className="rounded-md bg-green-100 text-green-700 px-1.5 py-0.5 text-xs font-semibold">Testing</span>}
-                      {d.can.change && <Button variant="ghost" onClick={() => setChanging(true)}>Not working / Request changes</Button>}
-                      {d.can.close && <Button onClick={() => setStatus('closed')}>Close ticket</Button>}
-                    </div>
-                  : <StatusTag status={t.status} />}
+              <div className="flex items-center gap-2 shrink-0">
+                <StatusTag status={client ? clientStatus(t.status) : t.status} />
+                {d.can.edit && <Button variant="ghost" onClick={() => setEditing(true)}><Pencil size={14} className="inline -mt-0.5 mr-1" />Edit</Button>}
+              </div>
             </div>
             <dl className="mt-4 grid sm:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-2.5 text-sm">
               <Field k="Project">{t.project_name}{t.client_name ? <span className="text-slate-500"> · {t.client_name}</span> : null}</Field>
@@ -138,11 +140,11 @@ export default function TicketDetail() {
               {t.completed_at && <Field k="Completed">{fmtDT(t.completed_at)}</Field>}
               {t.closed_at && <Field k="Closed">{fmtDT(t.closed_at)}</Field>}
             </dl>
-            {d.can.edit && (
-              <div className="mt-4 flex gap-2">
-                {d.can.edit && <Button onClick={() => setEditing(true)}><Pencil size={14} className="inline -mt-0.5 mr-1" />Edit</Button>}
-              </div>
-            )}
+
+            {/* Status pipeline — everyone sees the stage; the actions below depend on the role. */}
+            <Pipeline status={t.status} client={client} />
+            <TicketActions d={d} t={t} client={client} admin={admin} isQa={isQa}
+              setStatus={setStatus} setChanging={setChanging} setReturning={setReturning} />
           </Card>
 
           {/* New-work approval */}
@@ -236,6 +238,7 @@ export default function TicketDetail() {
       {editing && <EditTicket d={d} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load() }} />}
       {changing && <ClientChangeDialog t={t} onClose={() => setChanging(false)} onDone={() => { setChanging(false); toast.success('Sent to the team. The ticket is reopened.'); load() }} />}
       {confirming && <ConfirmDialog {...confirming} onClose={() => setConfirming(null)} />}
+      {returning && <QaReturnDialog t={t} onClose={() => setReturning(false)} onSubmit={qaReturn} />}
     </div>
   )
 }
@@ -528,6 +531,91 @@ function StopDialog({ onClose, onStop, session }) {
 
 // Client "not working / request changes": a note (with voice typing) + the voice recording, which
 // reopens the ticket to Open and is stored on it for the team.
+// Status pipeline stepper. Clients see a simplified 3-stage view; the team sees all five.
+function Pipeline({ status, client }) {
+  const steps = client
+    ? [['open', 'In progress'], ['completed', 'Ready for your review'], ['closed', 'Closed']]
+    : STATUSES.map(s => [s.v, s.label])
+  const cur = client ? clientStatus(status) : status
+  let idx = steps.findIndex(s => s[0] === cur); if (idx < 0) idx = 0
+  return (
+    <div className="flex items-center mt-5">
+      {steps.map(([v, label], i) => {
+        const done = i < idx, on = i === idx
+        const ball = done
+          ? { background: 'var(--t-ok)', borderColor: 'var(--t-ok)', color: '#fff' }
+          : on
+            ? { background: 'var(--t-violet)', borderColor: 'var(--t-violet)', color: '#fff', boxShadow: '0 0 0 4px var(--t-violet-tint)' }
+            : { background: 'var(--t-surface)', borderColor: 'var(--t-line)', color: 'var(--t-fg-3)' }
+        return (
+          <div key={v} className={`flex items-center ${i < steps.length - 1 ? 'flex-1' : ''}`}>
+            <div className="flex flex-col items-center gap-1.5 min-w-[78px]">
+              <div className="w-7 h-7 rounded-full grid place-items-center text-xs font-bold border-2" style={ball}>{done ? '✓' : i + 1}</div>
+              <span className={`text-[11px] text-center whitespace-nowrap ${done || on ? 'text-fg' : 'text-fg-3'}`}>{label}</span>
+            </div>
+            {i < steps.length - 1 && <div className="flex-1 h-0.5 -mt-5" style={{ background: i < idx ? 'var(--t-ok)' : 'var(--t-line)' }} />}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// The status actions each role can take. Admins deliberately get none — status moves only
+// as the team and the client act on the ticket.
+function TicketActions({ d, t, client, admin, isQa, setStatus, setChanging, setReturning }) {
+  const st = t.status, can = d.can
+  const qaCanClose = isQa && t.source !== 'client'
+  let btns = null
+  if (client) {
+    btns = <>
+      {can.change && <Button variant="default" onClick={() => setChanging(true)}>Not working — reopen</Button>}
+      {can.close && st !== 'closed' && <Button variant="primary" onClick={() => setStatus('closed')}>Close ticket</Button>}
+    </>
+  } else if (admin) {
+    btns = <span className="text-sm text-fg-3">Status moves as the team and client act on this ticket — admins don't change it here.</span>
+  } else if (isQa) {
+    btns = <>
+      {st === 'in_testing' && <Button variant="danger" onClick={() => setReturning(true)}>↩ Return to developer</Button>}
+      {st === 'in_testing' && <Button variant="success" onClick={() => setStatus('completed')}>✓ Mark passed</Button>}
+      {qaCanClose && st !== 'closed' && st !== 'completed' && <Button variant="default" onClick={() => setStatus('closed')}>Close (internal)</Button>}
+    </>
+  } else {
+    // Developer: mark their own work completed first, then hand it to testing (strict order).
+    btns = <>
+      {can.status && ['open', 'in_progress'].includes(st) && <Button variant="primary" onClick={() => setStatus('dev_completed')}>✓ Mark completed</Button>}
+      {can.status && st === 'dev_completed' && <Button variant="default" onClick={() => setStatus('in_progress')}>↺ Reopen</Button>}
+      {can.status && st === 'dev_completed' && <Button variant="primary" onClick={() => setStatus('in_testing')}>⇅ Move to testing</Button>}
+      {st === 'in_testing' && <span className="text-sm text-fg-3">With the testing team…</span>}
+    </>
+  }
+  if (!btns || (Array.isArray(btns.props?.children) && btns.props.children.every(c => !c))) return null
+  return <div className="mt-5 pt-4 border-t border-line flex flex-wrap gap-2 items-center">{btns}</div>
+}
+
+// Testing team → send a ticket back to the developer with a required reason.
+function QaReturnDialog({ t, onClose, onSubmit }) {
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    if (!note.trim()) { toast.error('Add a reason so the developer knows what to fix.'); return }
+    setBusy(true)
+    try { await onSubmit(note.trim()) } finally { setBusy(false) }
+  }
+  return (
+    <Modal title={`Return ${t.ticket_no} to the developer`} sub="This reopens the ticket and sends it back as In Progress. The reason is added to the comments." onClose={busy ? () => {} : onClose} size="max-w-lg">
+      <div className="p-5 space-y-3">
+        <span className="text-xs font-medium text-fg-2">What still needs fixing?</span>
+        <Textarea rows={4} value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Totals are still off by 1 cent on multi-currency invoices — please re-check the export." />
+        <div className="flex justify-end gap-2">
+          <Button variant="default" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="danger" onClick={submit} disabled={busy}>{busy ? 'Sending…' : 'Send back to developer'}</Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
 function ClientChangeDialog({ t, onClose, onDone }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)

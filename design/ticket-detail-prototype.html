@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ticket detail — improved prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --t-bg:#000;--t-surface:#0D0A12;--t-surface-2:#181220;--t-line:rgb(185 143 215/.16);
+  --t-fg:#F5F0FA;--t-fg-2:#B8AFC7;--t-fg-3:#8F869E;
+  --t-violet:#A077C6;--t-violet-strong:#D1ADE9;--t-violet-tint:rgb(160 119 198/.16);
+  --t-ok:#34D399;--t-away:#60A5FA;--t-idle:#FBBF24;--t-brk:#FB923C;--t-off:#FB7185;
+  --t-ok-tint:rgb(52 211 153/.14);--t-idle-tint:rgb(251 191 36/.14);--t-idle-text:#FBBF24;--t-off-tint:rgb(251 113 133/.14);--t-away-tint:rgb(96 165 250/.14);
+  --grad:linear-gradient(100deg,#68428C,#8C5FB1);--shadow-card:0 1px 2px rgba(0,0,0,.6),0 8px 24px rgba(0,0,0,.5);
+}
+[data-theme="light"]{
+  --t-bg:#fff;--t-surface:#fff;--t-surface-2:#F7F3FB;--t-line:rgb(68 34 104/.12);
+  --t-fg:#1A0833;--t-fg-2:#55486B;--t-fg-3:#7A6E8F;
+  --t-violet:#7B519D;--t-violet-strong:#442268;--t-violet-tint:#F4EDFA;
+  --t-ok:#059669;--t-away:#2F7DE1;--t-idle:#D99A0B;--t-brk:#EA7A1C;--t-off:#E5546B;
+  --t-ok-tint:#E7F6EF;--t-idle-tint:#FFF4DC;--t-idle-text:#8A5A00;--t-off-tint:#FDECEF;--t-away-tint:#E8F1FD;
+  --grad:linear-gradient(100deg,#58317E,#8C5FB1);--shadow-card:0 1px 2px rgba(68,34,104,.06),0 8px 24px rgba(68,34,104,.08);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--t-bg);color:var(--t-fg);font-family:Inter,system-ui,sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
+.display{font-family:Outfit,sans-serif;font-weight:300}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.wrap{max-width:1180px;margin:0 auto;padding:22px 24px 80px}
+.card{background:var(--t-surface);border:1px solid var(--t-line);border-radius:16px;box-shadow:var(--shadow-card)}
+.dim{color:var(--t-fg-3)}.muted{color:var(--t-fg-2)}
+.crumb{display:flex;align-items:center;gap:8px;color:var(--t-fg-3);font-size:13px;margin-bottom:16px}
+.crumb b{color:var(--t-fg)}
+.toggle{position:fixed;top:16px;right:16px;z-index:10}
+.seg{display:inline-flex;background:var(--t-surface-2);border:1px solid var(--t-line);border-radius:12px;padding:4px}
+.seg button{border:none;background:transparent;color:var(--t-fg-2);padding:7px 13px;border-radius:9px;font-size:13px;font-weight:500;cursor:pointer}
+.seg button.on{background:var(--grad);color:#fff}
+.grid{display:grid;grid-template-columns:1fr 320px;gap:20px;align-items:start}
+.btn{display:inline-flex;align-items:center;gap:6px;border-radius:11px;padding:8px 14px;font-size:13px;font-weight:500;border:1px solid var(--t-line);background:var(--t-surface);color:var(--t-fg);cursor:pointer}
+.btn:hover{background:var(--t-violet-tint)}
+.btn.sm{padding:6px 11px;font-size:12px}
+.btn.primary{background:var(--grad);color:#fff;border:none;box-shadow:0 4px 14px rgba(123,81,157,.3)}
+.btn.ok{background:var(--t-ok);color:#fff;border:none}
+.btn.danger{color:var(--t-off);border-color:var(--t-off)}.btn.danger:hover{background:var(--t-off-tint)}
+.btn.ghost{border-color:transparent;background:transparent}
+.chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:600;background:var(--t-surface-2);color:var(--t-fg-2)}
+.chip.type{background:var(--t-violet-tint);color:var(--t-violet-strong)}
+.chip.pr{background:var(--t-idle-tint);color:var(--t-idle-text)}
+.chip.client{background:var(--t-violet-tint);color:var(--t-violet-strong)}
+/* header card */
+.head{padding:22px 24px}
+.hrow{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.tno{font-family:'JetBrains Mono',monospace;font-weight:500;color:var(--t-violet-strong);font-size:15px}
+.title{font-family:Outfit,sans-serif;font-weight:300;font-size:26px;margin:8px 0 18px}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px 24px}
+.meta .k{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--t-fg-3);font-weight:600}
+.meta .v{margin-top:3px;color:var(--t-fg)}
+/* pipeline stepper */
+.pipe{display:flex;align-items:center;gap:0;margin:22px 0 4px}
+.step{display:flex;align-items:center;gap:8px;flex:1}
+.step:last-child{flex:0}
+.node{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:84px}
+.ball{width:26px;height:26px;border-radius:999px;display:grid;place-items:center;font-size:12px;border:2px solid var(--t-line);background:var(--t-surface);color:var(--t-fg-3);font-weight:700}
+.step.done .ball{background:var(--t-ok);border-color:var(--t-ok);color:#fff}
+.step.cur .ball{background:var(--grad);border:none;color:#fff;box-shadow:0 0 0 4px var(--t-violet-tint)}
+.step .lbl{font-size:11px;color:var(--t-fg-3);white-space:nowrap}
+.step.done .lbl,.step.cur .lbl{color:var(--t-fg)}
+.bar{flex:1;height:2px;background:var(--t-line);margin:0 -4px;margin-bottom:18px}
+.bar.done{background:var(--t-ok)}
+/* action bar */
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px;padding-top:18px;border-top:1px solid var(--t-line)}
+.banner{display:flex;gap:10px;align-items:flex-start;border-radius:12px;padding:12px 14px;margin-top:18px;background:var(--t-off-tint);border-left:3px solid var(--t-off)}
+.banner .ttl{font-weight:600;color:var(--t-off);font-size:13px}
+.banner .body{font-size:13px;color:var(--t-fg-2);margin-top:2px}
+/* tabs */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--t-line);padding:0 10px;margin-top:20px}
+.tab{border:none;background:transparent;padding:12px 14px;font-size:13px;font-weight:500;color:var(--t-fg-2);border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer}
+.tab.on{color:var(--t-fg);border-color:var(--t-violet)}
+.body{padding:20px 24px}
+.sect{font-weight:600;margin:0 0 10px}
+ul.issue{margin:0;padding-left:18px;color:var(--t-fg-2);line-height:1.9}
+.side .card{padding:18px 18px}
+.side .card+.card{margin-top:16px}
+.klabel{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--t-fg-3);font-weight:600}
+.person{display:flex;align-items:center;gap:10px;margin-top:12px}
+.av{width:30px;height:30px;border-radius:999px;background:var(--grad);display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700}
+.big{font-family:'JetBrains Mono',monospace;font-weight:300;font-size:22px}
+.timer{display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center}
+.timerbig{font-family:'JetBrains Mono',monospace;font-weight:200;font-size:40px;letter-spacing:-1px}
+.ring{width:132px;height:132px;border-radius:999px;display:grid;place-items:center;background:
+  radial-gradient(closest-side,var(--t-surface) 79%,transparent 80% 100%),
+  conic-gradient(var(--t-ok) 62%, var(--t-surface-2) 0);margin:0 auto}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--t-line);border-radius:999px;padding:5px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.12em}
+.dot{width:8px;height:8px;border-radius:999px;display:inline-block}
+.pulse{animation:breathe 2.5s ease-out infinite}@keyframes breathe{0%,100%{opacity:1}50%{opacity:.35}}
+.hide{display:none}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<button class="btn sm toggle" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='light'?'dark':'light'">◐ Theme</button>
+<div class="wrap">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px">
+    <div class="crumb">Tickets <span>›</span> <b>RAMC-C-1</b></div>
+    <div class="seg" id="seg">
+      <button class="on" data-r="dev" onclick="pick('dev')">Developer</button>
+      <button data-r="qa" onclick="pick('qa')">Testing team</button>
+      <button data-r="client" onclick="pick('client')">Client</button>
+      <button data-r="admin" onclick="pick('admin')">Admin</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- LEFT -->
+    <div>
+      <div class="card">
+        <div class="head">
+          <div class="hrow">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="tno">RAMC-C-1</span>
+                <span class="chip type">New work</span>
+                <span class="chip pr">Medium</span>
+                <span class="chip client">Client-raised</span>
+              </div>
+              <div class="title">NRV Sales web report</div>
+            </div>
+            <button class="btn sm"><span>✎</span> Edit</button>
+          </div>
+
+          <div class="meta">
+            <div><div class="k">Project</div><div class="v">Ramcides · Cropscience</div></div>
+            <div><div class="k">Reported by</div><div class="v">Client · Senthil</div></div>
+            <div><div class="k">Raised</div><div class="v">4 Dec, 4:29 pm · by test</div></div>
+            <div><div class="k">Due</div><div class="v dim">—</div></div>
+          </div>
+
+          <!-- pipeline -->
+          <div class="pipe" id="pipe"></div>
+
+          <!-- returned banner (dev view, when returned) -->
+          <div class="banner" id="banner">
+            <span style="font-size:15px">↩</span>
+            <div><div class="ttl">Sent back by the testing team</div>
+              <div class="body">“Totals still off by 1 cent on multi-currency invoices — please re-check the export.” — Daniel Thomas, 20 min ago</div></div>
+          </div>
+
+          <!-- contextual actions -->
+          <div class="acts" id="acts"></div>
+        </div>
+
+        <!-- tabs -->
+        <div class="tabs">
+          <button class="tab on">Details</button>
+          <button class="tab">Time Logs <span class="dim">1</span></button>
+          <button class="tab">Comments <span class="dim">1</span></button>
+          <button class="tab">History</button>
+        </div>
+        <div class="body">
+          <div class="sect">Issue details</div>
+          <ul class="issue">
+            <li>Create the NRV Sales Report component</li>
+            <li>Retrieve the required data from the dashboard database</li>
+            <li>Design and implement filter functionality</li>
+            <li>Develop Excel export capability</li>
+            <li>Test the report, filters, and Excel export</li>
+          </ul>
+          <div class="sect" style="margin-top:22px">Attachments <span class="dim">(0)</span></div>
+          <div class="dim" style="font-size:13px">No attachments.</div>
+          <div class="sect" style="margin-top:22px">🎙 Voice recordings <span class="dim">(2)</span></div>
+          <div class="dim" style="font-size:13px">The original speech behind the auto-translated details. Internal only — not visible to clients.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="side">
+      <!-- timer (team only) -->
+      <div class="card" id="timercard">
+        <div class="klabel" style="margin-bottom:14px">Your timer</div>
+        <div class="timer">
+          <div class="ring"><div><div class="timerbig">00:42</div><div class="dim" style="font-size:10px;letter-spacing:.14em;text-transform:uppercase">min</div></div></div>
+          <div class="pill"><span class="dot pulse" style="background:var(--t-ok)"></span>Running</div>
+          <div style="display:flex;gap:8px">
+            <button class="btn sm">⏸ Pause</button>
+            <button class="btn sm danger">■ Stop</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span class="klabel">Total time spent</span><span class="big">8 m</span>
+        </div>
+        <div class="person"><span class="av">SS</span>
+          <div style="flex:1"><div style="font-weight:500">S Shakina banu</div><div class="dim" style="font-size:12px">Developer</div></div>
+          <span class="mono muted">8 m</span></div>
+      </div>
+
+      <div class="card">
+        <div class="klabel">Assigned to</div>
+        <div class="person"><span class="av">SS</span>
+          <div style="flex:1"><div style="font-weight:500">S Shakina banu</div><div class="dim" style="font-size:12px">Developer</div></div>
+          <button class="btn sm ghost" style="color:var(--t-violet)">+ Change</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const STEPS = [['open','Open'],['in_progress','In Progress'],['in_testing','In Testing'],['completed','Completed'],['closed','Closed']];
+// current stage + whether this ticket was returned, per role demo
+const VIEW = {
+  dev:    { stage:'in_progress', returned:true, timer:true },
+  qa:     { stage:'in_testing',  returned:false, timer:true },
+  client: { stage:'completed',   returned:false, timer:false },
+  admin:  { stage:'in_testing',  returned:false, timer:true },
+};
+function pipe(stage){
+  const idx = STEPS.findIndex(s=>s[0]===stage);
+  let h='';
+  STEPS.forEach((s,i)=>{
+    const cls = i<idx?'done':i===idx?'cur':'';
+    h += `<div class="step ${cls}"><div class="node"><div class="ball">${i<idx?'✓':i+1}</div><div class="lbl">${s[1]}</div></div>`;
+    if(i<STEPS.length-1) h+=`<div class="bar ${i<idx?'done':''}"></div>`;
+    h+='</div>';
+  });
+  return h;
+}
+function actions(role, stage){
+  if(role==='dev') return `<button class="btn">⏸ Pause</button><button class="btn danger">■ Stop</button><button class="btn">✓ Mark completed</button><button class="btn primary">⇅ Move to testing</button>`;
+  if(role==='qa') return `<button class="btn">▶ Start testing</button><button class="btn danger">↩ Return to developer</button><button class="btn ok">✓ Mark passed</button><button class="btn">✕ Close (internal)</button>`;
+  if(role==='client') return `<button class="btn danger">↩ Reopen</button><button class="btn primary">✕ Close ticket</button>`;
+  if(role==='admin') return `<select class="btn" style="appearance:auto"><option>Open</option><option>In Progress</option><option selected>In Testing</option><option>Completed</option><option>Closed</option></select><button class="btn">+ Reassign</button>`;
+  return '';
+}
+function pick(role){
+  for(const b of document.querySelectorAll('#seg button')) b.classList.toggle('on', b.dataset.r===role);
+  const v = VIEW[role];
+  document.getElementById('pipe').innerHTML = pipe(v.stage);
+  document.getElementById('acts').innerHTML = actions(role, v.stage);
+  document.getElementById('banner').classList.toggle('hide', !v.returned);
+  document.getElementById('timercard').classList.toggle('hide', !v.timer);
+}
+pick('dev');
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer, Mic, MicOff, Sparkles, Ticket, UserX, UserPlus, ChevronLeft, ChevronRight, CircleDot, Loader, FlaskConical, CircleCheck, Lock } from 'lucide-react'
+import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer, Mic, MicOff, Sparkles, Ticket, UserX, UserPlus, ChevronLeft, ChevronRight, CircleDot, Loader, FlaskConical, CircleCheck, Lock, RotateCcw } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
 import { askToStart } from '../lib/startNext.js'
@@ -22,11 +22,19 @@ const CARD_TONE = {
   unassigned: { bar: 'bg-rose-500', chip: 'bg-rose-100 text-rose-600', text: 'text-rose-600' },
   open: { bar: 'bg-sky-500', chip: 'bg-sky-100 text-sky-600', text: 'text-sky-600' },
   in_progress: { bar: 'bg-amber-500', chip: 'bg-amber-100 text-amber-600', text: 'text-amber-600' },
+  dev_completed: { bar: 'bg-sky-500', chip: 'bg-sky-100 text-sky-600', text: 'text-sky-600' },
   in_testing: { bar: 'bg-violet-500', chip: 'bg-violet-100 text-violet-600', text: 'text-violet-600' },
   completed: { bar: 'bg-emerald-500', chip: 'bg-emerald-100 text-emerald-600', text: 'text-emerald-600' },
   closed: { bar: 'bg-slate-400', chip: 'bg-slate-100 text-slate-500', text: 'text-slate-500' },
 }
-const STATUS_ICON = { open: CircleDot, in_progress: Loader, in_testing: FlaskConical, completed: CircleCheck, closed: Lock }
+const STATUS_ICON = { open: CircleDot, in_progress: Loader, dev_completed: CircleCheck, in_testing: FlaskConical, completed: CircleCheck, closed: Lock }
+// Client view: no internal stages. "To review" = completed tickets they can close; "Open" = everything
+// still with our team (open + in progress + in testing, shown as one); "Closed" = history.
+const CLIENT_CARDS = [
+  { v: 'completed', label: 'To review' },
+  { v: 'open', label: 'Open' },
+  { v: 'closed', label: 'Closed' },
+]
 
 export default function Tickets() {
   const nav = useNavigate()
@@ -68,8 +76,10 @@ export default function Tickets() {
   useEffect(() => { const t = setTimeout(load, f.q ? 250 : 0); return () => clearTimeout(t) }, [f])
 
   const project = projects.find(p => String(p.id) === String(f.project_id))
-  const LIST = isClient ? CLIENT_STATUSES : STATUSES
-  const countOf = v => (isClient && v === 'in_progress' ? (data.counts.in_progress || 0) + (data.counts.in_testing || 0) : data.counts[v] ?? 0)
+  const LIST = isClient ? CLIENT_CARDS : STATUSES
+  const countOf = v => (isClient && v === 'open'
+    ? (data.counts.open || 0) + (data.counts.in_progress || 0) + (data.counts.dev_completed || 0) + (data.counts.in_testing || 0)
+    : data.counts[v] ?? 0)
   const sum = data.summary || {}
 
   const claim = async t => {
@@ -90,27 +100,35 @@ export default function Tickets() {
         </div>
       )}
 
-      {/* Top cards: the same on every tab. Each shows its client / internal split (clients see only their own count). */}
-      <div className={`grid grid-cols-2 md:grid-cols-4 gap-3 mb-5 ${isClient ? 'xl:grid-cols-5' : 'xl:grid-cols-7'}`}>
-        <StatCard hero label="All Tickets" icon={Ticket} c={data.cards?.all} split={!isClient} active={!f.status && !f.assigned}
-          onClick={() => setF(s => ({ ...s, status: '', assigned: '', page: 1 }))} />
-        {!isClient && <StatCard label="Unassigned" icon={UserX} c={data.cards?.unassigned} split tone={CARD_TONE.unassigned} active={f.assigned === 'none'}
-          onClick={() => setF(s => ({ ...s, assigned: s.assigned === 'none' ? '' : 'none', status: '', page: 1 }))} />}
-        {LIST.map(x => (
-          <StatCard key={x.v} label={x.label} icon={STATUS_ICON[x.v] || CircleDot} split={!isClient} tone={CARD_TONE[x.v] || CARD_TONE.closed} active={f.status === x.v}
-            c={isClient && x.v === 'in_progress' ? { total: countOf('in_progress') } : isClient ? { total: countOf(x.v) } : data.cards?.[x.v]}
-            onClick={() => setF(s => ({ ...s, status: s.status === x.v ? '' : x.v, assigned: '', page: 1 }))} />
-        ))}
-      </div>
+      {/* Team: Clients / Internal source toggle sits above the status tabs. */}
+      {!isClient && (
+        <div className="flex items-center gap-1 mb-3 p-1 rounded-xl bg-surface-2 w-fit">
+          {[{ v: '', label: 'All' }, { v: 'client', label: 'Clients' }, { v: 'internal', label: 'Internal' }].map(t => (
+            <button key={t.v || 'all'} type="button" onClick={() => set('source', t.v)} aria-pressed={f.source === t.v}
+              className={`px-4 py-1.5 rounded-lg text-sm font-medium transition ${f.source === t.v ? 'bg-surface text-violet-strong shadow-sm' : 'text-fg-2 hover:text-fg'}`}>{t.label}</button>
+          ))}
+        </div>
+      )}
 
-      {/* Filters */}
+      {/* Clients get their own tabs (All / In progress / Ready for review / Closed); the team gets status tabs. */}
+      {isClient ? (
+        <ClientTabs allTotal={data.cards?.all?.total || 0} countOf={countOf} status={f.status}
+          onPick={v => setF(s => ({ ...s, status: s.status === v ? '' : v, page: 1 }))} />
+      ) : (
+        <TeamTabs counts={data.counts || {}} cards={data.cards || {}} summary={data.summary || {}}
+          status={f.status} assigned={f.assigned} source={f.source}
+          onStatus={v => setF(s => ({ ...s, status: s.status === v ? '' : v, assigned: '', page: 1 }))}
+          onUnassigned={() => setF(s => ({ ...s, assigned: s.assigned === 'none' ? '' : 'none', status: '', page: 1 }))} />
+      )}
+
+      {/* Filters (team only — clients use the tabs above) */}
+      {!isClient && (
       <div className="flex flex-wrap items-center gap-2.5 mb-4">
         <Dropdown className="w-56" value={f.project_id} onChange={v => set('project_id', v)} placeholder="All projects"
           options={[{ value: '', label: 'All projects' }, ...projects.map(p => ({ value: p.id, label: p.name }))]} />
         <Dropdown className="w-40" value={f.sort} onChange={v => set('sort', v)}
           options={[{ value: 'desc', label: 'Newest first' }, { value: 'asc', label: 'Oldest first' }]} />
         <Dropdown className="w-40" value={f.type} onChange={v => set('type', v)} placeholder="All types" options={[{ value: '', label: 'All types' }, ...opts(TYPES)]} />
-        <Dropdown className="w-40" value={f.status} onChange={v => set('status', v)} placeholder="All status" options={[{ value: '', label: 'All status' }, ...LIST.map(s => ({ value: s.v, label: s.label }))]} />
         <Dropdown className="w-40" value={f.priority} onChange={v => set('priority', v)} placeholder="All priorities" options={[{ value: '', label: 'All priorities' }, ...opts(PRIORITIES)]} />
         <Dropdown className="w-40" value={f.due || ''} onChange={v => set('due', v)} placeholder="Any due date"
           options={[{ value: '', label: 'Any due date' }, { value: 'overdue', label: 'Overdue' }, { value: 'nodue', label: 'No due date' }]} />
@@ -119,28 +137,25 @@ export default function Tickets() {
           <span className="text-slate-400 text-sm">–</span>
           <DatePicker className="w-40" value={f.to || ''} min={f.from || undefined} onChange={v => set('to', v || '')} placeholder="To" />
         </div>
-        <label className="relative">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input value={f.q} onChange={e => set('q', e.target.value)} placeholder="Ticket no or title" aria-label="Search tickets"
-            className="w-52 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-indigo-200" />
-        </label>
       </div>
-
-      {/* Tabs: All / Clients / Internal — they filter the list only. */}
-      {!isClient && (
-        <div className="flex items-center gap-1 mb-3 p-1 rounded-xl bg-slate-100 w-fit">
-          {[{ v: '', label: 'All' }, { v: 'client', label: 'Clients' }, { v: 'internal', label: 'Internal' }].map(t => (
-            <button key={t.v || 'all'} type="button" onClick={() => set('source', t.v)} aria-pressed={f.source === t.v}
-              className={`px-4 py-1.5 rounded-lg text-sm font-medium transition ${f.source === t.v ? 'bg-surface text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>{t.label}</button>
-          ))}
-        </div>
       )}
 
-      {loading && !data.tickets.length ? <Card className="p-8 text-center text-slate-400">Loading…</Card> : (
+      {loading && !data.tickets.length ? <Card className="p-8 text-center text-slate-400">Loading…</Card>
+        : isClient ? (
+        <Card className="p-0 overflow-hidden">
+          {!data.tickets.length ? <div className="p-10 text-center text-slate-500">No tickets here yet.</div> : (
+            <div className="divide-y divide-line">
+              {data.tickets.map(t => <ClientTicketRow key={t.id} t={t} nav={nav} onChanged={load} />)}
+            </div>
+          )}
+          <Pager page={data.page || 1} pages={data.pages || 1} limit={Number(f.limit) || 25} matched={data.matched || 0}
+            onPage={n => set('page', n)} onLimit={n => setF(s => ({ ...s, limit: n, page: 1 }))} />
+        </Card>
+      ) : (
         <Card className="p-0 overflow-hidden">
           {!data.tickets.length ? <div className="p-10 text-center text-slate-500">No tickets match these filters.</div> : (
             <div ref={listBox} className={`max-h-[calc(100vh-300px)] min-h-[240px] overflow-auto [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-surface-2 transition-opacity ${loading ? 'opacity-60' : ''}`}>
-            <Table head={isClient ? ['Ticket', 'Title', 'Project', 'Status', 'Raised'] : ['Ticket', 'Title', 'Project', 'Assigned To', 'Type', 'Priority', 'Status', 'Time', 'Raised']}>
+            <Table head={['Ticket', 'Title', 'Project', 'Assigned To', 'Type', 'Priority', 'Status', 'Time', 'Raised']}>
               {data.tickets.map(t => (
                 <tr key={t.id} onClick={() => nav(`/tickets/${t.id}`)} className={`cursor-pointer ${dueInfo(t)?.overdue ? 'bg-red-50/60 hover:bg-red-50 shadow-[inset_3px_0_0_#ef4444]' : 'hover:bg-slate-50'}`}>
                   <td className="font-semibold text-indigo-600 whitespace-nowrap">{t.ticket_no}{!isClient && t.source === 'client' && <span className="ml-1.5 rounded-md bg-violet-tint text-violet-strong px-1.5 py-0.5 text-[11px] font-semibold">Client</span>}</td>
@@ -165,7 +180,7 @@ export default function Tickets() {
                   )}
                   {!isClient && <td><TypeTag type={t.type} /></td>}
                   {!isClient && <td><PriorityTag priority={t.priority} /></td>}
-                  <td><span className="inline-flex items-center gap-1.5"><StatusTag status={isClient ? clientStatus(t.status) : t.status} />{!isClient && t.running_timers > 0 && <span className="inline-flex items-center gap-1 text-xs text-green-700"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />Timer on</span>}</span></td>
+                  <td><span className="inline-flex items-center gap-1.5"><StatusTag status={isClient ? (['completed', 'closed'].includes(t.status) ? t.status : 'open') : t.status} />{!isClient && t.running_timers > 0 && <span className="inline-flex items-center gap-1 text-xs text-green-700"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />Timer on</span>}</span></td>
                   {!isClient && <td className="tabular-nums text-slate-600 whitespace-nowrap">{t.seconds ? dur(t.seconds) : '—'}</td>}
                   <td className="text-slate-600 whitespace-nowrap">{fmtDT(t.created_at)}</td>
                 </tr>
@@ -181,8 +196,130 @@ export default function Tickets() {
       {assigning && <AssignTicket t={assigning} employees={employees} projects={projects} onClose={() => setAssigning(null)} onSaved={() => { setAssigning(null); load() }} />}
       {claiming && <ConfirmDialog title={`Assign ${claiming.ticket_no} to yourself?`} message={`“${claiming.title}” on ${claiming.project_name} will be assigned to you, and you can start working on it.`}
         confirmLabel="Yes, assign to me" tone="warn" onConfirm={() => claim(claiming)} onClose={() => setClaiming(null)} />}
-      {raising && <RaiseTicket client={isClient} projects={projects} defaultProject={f.project_id} onClose={() => setRaising(false)} onSaved={t => { setRaising(false); toast.success(`Ticket ${t.ticket_no} raised.`); if (t.forMe) { askToStart({ kind: 'ticket', id: t.id }); nav('/work-allotment') } else if (manager || isClient) nav(`/tickets/${t.id}`); else load() }} />}
+      {raising && <RaiseTicket client={isClient} projects={projects} defaultProject={f.project_id} onClose={() => setRaising(false)} onSaved={t => { setRaising(false); toast.success(`Ticket ${t.ticket_no} raised.`); if (t.forMe) { askToStart({ kind: 'ticket', id: t.id }); nav('/my-tasks') } else if (manager || isClient) nav(`/tickets/${t.id}`); else load() }} />}
     </div>
+  )
+}
+
+// Underline colour per status, shared by the team status tabs.
+const TAB_LINE = { open: 'border-sky-500', in_progress: 'border-amber-500', dev_completed: 'border-sky-500', in_testing: 'border-violet', completed: 'border-emerald-500', closed: 'border-slate-400' }
+
+// Team / admin status tabs: All · Open · In Progress · In Testing · Completed · Closed · Unassigned.
+function TeamTabs({ counts, cards, summary, status, assigned, source, onStatus, onUnassigned }) {
+  const srcTotal = source === 'client' ? summary.client : source === 'internal' ? summary.internal : summary.total
+  const un = cards?.unassigned || {}
+  const unTotal = source === 'client' ? un.client : source === 'internal' ? un.internal : un.total
+  const tabs = [
+    { key: 'all', label: 'All', n: srcTotal || 0, line: 'border-violet', on: !status && assigned !== 'none', go: () => onStatus('') },
+    ...STATUSES.map(s => ({ key: s.v, label: s.label, n: counts[s.v] || 0, line: TAB_LINE[s.v] || 'border-slate-400', on: status === s.v && assigned !== 'none', go: () => onStatus(s.v) })),
+    { key: 'unassigned', label: 'Unassigned', n: unTotal || 0, line: 'border-rose-500', on: assigned === 'none', go: onUnassigned },
+  ]
+  return (
+    <div className="flex flex-wrap gap-1 mb-4 border-b border-line">
+      {tabs.map(t => (
+        <button key={t.key} type="button" onClick={t.go} aria-pressed={t.on}
+          className={`relative -mb-px px-3.5 py-2.5 text-sm font-medium inline-flex items-center gap-2 border-b-2 transition-colors ${t.on ? `${t.line} text-fg` : 'border-transparent text-fg-2 hover:text-fg'}`}>
+          {t.label}
+          <span className={`min-w-[20px] text-center rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${t.on ? 'bg-violet-tint text-violet-strong' : 'bg-surface-2 text-fg-2 border border-line'}`}>{t.n}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// Client status tabs: All / To review / Open / Closed, each with a count (the prototype layout).
+function ClientTabs({ allTotal, countOf, status, onPick }) {
+  const tabs = [
+    { v: '', label: 'All tickets', n: allTotal, line: 'border-violet' },
+    { v: 'open', label: 'In progress', n: countOf('open'), line: 'border-sky-500' },
+    { v: 'completed', label: 'Ready for your review', n: countOf('completed'), line: 'border-emerald-500' },
+    { v: 'closed', label: 'Closed', n: countOf('closed'), line: 'border-slate-400' },
+  ]
+  const active = status || ''
+  return (
+    <div className="flex flex-wrap gap-1 mb-5 border-b border-line">
+      {tabs.map(t => {
+        const on = active === t.v
+        return (
+          <button key={t.v || 'all'} type="button" onClick={() => onPick(t.v)} aria-pressed={on}
+            className={`relative -mb-px px-4 py-2.5 text-sm font-medium inline-flex items-center gap-2 border-b-2 transition-colors ${on ? `${t.line} text-fg` : 'border-transparent text-fg-2 hover:text-fg'}`}>
+            {t.label}
+            <span className={`min-w-[20px] text-center rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${on ? 'bg-violet-tint text-violet-strong' : 'bg-surface-2 text-fg-2 border border-line'}`}>{t.n}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// One ticket row in the client list: ticket no, title, status chip, and the one action they can take.
+function ClientTicketRow({ t, nav, onChanged }) {
+  const [busy, setBusy] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const [reopening, setReopening] = useState(false)
+  const done = t.status === 'completed'
+  const closed = t.status === 'closed'
+  const label = done ? 'Completed' : closed ? 'Closed' : 'Open'
+  const chip = done ? 'bg-emerald-50 text-emerald-600' : 'bg-surface-2 text-fg-2'
+  const note = done ? 'Done — ready for you to review and close'
+    : closed ? 'Closed' : 'Our team is working on this'
+  const close = async () => {
+    setBusy(true)
+    try { await api(`/tickets/${t.id}/status`, { method: 'POST', body: { status: 'closed' } }); toast.success(`${t.ticket_no} closed.`); setClosing(false); onChanged() }
+    catch (e) { toast.error(e.message) } finally { setBusy(false) }
+  }
+  return (
+    <div className="flex items-center gap-3 px-4 py-3.5 hover:bg-surface-2/60">
+      <div className="flex-1 min-w-0 cursor-pointer" onClick={() => nav(`/tickets/${t.id}`)}>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="inline-flex items-center gap-1 rounded-md bg-violet-tint text-violet-strong px-1.5 py-0.5 text-[11px] font-semibold"><Ticket size={11} />{t.ticket_no}</span>
+          <span className="text-sm font-medium text-fg truncate">{t.title}</span>
+          <span className="text-[11px] text-fg-3">· {t.project_name}</span>
+        </div>
+        <div className="flex items-center gap-2 mt-1 flex-wrap">
+          <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${chip}`}>
+            <span className="w-1.5 h-1.5 rounded-full" style={{ background: done ? 'var(--t-ok)' : 'var(--t-fg-3)' }} />{label}</span>
+          <span className="text-[11px] text-fg-3">{note}</span>
+          <span className="text-[11px] text-fg-3">· Raised {fmtDT(t.created_at)}</span>
+          {t.type && TYPES[t.type] && <span className="text-[11px] text-fg-3">· {TYPES[t.type].label}</span>}
+        </div>
+      </div>
+      <div className="shrink-0">
+        {done ? (
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setReopening(true)} disabled={busy}><RotateCcw size={13} className="mr-1" />Reopen</Button>
+            <Button size="sm" variant="primary" onClick={() => setClosing(true)} disabled={busy}><X size={13} className="mr-1" />Close ticket</Button>
+          </div>
+        ) : <span className="text-xs text-fg-3">{closed ? 'Closed' : 'Being worked on…'}</span>}
+      </div>
+      {closing && <ConfirmDialog title={`Close ${t.ticket_no}?`} message={`“${t.title}” will be marked closed. You can reopen it later if something’s still wrong.`}
+        confirmLabel="Close ticket" tone="warn" onConfirm={close} onClose={() => setClosing(false)} />}
+      {reopening && <ReopenDialog t={t} onClose={() => setReopening(false)} onDone={() => { setReopening(false); toast.success(`${t.ticket_no} reopened.`); onChanged() }} />}
+    </div>
+  )
+}
+
+// Client reopens a completed ticket: capture why (reopens it to Open for the team, via client-change).
+function ReopenDialog({ t, onClose, onDone }) {
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    if (!note.trim()) { toast.error('Tell the team what still needs work.'); return }
+    const fd = new FormData(); fd.append('note', note.trim())
+    setBusy(true)
+    try { await sendForm(`/tickets/${t.id}/client-change`, fd); onDone() }
+    catch (e) { setBusy(false); toast.error(e.message) }
+  }
+  return (
+    <Modal title={`Reopen ${t.ticket_no}`} sub="Tell the team what isn’t working. This reopens the ticket." onClose={busy ? () => {} : onClose} size="max-w-lg">
+      <div className="p-5 space-y-3">
+        <Textarea value={note} onChange={e => setNote(e.target.value)} rows={4} placeholder="What still needs work?" autoFocus />
+        <div className="flex justify-end gap-2 pt-1">
+          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="primary" onClick={submit} disabled={busy}>{busy ? 'Reopening…' : 'Reopen ticket'}</Button>
+        </div>
+      </div>
+    </Modal>
   )
 }
 

@@ -18,6 +18,7 @@ import Attendance from './pages/Attendance.jsx'
 import LeavePermission from './pages/LeavePermission.jsx'
 import Reimbursements from './pages/Reimbursements.jsx'
 import WorkAllotment from './pages/WorkAllotment.jsx'
+import TestingQueue from './pages/TestingQueue.jsx'
 import Eod from './pages/Eod.jsx'
 import AllotWork from './pages/AllotWork.jsx'
 import Tickets from './pages/Tickets.jsx'
@@ -88,7 +89,10 @@ export default function App() {
           {user.role !== 'client' && <Route path="/leave" element={<LeavePermission />} />}
           <Route path="/tickets" element={<Tickets />} />
           <Route path="/tickets/:id" element={<TicketDetail />} />
-          {user.role !== 'client' && <Route path="/work-allotment" element={<WorkAllotment />} />}
+          {user.role !== 'client' && <Route path="/my-tasks" element={<WorkAllotment />} />}
+          {/* Old path kept so existing links/bookmarks still work. */}
+          {user.role !== 'client' && <Route path="/work-allotment" element={<Navigate to="/my-tasks" replace />} />}
+          {user.isQa && <Route path="/testing-queue" element={<TestingQueue />} />}
           {user.role !== 'client' && <Route path="/eod" element={<Eod />} />}
           {user.role !== 'client' && <Route path="/allot-work" element={<AllotWork />} />}
           {user.role !== 'client' && <Route path="/reimbursements" element={<Reimbursements />} />}

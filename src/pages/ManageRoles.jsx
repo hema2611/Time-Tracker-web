@@ -126,6 +126,8 @@ const SPECIALS = [
     desc: 'Add or change leave types and how many days each person gets per year.' },
   { id: 'work_allotment', module: 'work_allotment', acts: ['create', 'edit'], label: 'Work allotment',
     desc: "Allot work to others and see or change everyone's allotted work." },
+  { id: 'tickets_for_others', module: 'tickets_for_others', acts: ['create'], label: 'Raise tickets for others',
+    desc: 'Assign a new ticket to someone else. Without it, a ticket they raise is assigned to themselves.' },
 ]
 
 function UserExtraAccess({ person, perms, setPerms, fromRole }) {

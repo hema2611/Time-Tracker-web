@@ -5,12 +5,12 @@ import { askToStart, takeStart } from '../lib/startNext.js'
 import {
   Plus, Pencil, Trash2, X, Copy, Building2, Briefcase,
   ListChecks, Play, Pause, Square, Timer, Ticket, ClipboardCheck, Send,
-  CheckCircle2, Circle, AlertTriangle, Clock, ChevronDown, ChevronUp, Sparkles,
+  CheckCircle2, Circle, AlertTriangle, Clock, ChevronDown, ChevronUp, Sparkles, RotateCcw,
 } from 'lucide-react'
 import { api, fmtDate, toDate } from '../lib/api.js'
 import { dur, clock, StatusTag } from '../lib/tickets.jsx'
 import { toast } from '../lib/toast.js'
-import { Card, Button, PageHeader, Input, Modal, ConfirmDialog, Dropdown, MultiSelect, Avatar, DatePicker } from '../components/ui.jsx'
+import { Card, Button, PageHeader, Input, Textarea, Modal, ConfirmDialog, Dropdown, MultiSelect, Avatar, DatePicker } from '../components/ui.jsx'
 import { EodForm } from '../components/EodForm.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
 import AllotWorkForm from '../components/AllotWorkForm.jsx'
@@ -175,10 +175,81 @@ export function AdminView({ user }) {
   )
 }
 
+// ---- Task status (the testing pipeline) — chip + tab config ----
+const TASK_STATUS = {
+  not_started: { label: 'Not started', color: 'var(--t-fg-3)' },
+  in_progress: { label: 'In Progress', color: 'var(--t-idle)' },
+  dev_completed: { label: 'Dev Completed', color: 'var(--t-away)' },
+  in_testing: { label: 'In Testing', color: 'var(--t-violet)' },
+  returned: { label: 'Returned', color: 'var(--t-off)' },
+  completed: { label: 'Completed', color: 'var(--t-ok)' },
+  closed: { label: 'Closed', color: 'var(--t-fg-3)' },
+}
+function TaskStatusChip({ status }) {
+  const c = TASK_STATUS[status] || TASK_STATUS.not_started
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold bg-surface-2" style={{ color: c.color }}>
+      <span className="w-1.5 h-1.5 rounded-full" style={{ background: c.color }} />{c.label}
+    </span>
+  )
+}
+const TASK_TABS = [
+  { v: '', label: 'All', line: 'border-violet' },
+  { v: 'not_started', label: 'Not started', line: 'border-slate-400' },
+  { v: 'in_progress', label: 'In Progress', line: 'border-amber-500' },
+  { v: 'dev_completed', label: 'Dev Completed', line: 'border-sky-500' },
+  { v: 'in_testing', label: 'In Testing', line: 'border-violet' },
+  { v: 'returned', label: 'Returned', line: 'border-rose-500' },
+  { v: 'completed', label: 'Completed', line: 'border-emerald-500' },
+]
+// Tickets use their own vocabulary; map it onto the task-status tabs so both filter together.
+const TICKET_TAB_KEY = { open: 'not_started', in_progress: 'in_progress', dev_completed: 'dev_completed', in_testing: 'in_testing', completed: 'completed', closed: 'completed' }
+// Time scope: which days' work to show. Overdue is its own filter (carried-over, past-due work).
+const SCOPES = [
+  { v: 'today', label: 'Today' },
+  { v: 'week', label: 'This week' },
+  { v: 'month', label: 'This month' },
+  { v: 'custom', label: 'Custom' },
+  { v: 'overdue', label: 'Overdue' },
+]
+const SCOPE_EMPTY = { today: 'assigned to you today.', week: 'for this week.', month: 'for this month.', custom: 'in this range.', all: 'yet.', overdue: 'overdue — nicely done.' }
+const matchWork = (w, tab) => !tab || w.status === tab
+const matchTicket = (t, tab) => !tab || TICKET_TAB_KEY[t.status] === tab
+const projVisible = (proj, tab) => !tab
+  || (proj.works || []).some(w => matchWork(w, tab))
+  || (proj.overdue_items || []).some(it => it.works.some(w => matchWork(w, tab)))
+  || (proj.tickets || []).some(t => matchTicket(t, tab))
+
+// Testing team → return a task to the developer with a required reason.
+function TaskReturnDialog({ task, onClose, onSubmit }) {
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    if (!note.trim()) { toast.error('Add a reason so the developer knows what to fix.'); return }
+    setBusy(true)
+    try { await onSubmit(note.trim()) } finally { setBusy(false) }
+  }
+  return (
+    <Modal title="Return this task to the developer" sub="This sends it back as In Progress. The reason is saved on the task." onClose={busy ? () => {} : onClose} size="max-w-lg">
+      <div className="p-5 space-y-3">
+        <div className="text-sm text-fg-2">"{task.text}"</div>
+        <Textarea rows={4} value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Totals are still off on multi-currency rows — please re-check." />
+        <div className="flex justify-end gap-2">
+          <Button variant="default" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="danger" onClick={submit} disabled={busy}>{busy ? 'Sending…' : 'Send back'}</Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
 // ============================================================
 // MY TASKS VIEW (non-admin)
 // ============================================================
 function MyTasksView({ user }) {
+  const [tab, setTab] = useState('')
+  const [scope, setScope] = useState('today')
+  const [range, setRange] = useState({ from: '', to: '' }) // for the custom scope
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [selfOpen, setSelfOpen] = useState(false)
@@ -188,12 +259,15 @@ function MyTasksView({ user }) {
 
   const load = () => {
     setLoading(true)
-    return api('/work-allotments/my-tasks')
+    const q = new URLSearchParams({ scope })
+    if (scope === 'custom') { if (range.from) q.set('from', range.from); if (range.to) q.set('to', range.to) }
+    return api(`/work-allotments/my-tasks?${q}`)
       .then(d => { setData(d); setFetchedAt(Date.now()) })
       .catch(e => toast.error(e.message))
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load() }, [])
+  // Custom range only refetches once both ends are set.
+  useEffect(() => { if (scope !== 'custom' || (range.from && range.to)) load() }, [scope, range.from, range.to])
 
   const anyRunning = data?.projects?.some(p => p.works.some(w => w.timer?.state === 'running'))
     || data?.projects?.some(p => p.tickets?.some(t => t.timer_state === 'running'))
@@ -205,58 +279,116 @@ function MyTasksView({ user }) {
     return () => clearInterval(t)
   }, [anyRunning])
 
-  // Merge today's projects + overdue into a single list grouped by project_id
+  // Group by project. The Overdue scope shows the carried-over list; every other scope shows its dated items.
+  const dataScope = data?.scope || 'today'
+  const slim = dataScope !== 'today' // non-today scopes render as slim lists (project is just a label)
   const projectGroups = useMemo(() => {
     if (!data) return []
     const map = new Map()
-    for (const proj of data.projects || []) {
-      map.set(proj.project_id, { ...proj, overdue_items: [] })
-    }
-    for (const item of data.overdue || []) {
-      if (!map.has(item.project_id)) {
-        map.set(item.project_id, {
-          project_id: item.project_id, project_name: item.project_name, client_name: item.client_name,
-          project_seconds: item.project_seconds || 0, works: [], tickets: [], allotment_id: null, item_id: null, overdue_items: [],
-        })
+    if (dataScope === 'overdue') {
+      for (const item of data.overdue || []) {
+        if (!map.has(item.project_id)) {
+          map.set(item.project_id, {
+            project_id: item.project_id, project_name: item.project_name, client_name: item.client_name,
+            project_seconds: item.project_seconds || 0, works: [], tickets: [], allotment_id: null, item_id: null, overdue_items: [],
+          })
+        }
+        map.get(item.project_id).overdue_items.push(item)
       }
-      map.get(item.project_id).overdue_items.push(item)
+    } else {
+      for (const proj of data.projects || []) map.set(proj.project_id, { ...proj, overdue_items: [] })
     }
     return [...map.values()]
-  }, [data])
+  }, [data, dataScope])
 
+  // Status-tab counts across everything shown (tasks + carried-over + tickets).
+  const counts = useMemo(() => {
+    const c = { '': 0, not_started: 0, in_progress: 0, dev_completed: 0, in_testing: 0, returned: 0, completed: 0 }
+    const addWork = w => { c['']++; if (c[w.status] != null) c[w.status]++ }
+    const addTicket = t => { c['']++; const k = TICKET_TAB_KEY[t.status]; if (c[k] != null) c[k]++ }
+    for (const p of projectGroups) {
+      (p.works || []).forEach(addWork)
+      ;(p.overdue_items || []).forEach(it => it.works.forEach(addWork))
+      ;(p.tickets || []).forEach(addTicket)
+    }
+    ;(data?.orphan_tickets || []).forEach(addTicket)
+    return c
+  }, [projectGroups, data])
+
+  const visibleGroups = projectGroups.filter(p => projVisible(p, tab))
+  const visibleOrphans = (data?.orphan_tickets || []).filter(t => matchTicket(t, tab))
   const hasWork = projectGroups.length > 0 || data?.orphan_tickets?.length > 0
+  const hasVisible = visibleGroups.length > 0 || visibleOrphans.length > 0
 
   return (
     <div>
-      <PageHeader title="My Tasks" sub="Your work for today — start tasks, log time, mark done."
-        actions={data?.can_self_allot !== false && (
-          <Button variant="primary" onClick={() => setSelfOpen(true)}><Plus size={16} className="inline -mt-0.5 mr-1" />Assign work</Button>
-        )} />
+      <PageHeader title="My Tasks" sub="Your work — start, test, hand off."
+        actions={<Button variant="primary" onClick={() => setSelfOpen(true)}><Plus size={16} className="inline -mt-0.5 mr-1" />Assign work</Button>} />
+
+      {/* Time scope — which days' work to show; Overdue is its own filter. */}
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <div className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-surface-2">
+          {SCOPES.map(s => {
+            const on = scope === s.v
+            return (
+              <button key={s.v} type="button" onClick={() => setScope(s.v)} aria-pressed={on}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium inline-flex items-center gap-1.5 transition-colors ${on ? 'bg-surface text-violet-strong shadow-sm' : 'text-fg-2 hover:text-fg'}`}>
+                {s.label}
+                {s.v === 'overdue' && (data?.overdue_count ?? 0) > 0 && (
+                  <span className="min-w-[18px] text-center rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums bg-rose-100 text-rose-600">{data.overdue_count}</span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+        {scope === 'custom' && (
+          <div className="inline-flex items-center gap-2 text-sm">
+            <input type="date" value={range.from} max={range.to || undefined} onChange={e => setRange(r => ({ ...r, from: e.target.value }))}
+              className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-fg" />
+            <span className="text-fg-3">to</span>
+            <input type="date" value={range.to} min={range.from || undefined} onChange={e => setRange(r => ({ ...r, to: e.target.value }))}
+              className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-fg" />
+          </div>
+        )}
+      </div>
+
+      {/* Status tabs — filter tasks and tickets by where they are in the pipeline. */}
+      {!loading && hasWork && (
+        <div className="flex flex-wrap gap-1 mb-4 border-b border-line">
+          {TASK_TABS.map(t => {
+            const on = tab === t.v
+            return (
+              <button key={t.v || 'all'} type="button" onClick={() => setTab(t.v)} aria-pressed={on}
+                className={`relative -mb-px px-3.5 py-2.5 text-sm font-medium inline-flex items-center gap-2 border-b-2 transition-colors ${on ? `${t.line} text-fg` : 'border-transparent text-fg-2 hover:text-fg'}`}>
+                {t.label}
+                <span className={`min-w-[20px] text-center rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${on ? 'bg-violet-tint text-violet-strong' : 'bg-surface-2 text-fg-2 border border-line'}`}>{counts[t.v] || 0}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       {loading ? <Card className="p-8 text-center text-slate-400">Loading…</Card>
         : !hasWork ? (
           <Card className="p-10 text-center">
             <Briefcase size={28} className="mx-auto text-slate-400 mb-2" />
-            <p className="text-slate-500">No work assigned to you today.</p>
-            <p className="text-sm text-slate-400 mt-1">Working on something? Assign yourself work using the button above.</p>
+            <p className="text-slate-500">No work {SCOPE_EMPTY[dataScope] || 'here.'}</p>
+            {dataScope === 'today' && <p className="text-sm text-slate-400 mt-1">Working on something? Assign yourself work using the button above.</p>}
+          </Card>
+        ) : !hasVisible ? (
+          <Card className="p-10 text-center">
+            <ListChecks size={26} className="mx-auto text-slate-400 mb-2" />
+            <p className="text-slate-500">Nothing {tab ? `in ${(TASK_TABS.find(t => t.v === tab)?.label || '').toLowerCase()}` : 'here'} right now.</p>
           </Card>
         ) : (
           <div className="space-y-4">
-            {projectGroups.map(proj => (
-              <ProjectCard key={proj.project_id} proj={proj} fetchedAt={fetchedAt} onChanged={load}
+            {visibleGroups.map(proj => (
+              <ProjectCard key={proj.project_id} proj={proj} tab={tab} slim={slim} fetchedAt={fetchedAt} onChanged={load}
                 onEditWorks={proj.item_id && proj.is_today ? () => setEditWorksFor({ aid: proj.allotment_id, pid: proj.project_id, item_id: proj.item_id, project_name: proj.project_name, works: proj.works.filter(w => w.self_added) }) : null} />
             ))}
 
-            {data.orphan_tickets?.length > 0 && (
-              <Card className="p-0 overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200 flex items-center gap-2">
-                  <Ticket size={16} className="text-violet" />
-                  <span className="font-semibold text-slate-800">Other Tickets Assigned to You</span>
-                </div>
-                <div className="divide-y divide-slate-200">
-                  {data.orphan_tickets.map(t => <TicketRow key={t.id} ticket={t} fetchedAt={fetchedAt} onChanged={load} />)}
-                </div>
-              </Card>
+            {visibleOrphans.length > 0 && (
+              <OrphanTicketsCard tickets={visibleOrphans} fetchedAt={fetchedAt} onChanged={load} />
             )}
           </div>
         )}
@@ -267,38 +399,82 @@ function MyTasksView({ user }) {
   )
 }
 
+// ---- Other Tickets Assigned to You — collapsible, collapsed by default ----
+function OrphanTicketsCard({ tickets, fetchedAt, onChanged }) {
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <Card className="p-0 overflow-hidden">
+      <div className="px-4 py-3 border-b border-line flex items-center gap-2 cursor-pointer select-none" onClick={() => setExpanded(e => !e)}>
+        <Ticket size={16} className="text-violet" />
+        <span className="font-semibold text-fg">Other Tickets Assigned to You</span>
+        <span className="shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums bg-violet-tint text-violet-strong border border-violet/30">
+          {tickets.length} {tickets.length === 1 ? 'ticket' : 'tickets'}
+        </span>
+        <span className="flex-1" />
+        {expanded ? <ChevronUp size={16} className="text-slate-400" /> : <ChevronDown size={16} className="text-slate-400" />}
+      </div>
+      {expanded && (
+        <div className="divide-y divide-line">
+          {tickets.map(t => <TicketRow key={t.id} ticket={t} fetchedAt={fetchedAt} onChanged={onChanged} />)}
+        </div>
+      )}
+    </Card>
+  )
+}
+
 // ---- Project Card — groups today's tasks + overdue by date ----
-function ProjectCard({ proj, fetchedAt, onChanged, onEditWorks }) {
-  const [expanded, setExpanded] = useState(true)
+function ProjectCard({ proj, tab, slim = false, fetchedAt, onChanged, onEditWorks }) {
+  const [expanded, setExpanded] = useState(false)
   const [eodOpen, setEodOpen] = useState(false)
-  const hasToday = proj.works?.length > 0
-  const hasOverdue = proj.overdue_items?.length > 0
+  // Apply the active status tab to this project's tasks, carried-over tasks and tickets.
+  const works = (proj.works || []).filter(w => matchWork(w, tab))
+  const overdueItems = (proj.overdue_items || [])
+    .map(it => ({ ...it, works: it.works.filter(w => matchWork(w, tab)) }))
+    .filter(it => it.works.length)
+  const tickets = (proj.tickets || []).filter(t => matchTicket(t, tab))
+  const hasToday = works.length > 0
+  const hasOverdue = overdueItems.length > 0
+  // How many items this project holds — shown on the collapsed header.
+  const itemCount = works.length + overdueItems.reduce((n, it) => n + it.works.length, 0) + tickets.length
+  // In a status-filtered view only the matching items matter, so the project is just a label —
+  // no project timer, no expand/collapse, and no Add task / EOD (those belong to today's full list).
+  const filtered = !!tab || slim
+  const open = filtered || expanded
 
   return (
     <Card className="p-0 overflow-hidden">
       {/* Project header */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200 cursor-pointer select-none" onClick={() => setExpanded(e => !e)}>
+      <div className={`flex items-center gap-3 px-4 py-3 border-b border-slate-200 ${filtered ? '' : 'cursor-pointer select-none'}`} onClick={filtered ? undefined : () => setExpanded(e => !e)}>
         <span className="w-9 h-9 rounded-xl grid place-items-center bg-indigo-50 text-indigo-600 shrink-0"><Briefcase size={17} /></span>
         <div className="min-w-0 flex-1">
-          <div className="font-semibold text-slate-800 truncate">{proj.project_name}</div>
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-slate-800 truncate">{proj.project_name}</span>
+            {!filtered && itemCount > 0 && (
+              <span className="shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums bg-violet-tint text-violet-strong border border-violet/30">
+                {itemCount} {itemCount === 1 ? 'item' : 'items'}
+              </span>
+            )}
+          </div>
           {proj.client_name && <div className="text-xs text-slate-500">{proj.client_name}</div>}
         </div>
-        <div className="flex items-center gap-3 shrink-0">
-          {(() => {
-            // Today's time on this project; counts up while any of its tasks (today's or carried over) or tickets runs.
-            const anyRunning = proj.works?.some(w => w.timer?.state === 'running') || proj.tickets?.some(t => t.timer_state === 'running')
-              || proj.overdue_items?.some(it => it.works?.some(w => w.timer?.state === 'running'))
-            const liveProjectSecs = proj.project_seconds + (anyRunning ? Math.floor((Date.now() - fetchedAt) / 1000) : 0)
-            return <span className={`font-mono text-lg font-bold tabular-nums ${anyRunning ? 'text-green-500' : 'text-indigo-700'}`}>{clock(liveProjectSecs)}</span>
-          })()}
-          {expanded ? <ChevronUp size={16} className="text-slate-400" /> : <ChevronDown size={16} className="text-slate-400" />}
-        </div>
+        {!filtered && (
+          <div className="flex items-center gap-3 shrink-0">
+            {(() => {
+              // Today's time on this project; counts up while any of its tasks (today's or carried over) or tickets runs.
+              const anyRunning = proj.works?.some(w => w.timer?.state === 'running') || proj.tickets?.some(t => t.timer_state === 'running')
+                || proj.overdue_items?.some(it => it.works?.some(w => w.timer?.state === 'running'))
+              const liveProjectSecs = proj.project_seconds + (anyRunning ? Math.floor((Date.now() - fetchedAt) / 1000) : 0)
+              return <span className={`font-mono text-lg font-bold tabular-nums ${anyRunning ? 'text-green-500' : 'text-indigo-700'}`}>{clock(liveProjectSecs)}</span>
+            })()}
+            {expanded ? <ChevronUp size={16} className="text-slate-400" /> : <ChevronDown size={16} className="text-slate-400" />}
+          </div>
+        )}
       </div>
 
-      {expanded && (
+      {open && (
         <div>
           {/* Project allotted today with no tasks yet: the person adds their own */}
-          {!hasToday && proj.is_today && (
+          {!hasToday && proj.is_today && !tab && (
             <div className="px-4 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100">
               <span className="text-sm text-slate-500">No tasks on this project yet. Add what you'll work on.</span>
               <div className="flex items-center gap-3">
@@ -313,28 +489,30 @@ function ProjectCard({ proj, fetchedAt, onChanged, onEditWorks }) {
           {/* TODAY's tasks */}
           {hasToday && (
             <div>
-              <div className="px-4 py-1.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Today</span>
-                <div className="flex items-center gap-3">
-                  {proj.is_today && (proj.eod_submitted
-                    ? <span className="text-xs text-green-600 inline-flex items-center gap-1"><ClipboardCheck size={12} />EOD submitted</span>
-                    : <button onClick={() => setEodOpen(true)} className="text-xs text-green-700 hover:underline inline-flex items-center gap-1"><ClipboardCheck size={12} />Submit EOD</button>
-                  )}
-                  {onEditWorks && (
-                    <Button size="sm" variant="primary" onClick={onEditWorks}><Plus size={13} className="inline -mt-0.5 mr-1" />Add task</Button>
-                  )}
+              {!filtered && (
+                <div className="px-4 py-1.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Today</span>
+                  <div className="flex items-center gap-3">
+                    {proj.is_today && (proj.eod_submitted
+                      ? <span className="text-xs text-green-600 inline-flex items-center gap-1"><ClipboardCheck size={12} />EOD submitted</span>
+                      : <button onClick={() => setEodOpen(true)} className="text-xs text-green-700 hover:underline inline-flex items-center gap-1"><ClipboardCheck size={12} />Submit EOD</button>
+                    )}
+                    {onEditWorks && (
+                      <Button size="sm" variant="primary" onClick={onEditWorks}><Plus size={13} className="inline -mt-0.5 mr-1" />Add task</Button>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
               <div className="divide-y divide-slate-100">
-                {proj.works.map(task => (
-                  <TaskRow key={task.id} task={task} aid={proj.allotment_id} pid={proj.project_id} fetchedAt={fetchedAt} onChanged={onChanged} />
+                {works.map(task => (
+                  <TaskRow key={task.id} task={task} aid={proj.allotment_id} pid={proj.project_id} itemId={proj.item_id} fetchedAt={fetchedAt} onChanged={onChanged} />
                 ))}
               </div>
             </div>
           )}
 
           {/* OVERDUE tasks grouped by date */}
-          {hasOverdue && proj.overdue_items.map(item => (
+          {hasOverdue && overdueItems.map(item => (
             <div key={`${item.allotment_id}-${item.item_id}`}>
               <div className="px-4 py-1.5 bg-amber-50/70 border-b border-amber-100 border-t border-t-amber-100 flex items-center gap-2">
                 <AlertTriangle size={12} className="text-amber-500 shrink-0" />
@@ -349,14 +527,14 @@ function ProjectCard({ proj, fetchedAt, onChanged, onEditWorks }) {
           ))}
 
           {/* Tickets for this project */}
-          {proj.tickets?.length > 0 && (
+          {tickets.length > 0 && (
             <div className="border-t border-slate-100 bg-violet-tint/40">
               <div className="px-4 py-2 flex items-center gap-1.5">
                 <Ticket size={13} className="text-violet" />
                 <span className="text-xs font-semibold uppercase tracking-wide text-violet-strong">Tickets</span>
               </div>
               <div className="divide-y divide-line">
-                {proj.tickets.map(t => <TicketRow key={t.id} ticket={t} fetchedAt={fetchedAt} onChanged={onChanged} />)}
+                {tickets.map(t => <TicketRow key={t.id} ticket={t} fetchedAt={fetchedAt} onChanged={onChanged} />)}
               </div>
             </div>
           )}
@@ -382,14 +560,17 @@ const ASK_TASK = {
   stop: { title: 'Stop the task?', text: 'Time saved. You can start it again later today.', btn: 'Stop' },
 }
 
-function TaskRow({ task, aid, pid, fetchedAt, onChanged }) {
+function TaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
+  const { user } = useAuth()
+  const isQa = !!user?.isQa
   const [asking, setAsking] = useState(null)
   const [doneAsk, setDoneAsk] = useState(false)
+  const [returnAsk, setReturnAsk] = useState(false)
   const [busy, setBusy] = useState(false)
   const { state, auto_paused } = task.timer || { state: 'idle', auto_paused: false }
   const running = state === 'running'
-  const completed = task.completed
-  // Live seconds: add elapsed time since data was fetched for running tasks
+  const status = task.status || 'not_started'
+  const completed = status === 'completed' || status === 'closed'
   const liveSeconds = task.seconds + (running ? Math.floor((Date.now() - fetchedAt) / 1000) : 0)
   // Just created (here or elsewhere)? Open the Start dialog for it.
   useEffect(() => {
@@ -405,28 +586,27 @@ function TaskRow({ task, aid, pid, fetchedAt, onChanged }) {
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
 
-  const complete = async () => {
+  // Pipeline transitions: dev (to_testing / complete / reopen) + testing team (qa_*).
+  const statusAct = async (action, reason) => {
     setBusy(true)
     try {
-      await api(`/work-allotments/${aid}/projects/${pid}/tasks/${task.id}/complete`, { method: 'POST' })
-      toast.success('Task marked completed.'); setDoneAsk(false); onChanged()
+      await api(`/work-allotments/items/${itemId}/tasks/${task.id}/status`, { method: 'POST', body: { action, ...(reason && { reason }) } })
+      toast.success({ to_testing: 'Moved to testing.', complete: 'Task completed.', reopen: 'Task reopened.', qa_complete: 'Marked completed.', qa_return: 'Sent back to the developer.', qa_close: 'Task closed.' }[action])
+      setDoneAsk(false); setReturnAsk(false); onChanged()
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
 
-  const uncomplete = async () => {
-    setBusy(true)
-    try {
-      await api(`/work-allotments/${aid}/projects/${pid}/tasks/${task.id}/complete`, { method: 'DELETE' })
-      toast.success('Task marked incomplete.'); onChanged()
-    } catch (e) { toast.error(e.message) } finally { setBusy(false) }
-  }
+  const qaInTesting = isQa && status === 'in_testing'
+  const devActive = ['not_started', 'in_progress', 'returned'].includes(status)
+  const showTimer = devActive || qaInTesting
 
   return (
-    <div className={`px-4 py-3 ${completed ? 'bg-slate-50/40' : ''}`}>
+    <div className={`px-4 py-3 ${completed ? 'bg-slate-50/40' : ''} ${status === 'returned' ? 'border-l-[3px] border-l-rose-400' : ''}`}>
       <div className="flex flex-wrap items-start gap-2">
         <div className="flex-1 min-w-0">
           <span className={`text-sm ${completed ? 'text-slate-500' : 'text-slate-800'}`}>{task.text}</span>
           <div className="flex flex-wrap items-center gap-2 mt-1">
+            <TaskStatusChip status={status} />
             <PriorityBadge p={task.priority} />
             {liveSeconds > 0 && (
               <span className={`text-xs tabular-nums font-mono font-semibold ${running ? 'text-green-700' : 'text-slate-500'}`}>
@@ -436,24 +616,47 @@ function TaskRow({ task, aid, pid, fetchedAt, onChanged }) {
             )}
             {state === 'paused' && !auto_paused && <span className="text-xs text-amber-600">Paused</span>}
             {state === 'paused' && auto_paused && <span className="text-xs text-amber-600">Paused for ticket</span>}
+            {status === 'completed' && task.tested_by_name && <span className="text-xs text-fg-3">tested by {task.tested_by_name}</span>}
           </div>
+          {status === 'returned' && task.returned_reason && (
+            <div className="mt-1.5 text-xs text-rose-600 bg-rose-50 rounded-md px-2 py-1 inline-flex items-start gap-1.5">
+              <RotateCcw size={12} className="mt-0.5 shrink-0" /><span>Sent back: {task.returned_reason}</span>
+            </div>
+          )}
         </div>
         <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-          {!completed && state === 'idle' && <Button size="sm" variant="primary" onClick={() => setAsking('start')} disabled={busy}><Play size={12} className="mr-1" />Start</Button>}
-          {!completed && running && <Button size="sm" onClick={() => setAsking('pause')} disabled={busy}><Pause size={12} className="mr-1" />Pause</Button>}
-          {!completed && state === 'paused' && !auto_paused && <Button size="sm" variant="primary" onClick={() => setAsking('resume')} disabled={busy}><Play size={12} className="mr-1" />Resume</Button>}
-          {!completed && state !== 'idle' && <Button size="sm" variant="danger" onClick={() => setAsking('stop')} disabled={busy}><Square size={11} className="mr-1" />Stop</Button>}
-          {completed
-            ? <Button size="sm" variant="ghost" onClick={uncomplete} disabled={busy}><CheckCircle2 size={13} className="mr-1 text-green-600" />Completed</Button>
-            : <Button size="sm" onClick={() => setDoneAsk(true)} disabled={busy}><Circle size={13} className="mr-1" />Mark as completed</Button>}
+          {showTimer && state === 'idle' && <Button size="sm" variant="primary" onClick={() => setAsking('start')} disabled={busy}><Play size={12} className="mr-1" />{qaInTesting ? 'Start testing' : 'Start'}</Button>}
+          {showTimer && running && <Button size="sm" onClick={() => setAsking('pause')} disabled={busy}><Pause size={12} className="mr-1" />Pause</Button>}
+          {showTimer && state === 'paused' && !auto_paused && <Button size="sm" variant="primary" onClick={() => setAsking('resume')} disabled={busy}><Play size={12} className="mr-1" />Resume</Button>}
+          {showTimer && state !== 'idle' && <Button size="sm" variant="danger" onClick={() => setAsking('stop')} disabled={busy}><Square size={11} className="mr-1" />Stop</Button>}
+
+          {qaInTesting ? (
+            <>
+              <Button size="sm" variant="danger" onClick={() => setReturnAsk(true)} disabled={busy}><RotateCcw size={12} className="mr-1" />Return</Button>
+              <Button size="sm" variant="primary" onClick={() => statusAct('qa_complete')} disabled={busy}><CheckCircle2 size={13} className="mr-1" />Completed</Button>
+              <Button size="sm" onClick={() => statusAct('qa_close')} disabled={busy}>Close</Button>
+            </>
+          ) : status === 'in_testing' ? (
+            <span className="text-xs text-fg-3 px-2 py-1.5">Waiting on testing team…</span>
+          ) : status === 'dev_completed' ? (
+            <>
+              <Button size="sm" variant="ghost" onClick={() => statusAct('reopen')} disabled={busy}><RotateCcw size={13} className="mr-1" />Reopen</Button>
+              <Button size="sm" variant="primary" onClick={() => statusAct('to_testing')} disabled={busy}><ClipboardCheck size={12} className="mr-1" />Move to testing</Button>
+            </>
+          ) : completed ? (
+            <Button size="sm" variant="ghost" onClick={() => statusAct('reopen')} disabled={busy}><RotateCcw size={13} className="mr-1" />Reopen</Button>
+          ) : (
+            <Button size="sm" variant="primary" onClick={() => setDoneAsk(true)} disabled={busy}><Circle size={13} className="mr-1" />Mark completed</Button>
+          )}
         </div>
       </div>
       {asking && <ConfirmDialog title={ASK_TASK[asking].title} message={`"${task.text}": ${ASK_TASK[asking].text}`} confirmLabel={ASK_TASK[asking].btn} tone="warn"
         onConfirm={() => act(asking)} onClose={() => setAsking(null)} />}
-      {doneAsk && <ConfirmDialog title="Mark this task as completed?"
-        message={`"${task.text}" will be marked completed${running ? ' and its running timer will stop' : ''}. You can reopen it later if needed.`}
-        confirmLabel="Mark as completed" tone="warn"
-        onConfirm={complete} onClose={() => setDoneAsk(false)} />}
+      {doneAsk && <ConfirmDialog title="Mark your work completed?"
+        message={`"${task.text}" will be marked completed by you${running ? ' and its running timer will stop' : ''}. Next, move it to the testing team to verify.`}
+        confirmLabel="Mark completed" tone="warn"
+        onConfirm={() => statusAct('complete')} onClose={() => setDoneAsk(false)} />}
+      {returnAsk && <TaskReturnDialog task={task} onClose={() => setReturnAsk(false)} onSubmit={reason => statusAct('qa_return', reason)} />}
     </div>
   )
 }
@@ -503,17 +706,32 @@ function TicketRow({ ticket, fetchedAt, onChanged }) {
         </div>
       </div>
       <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
-        {state === 'idle' && <Button size="sm" variant="primary" onClick={() => setAsking('start')} disabled={busy}><Play size={12} className="mr-1" />Start</Button>}
-        {running && <Button size="sm" onClick={() => setAsking('pause')} disabled={busy}><Pause size={12} className="mr-1" />Pause</Button>}
-        {state === 'paused' && <Button size="sm" variant="primary" onClick={() => setAsking('resume')} disabled={busy}><Play size={12} className="mr-1" />Resume</Button>}
-        {state !== 'idle' && <Button size="sm" variant="danger" onClick={() => setAsking('stop')} disabled={busy}><Square size={11} className="mr-1" />Stop</Button>}
-        {/* Developer: push the ticket to QA once work has started. */}
-        {(status === 'open' || status === 'in_progress') && !isQa && <Button size="sm" onClick={() => moveTo('in_testing', 'In Testing')} disabled={busy}><ClipboardCheck size={12} className="mr-1" />Move to testing</Button>}
-        {/* QA / testing team: pass it or send it back to development. */}
-        {status === 'in_testing' && isQa && <>
-          <Button size="sm" onClick={() => moveTo('in_progress', 'In Progress')} disabled={busy}><Play size={12} className="mr-1" />Move to developing</Button>
-          <Button size="sm" variant="primary" onClick={() => moveTo('completed', 'Completed')} disabled={busy}><CheckCircle2 size={12} className="mr-1" />Completed</Button>
-        </>}
+        {(() => {
+          const qaInTesting = isQa && status === 'in_testing'
+          const devActive = ['open', 'in_progress'].includes(status)
+          // Timer only while it's being worked (dev), or whenever one is actually running (so it can be stopped).
+          const showTimer = devActive || qaInTesting
+          return <>
+            {showTimer && state === 'idle' && <Button size="sm" variant="primary" onClick={() => setAsking('start')} disabled={busy}><Play size={12} className="mr-1" />{qaInTesting ? 'Start testing' : 'Start'}</Button>}
+            {running && <Button size="sm" onClick={() => setAsking('pause')} disabled={busy}><Pause size={12} className="mr-1" />Pause</Button>}
+            {showTimer && state === 'paused' && <Button size="sm" variant="primary" onClick={() => setAsking('resume')} disabled={busy}><Play size={12} className="mr-1" />Resume</Button>}
+            {state !== 'idle' && <Button size="sm" variant="danger" onClick={() => setAsking('stop')} disabled={busy}><Square size={11} className="mr-1" />Stop</Button>}
+
+            {/* Developer: mark their work completed first; then move it to testing. Strict order. */}
+            {devActive && !isQa && <Button size="sm" variant="primary" onClick={() => moveTo('dev_completed', 'Dev Completed')} disabled={busy}><Circle size={13} className="mr-1" />Mark completed</Button>}
+            {status === 'dev_completed' && !isQa && <>
+              <Button size="sm" variant="ghost" onClick={() => moveTo('in_progress', 'In Progress')} disabled={busy}><RotateCcw size={12} className="mr-1" />Reopen</Button>
+              <Button size="sm" variant="primary" onClick={() => moveTo('in_testing', 'In Testing')} disabled={busy}><ClipboardCheck size={12} className="mr-1" />Move to testing</Button>
+            </>}
+            {status === 'in_testing' && !isQa && <span className="text-xs text-fg-3 px-2 py-1.5">Waiting on testing team…</span>}
+            {/* QA / testing team: pass it or send it back to development. */}
+            {qaInTesting && <>
+              <Button size="sm" variant="danger" onClick={() => moveTo('in_progress', 'In Progress')} disabled={busy}><RotateCcw size={12} className="mr-1" />Return</Button>
+              <Button size="sm" variant="primary" onClick={() => moveTo('completed', 'Completed')} disabled={busy}><CheckCircle2 size={12} className="mr-1" />Passed</Button>
+            </>}
+            {status === 'completed' && <span className="text-xs text-fg-3 px-2 py-1.5">{ticket.source === 'client' ? 'With client to close…' : 'Completed'}</span>}
+          </>
+        })()}
       </div>
       {asking && <ConfirmDialog title={`${asking.charAt(0).toUpperCase() + asking.slice(1)} ticket timer?`} message={`${ticket.ticket_no}: ${ticket.title}`} confirmLabel={asking.charAt(0).toUpperCase() + asking.slice(1)} tone="warn"
         onConfirm={() => act(asking)} onClose={() => setAsking(null)} />}
@@ -523,11 +741,16 @@ function TicketRow({ ticket, fetchedAt, onChanged }) {
 
 // ---- Overdue task row (inside ProjectCard, past incomplete tasks) ----
 function OverdueTaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
+  const { user } = useAuth()
+  const isQa = !!user?.isQa
   const [asking, setAsking] = useState(null)
   const [doneAsk, setDoneAsk] = useState(false)
+  const [returnAsk, setReturnAsk] = useState(false)
   const [busy, setBusy] = useState(false)
   const { state, auto_paused } = task.timer || { state: 'idle', auto_paused: false }
   const running = state === 'running'
+  const status = task.status || 'not_started'
+  const completed = status === 'completed' || status === 'closed'
   const liveSeconds = (task.seconds || 0) + (running ? Math.floor((Date.now() - fetchedAt) / 1000) : 0)
 
   const act = async action => {
@@ -539,20 +762,26 @@ function OverdueTaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
 
-  const complete = async () => {
+  const statusAct = async (action, reason) => {
     setBusy(true)
     try {
-      await api(`/work-allotments/items/${itemId}/tasks/${task.id}/complete`, { method: 'POST' })
-      toast.success('Task marked completed.'); setDoneAsk(false); onChanged()
+      await api(`/work-allotments/items/${itemId}/tasks/${task.id}/status`, { method: 'POST', body: { action, ...(reason && { reason }) } })
+      toast.success({ to_testing: 'Moved to testing.', complete: 'Task completed.', reopen: 'Task reopened.', qa_complete: 'Marked completed.', qa_return: 'Sent back to the developer.', qa_close: 'Task closed.' }[action])
+      setDoneAsk(false); setReturnAsk(false); onChanged()
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
 
+  const qaInTesting = isQa && status === 'in_testing'
+  const devActive = ['not_started', 'in_progress', 'returned'].includes(status)
+  const showTimer = devActive || qaInTesting
+
   return (
-    <div className="px-4 py-2.5">
+    <div className={`px-4 py-2.5 ${status === 'returned' ? 'border-l-[3px] border-l-rose-400' : ''}`}>
       <div className="flex flex-wrap items-start gap-2">
         <div className="flex-1 min-w-0">
           <span className="text-sm text-slate-700">{task.text}</span>
           <div className="flex flex-wrap items-center gap-2 mt-1">
+            <TaskStatusChip status={status} />
             <PriorityBadge p={task.priority} />
             {liveSeconds > 0 && (
               <span className={`text-xs tabular-nums font-mono font-semibold ${running ? 'text-green-700' : 'text-slate-500'}`}>
@@ -562,21 +791,45 @@ function OverdueTaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
             )}
             {state === 'paused' && <span className="text-xs text-amber-600">{auto_paused ? 'Paused for ticket' : 'Paused'}</span>}
           </div>
+          {status === 'returned' && task.returned_reason && (
+            <div className="mt-1.5 text-xs text-rose-600 bg-rose-50 rounded-md px-2 py-1 inline-flex items-start gap-1.5">
+              <RotateCcw size={12} className="mt-0.5 shrink-0" /><span>Sent back: {task.returned_reason}</span>
+            </div>
+          )}
         </div>
         <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-          {state === 'idle' && <Button size="sm" variant="primary" onClick={() => setAsking('start')} disabled={busy}><Play size={12} className="mr-1" />Start</Button>}
-          {running && <Button size="sm" onClick={() => setAsking('pause')} disabled={busy}><Pause size={12} className="mr-1" />Pause</Button>}
-          {state === 'paused' && !auto_paused && <Button size="sm" variant="primary" onClick={() => setAsking('resume')} disabled={busy}><Play size={12} className="mr-1" />Resume</Button>}
-          {state !== 'idle' && <Button size="sm" variant="danger" onClick={() => setAsking('stop')} disabled={busy}><Square size={11} className="mr-1" />Stop</Button>}
-          <Button size="sm" onClick={() => setDoneAsk(true)} disabled={busy}><Circle size={13} className="mr-1" />Mark as completed</Button>
+          {showTimer && state === 'idle' && <Button size="sm" variant="primary" onClick={() => setAsking('start')} disabled={busy}><Play size={12} className="mr-1" />{qaInTesting ? 'Start testing' : 'Start'}</Button>}
+          {showTimer && running && <Button size="sm" onClick={() => setAsking('pause')} disabled={busy}><Pause size={12} className="mr-1" />Pause</Button>}
+          {showTimer && state === 'paused' && !auto_paused && <Button size="sm" variant="primary" onClick={() => setAsking('resume')} disabled={busy}><Play size={12} className="mr-1" />Resume</Button>}
+          {showTimer && state !== 'idle' && <Button size="sm" variant="danger" onClick={() => setAsking('stop')} disabled={busy}><Square size={11} className="mr-1" />Stop</Button>}
+
+          {qaInTesting ? (
+            <>
+              <Button size="sm" variant="danger" onClick={() => setReturnAsk(true)} disabled={busy}><RotateCcw size={12} className="mr-1" />Return</Button>
+              <Button size="sm" variant="primary" onClick={() => statusAct('qa_complete')} disabled={busy}><CheckCircle2 size={13} className="mr-1" />Completed</Button>
+              <Button size="sm" onClick={() => statusAct('qa_close')} disabled={busy}>Close</Button>
+            </>
+          ) : status === 'in_testing' ? (
+            <span className="text-xs text-fg-3 px-2 py-1.5">Waiting on testing team…</span>
+          ) : status === 'dev_completed' ? (
+            <>
+              <Button size="sm" variant="ghost" onClick={() => statusAct('reopen')} disabled={busy}><RotateCcw size={13} className="mr-1" />Reopen</Button>
+              <Button size="sm" variant="primary" onClick={() => statusAct('to_testing')} disabled={busy}><ClipboardCheck size={12} className="mr-1" />Move to testing</Button>
+            </>
+          ) : completed ? (
+            <Button size="sm" variant="ghost" onClick={() => statusAct('reopen')} disabled={busy}><RotateCcw size={13} className="mr-1" />Reopen</Button>
+          ) : (
+            <Button size="sm" variant="primary" onClick={() => setDoneAsk(true)} disabled={busy}><Circle size={13} className="mr-1" />Mark completed</Button>
+          )}
         </div>
       </div>
       {asking && <ConfirmDialog title={ASK_TASK[asking].title} message={`"${task.text}": ${ASK_TASK[asking].text}`} confirmLabel={ASK_TASK[asking].btn} tone="warn"
         onConfirm={() => act(asking)} onClose={() => setAsking(null)} />}
-      {doneAsk && <ConfirmDialog title="Mark this task as completed?"
-        message={`"${task.text}" will be marked completed${running ? ' and its running timer will stop' : ''}. You can reopen it later if needed.`}
-        confirmLabel="Mark as completed" tone="warn"
-        onConfirm={complete} onClose={() => setDoneAsk(false)} />}
+      {doneAsk && <ConfirmDialog title="Mark your work completed?"
+        message={`"${task.text}" will be marked completed by you${running ? ' and its running timer will stop' : ''}. Next, move it to the testing team to verify.`}
+        confirmLabel="Mark completed" tone="warn"
+        onConfirm={() => statusAct('complete')} onClose={() => setDoneAsk(false)} />}
+      {returnAsk && <TaskReturnDialog task={task} onClose={() => setReturnAsk(false)} onSubmit={reason => statusAct('qa_return', reason)} />}
     </div>
   )
 }
@@ -713,7 +966,7 @@ export function QuickTaskModal({ a, i, people, onClose, onSaved }) {
       toast.success('Task added.'); onSaved()
       // My own task: go to My Tasks and offer to start it.
       const mine = people.find(p => Number(p.user_id) === Number(user?.id))
-      if (w?.id && mine && who.map(Number).includes(Number(mine.id))) { askToStart({ kind: 'task', aid: a.id, wid: w.id }); nav('/work-allotment') }
+      if (w?.id && mine && who.map(Number).includes(Number(mine.id))) { askToStart({ kind: 'task', aid: a.id, wid: w.id }); nav('/my-tasks') }
     }
     catch (x) { setBusy(false); toast.error(x.message) }
   }
@@ -1026,8 +1279,13 @@ function SelfAllotForm({ onClose, onSaved }) {
         : !projects.length ? (
           <div className="p-8 text-center">
             <Briefcase size={28} className="mx-auto text-slate-400 mb-2" />
-            <p className="text-slate-600">No projects are assigned to you yet.</p>
-            <p className="text-sm text-slate-400 mt-1">Ask an admin to add you to a project in Projects.</p>
+            {opts.any_assigned ? <>
+              <p className="text-slate-600">You've already added all your projects for today.</p>
+              <p className="text-sm text-slate-400 mt-1">To add more work, use <b>Add task</b> on a project in your list.</p>
+            </> : <>
+              <p className="text-slate-600">No projects are assigned to you yet.</p>
+              <p className="text-sm text-slate-400 mt-1">Ask an admin to add you to a project in Projects.</p>
+            </>}
             <Button className="mt-4" onClick={onClose}>Close</Button>
           </div>
         ) : (

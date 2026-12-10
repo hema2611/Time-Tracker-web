@@ -161,7 +161,8 @@ export default function MobileApp() {
             {staff && <Route path="/project-repository" element={<Framed><ProjectRepository /></Framed>} />}
             {staff && <Route path="/holiday-calendar" element={<Framed><HolidayCalendar /></Framed>} />}
             {staff && <Route path="/events" element={<Framed><Events /></Framed>} />}
-            {staff && <Route path="/work-allotment" element={<Framed><WorkAllotment /></Framed>} />}
+            {staff && <Route path="/my-tasks" element={<Framed><WorkAllotment /></Framed>} />}
+            {staff && <Route path="/work-allotment" element={<Navigate to="/my-tasks" replace />} />}
             {staff && <Route path="/allot-work" element={<Framed><AllotWork /></Framed>} />}
             {staff && <Route path="/reimbursements" element={<Framed><Reimbursements /></Framed>} />}
             {staff && <Route path="/download" element={<Framed><Download /></Framed>} />}

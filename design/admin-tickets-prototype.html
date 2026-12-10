@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Admin Tickets — prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --t-bg:#000;--t-surface:#0D0A12;--t-surface-2:#181220;--t-line:rgb(185 143 215/.16);
+  --t-fg:#F5F0FA;--t-fg-2:#B8AFC7;--t-fg-3:#8F869E;
+  --t-violet:#A077C6;--t-violet-strong:#D1ADE9;--t-violet-tint:rgb(160 119 198/.16);
+  --t-ok:#34D399;--t-away:#60A5FA;--t-idle:#FBBF24;--t-brk:#FB923C;--t-off:#FB7185;
+  --t-ok-tint:rgb(52 211 153/.14);--t-idle-tint:rgb(251 191 36/.14);--t-idle-text:#FBBF24;--t-off-tint:rgb(251 113 133/.14);--t-away-tint:rgb(96 165 250/.14);
+  --grad:linear-gradient(100deg,#68428C,#8C5FB1);--shadow-card:0 1px 2px rgba(0,0,0,.6),0 8px 24px rgba(0,0,0,.5);
+}
+[data-theme="light"]{
+  --t-bg:#fff;--t-surface:#fff;--t-surface-2:#F7F3FB;--t-line:rgb(68 34 104/.12);
+  --t-fg:#1A0833;--t-fg-2:#55486B;--t-fg-3:#7A6E8F;
+  --t-violet:#7B519D;--t-violet-strong:#442268;--t-violet-tint:#F4EDFA;
+  --t-ok:#059669;--t-away:#2F7DE1;--t-idle:#D99A0B;--t-brk:#EA7A1C;--t-off:#E5546B;
+  --t-ok-tint:#E7F6EF;--t-idle-tint:#FFF4DC;--t-idle-text:#8A5A00;--t-off-tint:#FDECEF;--t-away-tint:#E8F1FD;
+  --grad:linear-gradient(100deg,#58317E,#8C5FB1);--shadow-card:0 1px 2px rgba(68,34,104,.06),0 8px 24px rgba(68,34,104,.08);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--t-bg);color:var(--t-fg);font-family:Inter,system-ui,sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
+.display{font-family:Outfit,sans-serif;font-weight:300}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 80px}
+.card{background:var(--t-surface);border:1px solid var(--t-line);border-radius:16px;box-shadow:var(--shadow-card);overflow:hidden}
+.dim{color:var(--t-fg-3)}.muted{color:var(--t-fg-2)}
+h1{font-size:30px;margin:0;letter-spacing:-.01em}
+.psub{font-size:13px;color:var(--t-fg-2);margin-top:2px}
+.toggle{position:fixed;top:16px;right:16px;z-index:10}
+.btn{display:inline-flex;align-items:center;gap:6px;border-radius:11px;padding:8px 13px;font-size:13px;font-weight:500;border:1px solid var(--t-line);background:var(--t-surface);color:var(--t-fg);cursor:pointer}
+.btn.primary{background:var(--grad);color:#fff;border:none;box-shadow:0 4px 14px rgba(123,81,157,.3)}
+.btn.sm{padding:5px 10px;font-size:12px;border-radius:9px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+/* status tabs */
+.tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--t-line);margin-bottom:14px}
+.tab{position:relative;-margin-bottom:-1px;margin-bottom:-1px;border:none;background:transparent;cursor:pointer;padding:9px 14px 12px;font-size:13px;font-weight:500;color:var(--t-fg-2);display:inline-flex;align-items:center;gap:7px;border-bottom:2px solid transparent}
+.tab:hover{color:var(--t-fg)}
+.tab.on{color:var(--t-fg)}
+.tab.on[data-c=all]{border-color:var(--t-violet)}
+.tab.on[data-c=open]{border-color:#60A5FA}
+.tab.on[data-c=inprogress]{border-color:var(--t-idle)}
+.tab.on[data-c=intesting]{border-color:var(--t-violet)}
+.tab.on[data-c=completed]{border-color:var(--t-ok)}
+.tab.on[data-c=closed]{border-color:var(--t-fg-3)}
+.cnt{min-width:20px;text-align:center;border-radius:999px;background:var(--t-surface-2);border:1px solid var(--t-line);font-size:11px;font-weight:600;padding:1px 6px}
+.tab.on .cnt{background:var(--t-violet-tint);color:var(--t-violet-strong);border-color:transparent}
+/* controls row */
+.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.seg{display:inline-flex;background:var(--t-surface-2);border:1px solid var(--t-line);border-radius:11px;padding:3px}
+.seg button{border:none;background:transparent;color:var(--t-fg-2);padding:6px 14px;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer}
+.seg button.on{background:var(--t-surface);color:var(--t-violet-strong);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.search{display:flex;align-items:center;gap:7px;border:1px solid var(--t-line);border-radius:11px;padding:7px 11px;background:var(--t-surface);color:var(--t-fg-3);font-size:13px;min-width:220px}
+.pick{border:1px solid var(--t-line);border-radius:11px;padding:7px 12px;background:var(--t-surface);color:var(--t-fg-2);font-size:13px}
+/* table */
+table{width:100%;border-collapse:collapse}
+thead th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--t-fg-3);font-weight:600;padding:11px 14px;background:var(--t-surface-2);border-bottom:1px solid var(--t-line)}
+tbody td{padding:12px 14px;border-bottom:1px solid var(--t-line);font-size:13px;vertical-align:middle}
+tbody tr:hover{background:var(--t-surface-2)}
+tbody tr:last-child td{border-bottom:none}
+.tno{font-weight:600;color:var(--t-violet);white-space:nowrap}
+.badge{margin-left:6px;border-radius:6px;background:var(--t-violet-tint);color:var(--t-violet-strong);padding:1px 6px;font-size:10px;font-weight:700}
+.title{font-weight:500;color:var(--t-fg)}
+.chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:600;background:var(--t-surface-2);color:var(--t-fg-2);white-space:nowrap}
+.chip.ok{background:var(--t-ok-tint);color:var(--t-ok)}
+.chip.idle{background:var(--t-idle-tint);color:var(--t-idle-text)}
+.chip.open{background:var(--t-away-tint);color:var(--t-away)}
+.chip.violet{background:var(--t-violet-tint);color:var(--t-violet-strong)}
+.chip.off{background:var(--t-off-tint);color:var(--t-off)}
+.dot{width:7px;height:7px;border-radius:999px;display:inline-block}
+.av{width:26px;height:26px;border-radius:999px;display:grid;place-items:center;font-size:10px;font-weight:700;color:#fff;border:2px solid var(--t-surface);margin-left:-6px}
+.avrow{display:inline-flex;align-items:center}
+.unassigned{border-radius:6px;background:var(--t-off-tint);color:var(--t-off);padding:1px 7px;font-size:11px;font-weight:600}
+.assign{border:1px solid var(--t-line);background:var(--t-surface);color:var(--t-violet);border-radius:7px;width:22px;height:22px;font-size:14px;line-height:1;cursor:pointer;vertical-align:middle;margin-left:4px}
+.assign:hover{background:var(--t-violet-tint)}
+.assign.lbl{width:auto;padding:2px 8px;font-size:11px;font-weight:600}
+.timer{display:inline-flex;align-items:center;gap:5px;color:var(--t-ok);font-size:11px;font-weight:600}
+.pulse{animation:breathe 2.5s ease-out infinite}@keyframes breathe{0%,100%{opacity:1}50%{opacity:.35}}
+.ret{display:inline-flex;align-items:center;gap:3px;color:var(--t-off);font-size:11px;font-weight:600;margin-left:6px}
+.type{color:var(--t-fg-2);font-size:12px}
+.pr-high{color:var(--t-off);font-weight:600;font-size:12px}
+.pr-med{color:var(--t-idle-text);font-weight:600;font-size:12px}
+.pr-low{color:var(--t-fg-3);font-size:12px}
+.foot{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;color:var(--t-fg-3);font-size:12px}
+</style>
+</head>
+<body>
+<button class="btn sm toggle" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='light'?'dark':'light'">◐ Theme</button>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1 class="display">Ticketing System</h1>
+      <div class="psub">Every change on a project is a ticket. Track it from open to completed, with the time spent.</div>
+    </div>
+    <button class="btn primary">+ Raise ticket</button>
+  </div>
+
+  <!-- status tabs -->
+  <div class="tabs" id="tabs"></div>
+
+  <!-- controls: Clients/Internal + project + search -->
+  <div class="controls">
+    <div class="seg" id="src">
+      <button class="on" data-s="all" onclick="setSrc('all')">All</button>
+      <button data-s="client" onclick="setSrc('client')">Clients</button>
+      <button data-s="internal" onclick="setSrc('internal')">Internal</button>
+    </div>
+    <div class="pick">All projects ▾</div>
+    <div class="pick">All priorities ▾</div>
+    <div class="search">🔎 Ticket no or title</div>
+  </div>
+
+  <!-- table -->
+  <div class="card">
+    <table>
+      <thead><tr>
+        <th>Ticket</th><th>Title</th><th>Project</th><th>Assigned to</th><th>Type</th><th>Priority</th><th>Status</th><th>Time</th><th>Raised</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="foot"><span>Showing <b style="color:var(--t-fg)">1–6</b> of <b style="color:var(--t-fg)">6</b></span><span>Rows per page 25 ▾</span></div>
+  </div>
+</div>
+
+<script>
+const ST = {
+  open:{label:'Open', chip:'open', dot:'--t-away'},
+  in_progress:{label:'In Progress', chip:'idle', dot:'--t-idle'},
+  in_testing:{label:'In Testing', chip:'violet', dot:'--t-violet'},
+  completed:{label:'Completed', chip:'ok', dot:'--t-ok'},
+  closed:{label:'Closed', chip:'', dot:'--t-fg-3'},
+};
+const TABS = [
+  {v:'', c:'all', label:'All'},
+  {v:'open', c:'open', label:'Open'},
+  {v:'in_progress', c:'inprogress', label:'In Progress'},
+  {v:'in_testing', c:'intesting', label:'In Testing'},
+  {v:'completed', c:'completed', label:'Completed'},
+  {v:'closed', c:'closed', label:'Closed'},
+];
+const AV = ['#7B519D','#2F7DE1','#059669','#D99A0B','#E5546B'];
+const people = (names) => names.map((n,i)=>`<span class="av" style="background:${AV[i%AV.length]}">${n.split(' ').map(x=>x[0]).join('').slice(0,2)}</span>`).join('');
+const DATA = [
+  {no:'ACM-112', client:true, title:'Invoice PDF missing the logo', proj:'Acme Portal', who:['Priya Nair'], type:'Bug', pr:'high', s:'in_testing', time:'1:20:05', raised:'4 Dec, 4:29 pm'},
+  {no:'ACM-118', client:true, title:'Login fails on Safari 17', proj:'Acme Portal', who:['Arun K','Meera S'], type:'Bug', pr:'high', s:'in_progress', time:'0:42:11', raised:'4 Dec, 2:02 pm', timer:true},
+  {no:'INT-55', client:false, title:'Slow dashboard query', proj:'Beta CRM', who:[], type:'Improvement', pr:'medium', s:'in_testing', time:'2:03:40', raised:'3 Dec, 6:10 pm'},
+  {no:'ACM-120', client:true, title:'Export respects date filter', proj:'Acme Portal', who:['Priya Nair'], type:'Change', pr:'medium', s:'open', time:'—', raised:'5 Dec, 9:15 am', ret:1},
+  {no:'INT-51', client:false, title:'Password reset email wording', proj:'Beta CRM', who:['Arun K'], type:'Change', pr:'low', s:'completed', time:'0:35:00', raised:'1 Dec, 11:00 am'},
+  {no:'ACM-101', client:true, title:'Typo on the dashboard', proj:'Acme Portal', who:['Meera S'], type:'Bug', pr:'low', s:'closed', time:'0:12:30', raised:'28 Nov, 3:30 pm'},
+];
+let tab='', src='all';
+
+function counts(){
+  const base = DATA.filter(d=>src==='all'||(src==='client'?d.client:!d.client));
+  const c={'':base.length};
+  for(const t of TABS) if(t.v) c[t.v]=base.filter(d=>d.s===t.v).length;
+  return c;
+}
+function render(){
+  const c=counts();
+  document.getElementById('tabs').innerHTML = TABS.map(t=>
+    `<button class="tab ${t.v===tab?'on':''}" data-c="${t.c}" onclick="setTab('${t.v}')">${t.label}<span class="cnt">${c[t.v]||0}</span></button>`).join('');
+  const rows = DATA.filter(d=>(src==='all'||(src==='client'?d.client:!d.client)) && (tab===''||d.s===tab));
+  document.getElementById('rows').innerHTML = rows.map(d=>{
+    const st=ST[d.s];
+    const pr = d.pr==='high'?'<span class="pr-high">High</span>':d.pr==='medium'?'<span class="pr-med">Medium</span>':'<span class="pr-low">Low</span>';
+    const assignBtn = `<button class="assign" title="Assign / change">+</button>`;
+    const assigned = d.who.length
+      ? `<span class="avrow">${people(d.who)}</span> ${assignBtn}`
+      : `<span class="unassigned">Unassigned</span> <button class="assign lbl" title="Assign">+ Assign</button>`;
+    return `<tr>
+      <td class="tno">${d.no}${d.client?'<span class="badge">CLIENT</span>':''}</td>
+      <td><span class="title">${d.title}</span></td>
+      <td class="muted">${d.proj}</td>
+      <td>${assigned}</td>
+      <td class="type">${d.type}</td>
+      <td>${pr}</td>
+      <td><span class="chip ${st.chip}"><span class="dot ${d.timer?'pulse':''}" style="background:var(${st.dot})"></span>${st.label}</span>
+          ${d.timer?'<span class="timer"><span class="dot pulse" style="background:var(--t-ok)"></span>Timer on</span>':''}
+          ${d.ret?`<span class="ret">↩ sent back ×${d.ret}</span>`:''}</td>
+      <td class="mono muted">${d.time}</td>
+      <td class="muted" style="white-space:nowrap">${d.raised}</td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="9" style="text-align:center;padding:40px;color:var(--t-fg-3)">No tickets in this view.</td></tr>`;
+}
+function setTab(v){ tab=v; render(); }
+function setSrc(s){ src=s; for(const b of document.querySelectorAll('#src button')) b.classList.toggle('on', b.dataset.s===s); render(); }
+render();
+</script>
+</body>
+</html>
