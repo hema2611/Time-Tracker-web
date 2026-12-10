@@ -1,6 +1,7 @@
 // EOD reports. Employees: their own (today by default), write / edit / save / submit.
 // Admins: everyone's submitted reports, filtered by employee and date range.
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Plus, Pencil, Trash2, Send, ClipboardList, CalendarDays, CheckCircle2, FileClock, FolderKanban, Users, ChevronDown, ChevronUp } from 'lucide-react'
 import { api, fmtDate } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
@@ -40,6 +41,14 @@ export default function Eod() {
   const [loading, setLoading] = useState(true)
   const [writing, setWriting] = useState(null) // {} new, or a saved report to edit
   const [confirm, setConfirm] = useState(null)
+  // /eod?write=1 (the agent's EOD reminder): open the form straight away. The form itself picks up
+  // today's saved drafts, or today's projects with their tasks; the param is dropped so a refresh doesn't reopen it.
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    if (params.get('write') !== '1') return
+    setParams(p => { p.delete('write'); return p }, { replace: true })
+    if (!admin) setWriting({})
+  }, [])
 
   const load = () => {
     setLoading(true)

@@ -39,6 +39,12 @@ export function EodForm({ projectId, reports, onClose, onDone }) {
       setMine(today)
       const saved = today.filter(r => r.status === 'saved')
       if (!projectId && !reports?.length && saved.length) setBlocks([...saved.map(r => block(r.project_id, r.points.slice(r.sent_count || 0))), block()])
+      // Nothing saved yet: start with every project worked on today (its tasks fill the points), not an empty pick.
+      else if (!projectId && !reports?.length) {
+        const done = new Set(today.filter(r => r.status === 'submitted').map(r => String(r.project_id)))
+        const worked = p.projects.filter(x => x.tasks?.length && !done.has(String(x.project_id)))
+        if (worked.length) setBlocks(worked.map(x => block(x.project_id)))
+      }
     }).catch(x => toast.error(x.message))
   }, [])
 
