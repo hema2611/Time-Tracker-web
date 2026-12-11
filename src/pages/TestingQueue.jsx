@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FlaskConical, RotateCcw, CheckCircle2, X, Clock, Plus } from 'lucide-react'
+import { FlaskConical, RotateCcw, CheckCircle2, X, Clock, Plus, Play, Pause, Square } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { SelfAllotForm } from './WorkAllotment.jsx'
-import { fmtDT } from '../lib/tickets.jsx'
+import { fmtDT, clock } from '../lib/tickets.jsx'
 import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Modal, Textarea, useTableTools } from '../components/ui.jsx'
 
@@ -11,6 +11,7 @@ const Q_LABELS = ['Task', 'Project', 'Priority', 'Moved by']
 
 // Status chip (shared vocabulary with My Tasks).
 const ST = {
+  not_started: { label: 'Not started', color: 'var(--t-fg-3)' },
   in_testing: { label: 'In Testing', color: 'var(--t-violet)' },
   returned: { label: 'Returned', color: 'var(--t-off)' },
   completed: { label: 'Completed', color: 'var(--t-ok)' },
@@ -28,6 +29,7 @@ const PrChip = ({ p }) => p && PR[p] ? <span className="text-[11px] font-semibol
 
 const TABS = [
   { v: '', label: 'All', line: 'border-violet' },
+  { v: 'not_started', label: 'Not started', line: 'border-slate-400' },
   { v: 'in_testing', label: 'In Testing', line: 'border-violet' },
   { v: 'returned', label: 'Returned', line: 'border-rose-500' },
   { v: 'completed', label: 'Completed', line: 'border-emerald-500' },
@@ -39,16 +41,30 @@ export default function TestingQueue() {
   const [tab, setTab] = useState('')
   const [returning, setReturning] = useState(null) // the task being returned
   const [adding, setAdding] = useState(false) // tester allotting themselves a new task
+  const [fetchedAt, setFetchedAt] = useState(() => Date.now())
+  const [, tick] = useState(0)
+  const anyRunning = (data?.tasks || []).some(t => t.timer?.state === 'running')
+  useEffect(() => { if (!anyRunning) return; const id = setInterval(() => tick(n => n + 1), 1000); return () => clearInterval(id) }, [anyRunning])
+
+  // Testing timer. Starting a not-started task moves it to In Testing, so follow it there.
+  const timer = async (t, action) => {
+    try {
+      await api(`/work-allotments/${t.allotment_id}/projects/${t.project_id}/tasks/${t.work_id}/timer`, { method: 'POST', body: { action } })
+      toast.success(`Testing ${{ start: 'started', pause: 'paused', resume: 'resumed', stop: 'stopped' }[action]}.`)
+      if (action === 'start' && tab) setTab('in_testing')
+      load()
+    } catch (e) { toast.error(e.message) }
+  }
 
   const load = () => {
     setLoading(true)
     return api('/work-allotments/testing-queue')
-      .then(setData).catch(e => toast.error(e.message)).finally(() => setLoading(false))
+      .then(d => { setData(d); setFetchedAt(Date.now()) }).catch(e => toast.error(e.message)).finally(() => setLoading(false))
   }
   useEffect(() => { load() }, [])
 
   const counts = useMemo(() => {
-    const c = { '': 0, in_testing: 0, returned: 0, completed: 0 }
+    const c = { '': 0, not_started: 0, in_testing: 0, returned: 0, completed: 0 }
     for (const t of data?.tasks || []) { c['']++; if (c[t.status] != null) c[t.status]++ }
     return c
   }, [data])
@@ -107,7 +123,7 @@ export default function TestingQueue() {
             {qt.empty}
             <div className="divide-y divide-line border-t border-line">
               {qt.rows.map(t => (
-                <QueueRow key={`${t.item_id}:${t.work_id}`} t={t} onAct={act} onReturn={() => setReturning(t)} />
+                <QueueRow key={`${t.item_id}:${t.work_id}`} t={t} fetchedAt={fetchedAt} onAct={act} onTimer={timer} onReturn={() => setReturning(t)} />
               ))}
             </div>
             {qt.pager && <div className="border-t border-line">{qt.pager}</div>}
@@ -119,9 +135,11 @@ export default function TestingQueue() {
   )
 }
 
-function QueueRow({ t, onAct, onReturn }) {
+function QueueRow({ t, fetchedAt, onAct, onTimer, onReturn }) {
   const [busy, setBusy] = useState(false)
   const run = async fn => { setBusy(true); try { await fn() } finally { setBusy(false) } }
+  const st = t.timer?.state || 'idle'
+  const live = (t.seconds || 0) + (st === 'running' ? Math.floor((Date.now() - fetchedAt) / 1000) : 0)
   return (
     <div className={`px-4 py-3 ${t.status === 'returned' ? 'border-l-[3px] border-l-rose-400' : ''}`}>
       <div className="flex flex-wrap items-start gap-3">
@@ -132,6 +150,8 @@ function QueueRow({ t, onAct, onReturn }) {
             {t.mine && <span className="text-[11px] font-semibold text-violet-strong">Mine</span>}
             <PrChip p={t.priority} />
             <span className="text-[11px] text-fg-3">· {t.project_name}{t.client_name ? ` · ${t.client_name}` : ''}</span>
+            {live > 0 && <span className={`text-xs font-mono tabular-nums font-semibold ${st === 'running' ? 'text-green-700' : 'text-fg-3'}`}>{clock(live)}</span>}
+            {st === 'paused' && <span className="text-[11px] text-amber-600">Paused</span>}
             {t.testing_now && <span className="text-[11px] font-semibold inline-flex items-center gap-1" style={{ color: 'var(--t-ok)' }}><span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: 'var(--t-ok)' }} />Testing now</span>}
             <span className="text-[11px] text-fg-3">· {t.mine ? 'added by' : t.status === 'in_testing' ? 'from' : t.status === 'returned' ? 'sent back' : 'passed'} {t.moved_by_name ? `${t.moved_by_name} · ` : ''}{fmtDT(t.moved_at)}</span>
           </div>
@@ -142,6 +162,13 @@ function QueueRow({ t, onAct, onReturn }) {
           )}
         </div>
         <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+          {t.status === 'not_started' && <Button size="sm" variant="primary" onClick={() => run(() => onTimer(t, 'start'))} disabled={busy}><Play size={12} className="mr-1" />Start testing</Button>}
+          {t.status === 'in_testing' && <>
+            {st === 'idle' && <Button size="sm" onClick={() => run(() => onTimer(t, 'start'))} disabled={busy}><Play size={12} className="mr-1" />Start</Button>}
+            {st === 'running' && <Button size="sm" onClick={() => run(() => onTimer(t, 'pause'))} disabled={busy}><Pause size={12} className="mr-1" />Pause</Button>}
+            {st === 'paused' && <Button size="sm" onClick={() => run(() => onTimer(t, 'resume'))} disabled={busy}><Play size={12} className="mr-1" />Resume</Button>}
+            {st !== 'idle' && <Button size="sm" variant="danger" onClick={() => run(() => onTimer(t, 'stop'))} disabled={busy}><Square size={11} className="mr-1" />Stop</Button>}
+          </>}
           {t.mine ? (t.status === 'in_testing' && <Button size="sm" variant="primary" onClick={() => run(() => onAct(t, 'complete'))} disabled={busy}><CheckCircle2 size={13} className="mr-1" />Complete</Button>)
           : t.status === 'in_testing' && <>
             <Button size="sm" variant="danger" onClick={onReturn} disabled={busy}><RotateCcw size={12} className="mr-1" />Return</Button>
