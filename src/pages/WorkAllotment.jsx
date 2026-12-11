@@ -214,6 +214,8 @@ const SCOPES = [
   { v: 'overdue', label: 'Overdue' },
 ]
 const SCOPE_EMPTY = { today: 'assigned to you today.', week: 'for this week.', month: 'for this month.', custom: 'in this range.', all: 'yet.', overdue: 'overdue — nicely done.' }
+// Tab a task lands in after a status action; closed has no tab of its own.
+const nextTab = (action, isQa) => ({ to_testing: 'in_testing', complete: isQa ? 'completed' : 'dev_completed', reopen: 'in_progress', qa_complete: 'completed', qa_return: 'returned' })[action]
 const matchWork = (w, tab) => !tab || w.status === tab
 const matchTicket = (t, tab) => !tab || TICKET_TAB_KEY[t.status] === tab
 const projVisible = (proj, tab) => !tab
@@ -258,6 +260,8 @@ function MyTasksView({ user }) {
   const [fetchedAt, setFetchedAt] = useState(() => Date.now())
   const [, tick] = useState(0)
 
+  // After a status change, follow the item to its new tab (only when a tab is picked; All still shows it).
+  const changed = next => { if (next && tab) setTab(next); load() }
   const load = () => {
     setLoading(true)
     const q = new URLSearchParams({ scope })
@@ -385,12 +389,12 @@ function MyTasksView({ user }) {
         ) : (
           <div className="space-y-4">
             {visibleGroups.map(proj => (
-              <ProjectCard key={proj.item_id ?? proj.project_id} proj={proj} tab={tab} slim={slim} fetchedAt={fetchedAt} onChanged={load}
+              <ProjectCard key={proj.item_id ?? proj.project_id} proj={proj} tab={tab} slim={slim} fetchedAt={fetchedAt} onChanged={changed}
                 onEditWorks={proj.item_id && proj.is_today ? () => setEditWorksFor({ aid: proj.allotment_id, pid: proj.project_id, item_id: proj.item_id, project_name: proj.project_name, works: proj.works.filter(w => w.self_added) }) : null} />
             ))}
 
             {visibleOrphans.length > 0 && (
-              <OrphanTicketsCard tickets={visibleOrphans} fetchedAt={fetchedAt} onChanged={load} />
+              <OrphanTicketsCard tickets={visibleOrphans} fetchedAt={fetchedAt} onChanged={changed} />
             )}
           </div>
         )}
@@ -594,7 +598,7 @@ function TaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
     try {
       await api(`/work-allotments/items/${itemId}/tasks/${task.id}/status`, { method: 'POST', body: { action, ...(reason && { reason }) } })
       toast.success({ to_testing: 'Moved to testing.', complete: 'Task completed.', reopen: 'Task reopened.', qa_complete: 'Marked completed.', qa_return: 'Sent back to the developer.', qa_close: 'Task closed.' }[action])
-      setDoneAsk(false); setReturnAsk(false); onChanged()
+      setDoneAsk(false); setReturnAsk(false); onChanged(nextTab(action, isQa))
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
 
@@ -686,7 +690,7 @@ function TicketRow({ ticket, fetchedAt, onChanged }) {
 
   const moveTo = async (to, label) => {
     setBusy(true)
-    try { await api(`/tickets/${ticket.id}/status`, { method: 'POST', body: { status: to } }); toast.success(`${ticket.ticket_no} moved to ${label}.`); onChanged() }
+    try { await api(`/tickets/${ticket.id}/status`, { method: 'POST', body: { status: to } }); toast.success(`${ticket.ticket_no} moved to ${label}.`); onChanged(TICKET_TAB_KEY[to]) }
     catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
 
@@ -769,7 +773,7 @@ function OverdueTaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
     try {
       await api(`/work-allotments/items/${itemId}/tasks/${task.id}/status`, { method: 'POST', body: { action, ...(reason && { reason }) } })
       toast.success({ to_testing: 'Moved to testing.', complete: 'Task completed.', reopen: 'Task reopened.', qa_complete: 'Marked completed.', qa_return: 'Sent back to the developer.', qa_close: 'Task closed.' }[action])
-      setDoneAsk(false); setReturnAsk(false); onChanged()
+      setDoneAsk(false); setReturnAsk(false); onChanged(nextTab(action, isQa))
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
 

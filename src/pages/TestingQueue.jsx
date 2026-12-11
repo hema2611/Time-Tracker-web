@@ -57,7 +57,11 @@ export default function TestingQueue() {
     try {
       await api(`/work-allotments/items/${task.item_id}/tasks/${task.work_id}/status`, { method: 'POST', body: { action, ...(reason && { reason }) } })
       toast.success({ complete: 'Marked completed.', qa_complete: 'Marked completed.', qa_return: 'Sent back to the developer.', qa_close: 'Task closed.' }[action])
-      setReturning(null); load()
+      setReturning(null)
+      // Follow the task to its new tab when a tab is picked (closed has no tab).
+      const next = { complete: 'completed', qa_complete: 'completed', qa_return: 'returned' }[action]
+      if (next && tab) setTab(next)
+      load()
     } catch (e) { toast.error(e.message) }
   }
 
