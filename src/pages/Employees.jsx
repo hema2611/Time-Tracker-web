@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Plus, Pencil, Upload, UserX, UserCheck } from 'lucide-react'
 import { api, apiUpload, fmtDate } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
-import { Card, Pill, Button, PageHeader, Table, Modal, ConfirmDialog, Avatar } from '../components/ui.jsx'
+import { Card, Pill, Button, PageHeader, Table, Modal, ConfirmDialog, Avatar, Input } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
 import { blankEmployee, toForm, toBody, validateEmployee, IdentityFields, EmployeeSections } from '../components/EmployeeFields.jsx'
 export { BLOOD } from '../components/EmployeeFields.jsx'
@@ -43,11 +43,12 @@ export default function Employees() {
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
   const [editing, setEditing] = useState(null)
+  const [editingAdmin, setEditingAdmin] = useState(null)
   const toggle = useStatusToggle(() => load())
 
   const load = () => {
     setLoading(true)
-    api('/employees')
+    api('/employees?withAdmins=1')
       .then(e => setRows(e.employees))
       .catch(e => setErr(e.message)).finally(() => setLoading(false))
   }
@@ -88,16 +89,18 @@ export default function Employees() {
                     </div>
                   </td>
                   <td className="text-right whitespace-nowrap">
+                    {e.admin_user ? <button onClick={() => setEditingAdmin(e)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Edit admin"><Pencil size={16} /></button> : <>
                     <button onClick={() => setEditing(e)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Edit"><Pencil size={16} /></button>
                     <button onClick={() => toggle.ask(e)} className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-lg ${isActive(e) ? 'text-red-600 hover:bg-red-50' : 'text-emerald-600 hover:bg-emerald-50'}`}>
                       {isActive(e) ? <><UserX size={14} />Deactivate Profile</> : <><UserCheck size={14} />Activate Profile</>}
-                    </button>
+                    </button></>}
                   </td>
                 </tr>
               )} />
           )}
       </Card>
 
+      {editingAdmin && <AdminForm admin={editingAdmin} onClose={() => setEditingAdmin(null)} onSaved={() => { setEditingAdmin(null); load() }} />}
       {editing && <EmployeeForm emp={editing} onClose={() => setEditing(null)}
         onSaved={() => { setEditing(null); load() }} onStatusChanged={load} />}
       {toggle.node}
@@ -203,6 +206,31 @@ export function EmployeeForm({ emp, onClose, onSaved, onStatusChanged }) {
       </form>
       {qa.node}
       {toggle.node}
+    </Modal>
+  )
+}
+
+// Admin sign-in (no employee record): name and the email their Forgot PIN mail goes to.
+function AdminForm({ admin, onClose, onSaved }) {
+  const [f, setF] = useState({ name: admin.name || '', email: admin.email || '' })
+  const [busy, setBusy] = useState(false)
+  const save = async e => {
+    e.preventDefault()
+    if (!f.name.trim() || !f.email.trim()) { toast.error('Name and email are required.'); return }
+    setBusy(true)
+    try { await api(`/employees/admins/${admin.user_id}`, { method: 'PUT', body: f }); toast.success('Admin updated.'); onSaved() }
+    catch (x) { setBusy(false); toast.error(x.message) }
+  }
+  return (
+    <Modal title="Edit admin" sub="Admins sign in with their PIN. Forgot PIN sends a new one to this email." onClose={onClose} size="max-w-md">
+      <form onSubmit={save} className="p-5 space-y-4">
+        <Input label="Name" value={f.name} onChange={e => setF(s => ({ ...s, name: e.target.value }))} maxLength={120} />
+        <Input label="Email" type="email" value={f.email} onChange={e => setF(s => ({ ...s, email: e.target.value }))} maxLength={160} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
+        </div>
+      </form>
     </Modal>
   )
 }
