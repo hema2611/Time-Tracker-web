@@ -590,7 +590,7 @@ function TicketActions({ d, t, client, admin, isQa, setStatus, setChanging, setR
 }
 
 // Testing team → send a ticket back to the developer with a required reason.
-function QaReturnDialog({ t, onClose, onSubmit }) {
+export function QaReturnDialog({ t, onClose, onSubmit }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const submit = async () => {
