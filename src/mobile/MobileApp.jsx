@@ -22,6 +22,7 @@ import AllotWork from '../pages/AllotWork.jsx'
 import Download from '../pages/Download.jsx'
 import { useAuth } from '../auth.jsx'
 import { ThemeToggle } from '../lib/theme.jsx'
+import NotificationBell from '../components/NotificationBell.jsx'
 import { FingerprintSetting } from '../components/Fingerprint.jsx'
 import { ProfileForm } from '../components/ProfileForm.jsx'
 import { Modal } from '../components/ui.jsx'
@@ -77,6 +78,7 @@ function Me() {
       </div>
       <div className="mt-8 rounded-2xl border border-line bg-surface divide-y divide-line">
         <button type="button" onClick={() => setProfileOpen(true)} className="w-full flex items-center justify-between px-4 py-3.5 text-fg">Edit my profile<ChevronRight size={18} className="text-fg-3" /></button>
+        <NotificationBell row />
         <div className="flex items-center justify-between px-4 py-3.5"><span className="text-fg">Theme</span><ThemeToggle /></div>
         <div className="px-4 py-3.5"><span className="text-fg">Check-in reminders</span><Reminders /></div>
         <div className="px-4 py-3.5"><FingerprintSetting /></div>
