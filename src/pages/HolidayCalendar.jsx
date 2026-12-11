@@ -271,7 +271,7 @@ function MonthGrid({ y, m, items, onAdd }) {
                     {list.slice(0, 3).map(it => <span key={it.key} className="drop-shadow-sm"><Emoji name={emojiOf(it)} size={26} className="sm:w-[30px] sm:h-[30px]" /></span>)}
                   </span>
                 )}
-                {onAdd && c.date >= today && <button type="button" onClick={() => onAdd(c.date)} title="Add a holiday on this date" aria-label={`Add a holiday on ${longDate(c.date)}`}
+                {onAdd && <button type="button" onClick={() => onAdd(c.date)} title="Add a holiday on this date" aria-label={`Add a holiday on ${longDate(c.date)}`}
                   className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded-md bg-surface text-slate-400 hover:text-indigo-600 shadow-sm transition">
                   <Plus size={13} />
                 </button>}
@@ -381,7 +381,7 @@ function ItemCard({ it, isToday, actions }) {
         <div className="flex items-center shrink-0">
           {it.inactive && <Pill tone="neutral">Inactive</Pill>}
           {it.holiday.fixed ? <FixedIconBtn h={it.holiday} actions={actions} />
-            : it.date >= todayISO() && <><button onClick={() => actions.edit(it.holiday)} className="text-slate-400 hover:text-indigo-600 p-1" title="Edit holiday"><Pencil size={15} /></button>
+            : <><button onClick={() => actions.edit(it.holiday)} className="text-slate-400 hover:text-indigo-600 p-1" title="Edit holiday"><Pencil size={15} /></button>
           <button onClick={() => actions.remove(it.holiday)} className="text-slate-400 hover:text-red-600 p-1" title="Delete holiday"><Trash2 size={15} /></button></>}
         </div>
       )}
@@ -442,7 +442,7 @@ function YearList({ year, items, actions }) {
                           {isToday && <Pill tone="risk">Today</Pill>}
                           {it.kind === 'holiday' && (<>
                             {actions && it.holiday.fixed && <FixedIconBtn h={it.holiday} actions={actions} />}
-                            {actions && !it.holiday.fixed && it.date >= todayISO() && <><button onClick={() => actions.edit(it.holiday)} className="text-slate-400 hover:text-indigo-600 p-1" title="Edit holiday"><Pencil size={15} /></button>
+                            {actions && !it.holiday.fixed && <><button onClick={() => actions.edit(it.holiday)} className="text-slate-400 hover:text-indigo-600 p-1" title="Edit holiday"><Pencil size={15} /></button>
                             <button onClick={() => actions.remove(it.holiday)} className="text-slate-400 hover:text-red-600 p-1" title="Delete holiday"><Trash2 size={15} /></button></>}
                           </>)}
                         </div>
@@ -511,7 +511,7 @@ function HolidayForm({ holiday, year, onClose, onSaved }) {
   return (
     <Modal title={holiday.id ? 'Edit holiday' : 'Add holiday'} sub="Pick the date and name the festival or occasion." onClose={onClose} size="max-w-md">
       <form onSubmit={submit} noValidate className="p-5 space-y-4">
-        <DatePicker label="Date" req value={f.holiday_date} error={errors.holiday_date} onChange={v => set('holiday_date', v)} min={todayISO()} maxYear={year + 5} hint="Today or a later date. Past days can be viewed but not changed." />
+        <DatePicker label="Date" req value={f.holiday_date} error={errors.holiday_date} onChange={v => set('holiday_date', v)} maxYear={year + 5} />
         <Input label="Holiday / Festival Name" req value={f.name} error={errors.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Pongal, Diwali, Christmas" />
         <IconField name={f.name} value={f.icon} onChange={v => set('icon', v)} />
         <Dropdown label="Status" value={f.status} onChange={v => set('status', v)}
