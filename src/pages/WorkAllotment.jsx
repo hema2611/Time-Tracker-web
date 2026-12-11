@@ -210,6 +210,7 @@ const SCOPES = [
   { v: 'week', label: 'This week' },
   { v: 'month', label: 'This month' },
   { v: 'custom', label: 'Custom' },
+  { v: 'all', label: 'All' },
   { v: 'overdue', label: 'Overdue' },
 ]
 const SCOPE_EMPTY = { today: 'assigned to you today.', week: 'for this week.', month: 'for this month.', custom: 'in this range.', all: 'yet.', overdue: 'overdue — nicely done.' }

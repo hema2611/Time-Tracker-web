@@ -24,7 +24,7 @@ export default function LeavePermission() {
   const { user } = useAuth()
   const thisYear = new Date().getFullYear()
   const [year, setYear] = useState(thisYear)
-  const [scope, setScope] = useState('mine')
+  const [scope, setScope] = useState(user?.role === 'admin' ? 'team' : 'mine') // admins only manage the team
   const [type, setType] = useState('')
   const [status, setStatus] = useState('')
   const [perms, setPerms] = useState({ view: true, create: false, edit: false })
@@ -74,7 +74,7 @@ export default function LeavePermission() {
     <ViewTabs value={scope} onChange={setScope}
       items={[{ key: 'mine', label: 'My requests' }, { key: 'team', label: 'Team requests', badge: teamPending || undefined }]} />
   ) : null
-  if (!admin) return (
+  return (
     <>
       {scopeTabs}
       {scope === 'mine'
@@ -87,165 +87,6 @@ export default function LeavePermission() {
       {confirming && <ConfirmDialog {...confirming} tone="warn" onClose={() => setConfirming(null)} />}
       {configuring && <LeaveTypes onClose={() => setConfiguring(false)} onChanged={loadSummary} />}
     </>
-  )
-
-  const team = scope === 'team'
-  const used = summary ? summary.used : 0
-  const quota = summary ? summary.quota : 15
-  const pct = Math.min(100, Math.round((used / quota) * 100))
-  const low = summary && summary.remaining <= 3
-
-  return (
-    <div>
-      <PageHeader title={admin ? 'Leave & Permission' : 'Team leave & permission'} sub="Review and act on your team's leave and permission requests."
-        actions={admin ? (perms.edit && <Button variant="primary" onClick={() => setConfiguring(true)}><Settings2 size={16} className="inline -mt-0.5 mr-1.5" />Manage Leave Types</Button>) : scopeSwitch} />
-
-      {/* Balance — personal, so admins (who manage, not apply) don't see it */}
-      {false && <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
-        <Card className="p-4 sm:col-span-2">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="text-xs font-medium text-slate-500">Leave balance · {year}</div>
-              <div className="mt-1 flex items-baseline gap-1.5">
-                <span className={`text-3xl font-semibold tabular-nums ${low ? 'text-amber-700' : 'text-slate-900'}`}>{summary ? summary.remaining : '–'}</span>
-                <span className="text-slate-500">of {quota} days left</span>
-              </div>
-            </div>
-            <span className={`w-10 h-10 rounded-xl grid place-items-center ${low ? 'bg-amber-100 text-amber-700' : 'bg-indigo-50 text-indigo-600'}`}><CalendarOff size={19} /></span>
-          </div>
-          <div className="mt-3 h-2 rounded-full bg-slate-100 overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={quota} aria-valuenow={used} aria-label="Leave days used">
-            <div className={`h-full rounded-full transition-all ${low ? 'bg-amber-600' : 'bg-indigo-600'}`} style={{ width: `${pct}%` }} />
-          </div>
-          <p className="text-xs text-slate-500 mt-2">
-            {summary ? <>You have taken <b className="text-slate-700">{plural(used, 'day')}</b> this year{summary.pending ? <> ({summary.pending} still awaiting approval)</> : null}.</> : 'Loading…'}
-          </p>
-          {summary?.types?.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {(summary?.types || []).map(t => (
-                <span key={t.id} className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium ${t.remaining <= 0 ? 'bg-red-50 text-red-700' : 'bg-indigo-50 text-indigo-700'}`}>
-                  {t.name} <b className="tabular-nums">{t.remaining}/{t.quota}</b>
-                </span>
-              ))}
-            </div>
-          )}
-        </Card>
-        <div className="sm:col-span-2 grid grid-cols-2 gap-3">
-          {[
-            { label: 'Pending', value: summary?.requests?.pending, icon: Hourglass, cls: 'from-amber-50 to-amber-100/60 border-amber-200 text-amber-700', ic: 'bg-amber-500' },
-            { label: 'Approved', value: summary?.requests?.approved, icon: CircleCheck, cls: 'from-emerald-50 to-emerald-100/60 border-emerald-200 text-emerald-700', ic: 'bg-emerald-500' },
-            { label: 'Declined', value: summary?.requests?.declined, icon: Ban, cls: 'from-rose-50 to-rose-100/60 border-rose-200 text-rose-700', ic: 'bg-rose-500' },
-            { label: 'Permissions This Month', value: summary?.permissionsThisMonth, sub: summary?.permissionMinutesThisMonth ? fmtMinutes(summary.permissionMinutesThisMonth) : '', icon: Clock, cls: 'from-sky-50 to-sky-100/60 border-sky-200 text-sky-700', ic: 'bg-sky-500' },
-          ].map(k => (
-            <div key={k.label} className={`rounded-2xl border bg-gradient-to-br px-4 py-3 flex items-center gap-3 ${k.cls}`}>
-              <span className={`w-9 h-9 rounded-xl grid place-items-center text-white shrink-0 shadow-sm ${k.ic}`}><k.icon size={17} /></span>
-              <div className="min-w-0">
-                <div className="text-xl font-semibold tabular-nums leading-tight">{summary ? k.value ?? 0 : '–'}</div>
-                <div className="text-xs font-medium opacity-80 truncate">{k.label}{k.sub ? ` · ${k.sub}` : ''}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>}
-
-      {/* Scope tabs + filters */}
-      <div className="flex flex-wrap items-center gap-3 mb-4">
-        {false && (
-          <div className="inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
-            {[{ v: 'mine', label: 'My requests' }, { v: 'team', label: 'Team requests' }].map(t => (
-              <button key={t.v} onClick={() => setScope(t.v)} aria-pressed={scope === t.v}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${scope === t.v ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}`}>{t.label}</button>
-            ))}
-          </div>
-        )}
-        {false && manager && teamPending > 0 && (
-          <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 px-3 py-1.5 text-sm font-medium">
-            {teamPending} awaiting your action
-          </span>
-        )}
-        <div className="inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
-          {[{ v: '', label: 'All' }, { v: 'leave', label: 'Leave' }, { v: 'permission', label: 'Permission' }, { v: 'wfh', label: 'Work from home' }].map(t => (
-            <button key={t.v} onClick={() => setType(t.v)} aria-pressed={type === t.v}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${type === t.v ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}`}>{t.label}</button>
-          ))}
-        </div>
-        <Dropdown className="w-44" value={status} onChange={setStatus} placeholder="All statuses"
-          options={[{ value: '', label: 'All statuses' }, ...Object.entries(STATUS).map(([v, s]) => ({ value: v, label: s.label }))]} />
-        {canTypes && <Button className="ml-auto" onClick={() => setConfiguring(true)}><Settings2 size={15} className="inline -mt-0.5 mr-1.5" />Manage leave types</Button>}
-        <div className={`${canTypes ? '' : 'ml-auto '}inline-flex items-center gap-1 bg-surface border border-slate-200 rounded-xl p-1 shadow-sm`}>
-          <button onClick={() => setYear(y => y - 1)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500" aria-label="Previous year"><ChevronLeft size={16} /></button>
-          <span className="px-2 font-semibold text-slate-800 tabular-nums">{year}</span>
-          <button onClick={() => setYear(y => y + 1)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500" aria-label="Next year"><ChevronRight size={16} /></button>
-        </div>
-      </div>
-
-      <Card className="p-0 overflow-hidden">
-        {loading ? <div className="p-8 text-center text-slate-400">Loading…</div>
-          : rows.length === 0 ? (
-            <div className="p-10 text-center">
-              <p className="text-slate-500">{team ? 'No team requests match these filters.' : 'No requests yet.'}</p>
-              {!team && perms.create && <p className="text-sm text-slate-400 mt-1">Use <b>Apply leave</b> or <b>Apply permission</b> above.</p>}
-            </div>
-          ) : (
-            <Table head={['Request', ...(team ? ['Employee'] : []), 'When', 'Duration', 'Balance after', 'Status', '']} filters={[x => `${x.type} ${x.subject || ''} ${x.leave_type_name || ''} ${x.reason || ''}`, ...(team ? [x => `${x.user_name} ${x.emp_no || ''}`] : []), x => fmtDate(x.from_date), null, null, { select: true, get: x => STATUS[x.status]?.label }, null]} rows={rows} render={x => {
-                const s = STATUS[x.status]
-                const others = team && (!x.mine || user?.role === 'admin')
-                const canDecide = others && x.status === 'pending'
-                const canTeamCancel = others && ['pending', 'approved'].includes(x.status)
-                return (
-                  <tr key={x.id} className="hover:bg-slate-50 align-top">
-                    <td className="max-w-[320px]">
-                      <div className="flex items-center gap-2">
-                        <span className={`text-[11px] font-semibold uppercase tracking-wide rounded px-1.5 py-0.5 ${x.type === 'leave' ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-100 text-amber-700'}`}>{typeOf(x)}</span>
-                        <span className="font-medium text-slate-800 truncate">{x.subject}</span>
-                        {x.leave_type_name && <span className="text-[11px] font-medium rounded px-1.5 py-0.5 bg-slate-100 text-slate-600 whitespace-nowrap">{x.leave_type_name}</span>}
-                      </div>
-                      <div className="text-xs text-slate-500 mt-1 line-clamp-2" title={x.reason}>{letterBody(x.reason) || x.reason}</div>
-                    </td>
-                    {team && (
-                      <td>
-                        <div className="flex items-center gap-2.5">
-                          <Avatar photo={x.photo} name={x.user_name} size={30} />
-                          <div className="min-w-0"><div className="font-medium text-slate-800 truncate">{x.user_name}</div><div className="text-xs text-slate-500 truncate">{x.emp_no || x.user_email}</div></div>
-                        </div>
-                      </td>
-                    )}
-                    <td className="whitespace-nowrap text-slate-700">
-                      {x.type !== 'permission'
-                        ? (x.from_date === x.to_date ? fmtDate(x.from_date) : <>{fmtDate(x.from_date)} <span className="text-slate-400">→</span> {fmtDate(x.to_date)}</>)
-                        : <>{fmtDate(x.from_date)}<div className="text-xs text-slate-500">{fmtTime(x.start_time)} – {fmtTime(x.end_time)}</div></>}
-                    </td>
-                    <td className="whitespace-nowrap text-slate-700">{x.type === 'leave' ? plural(x.days, 'day') : fmtMinutes(x.minutes)}</td>
-                    <td className="whitespace-nowrap">
-                      {x.balance_after == null ? <span className="text-slate-400">—</span>
-                        : <span className={`font-medium tabular-nums ${x.balance_after <= 3 ? 'text-amber-700' : 'text-slate-700'}`}>{x.balance_after} of {x.balance_of ?? quota} left</span>}
-                    </td>
-                    <td>
-                      <Pill tone={s.tone}><s.icon size={12} className="inline -mt-0.5 mr-1" />{s.label}</Pill>
-                      {x.decided_by_name && x.status !== 'pending' && <div className="text-xs text-slate-500 mt-1" title={x.decision_note || undefined}>{s.label} by {x.decided_by_name}{x.decision_note ? ` · “${x.decision_note}”` : ''}</div>}
-                    </td>
-                    <td className="text-right whitespace-nowrap">
-                      {canDecide && (<>
-                        <button onClick={() => setDeciding({ x, status: 'approved' })} className="text-slate-400 hover:text-green-600 p-1.5" title="Approve"><Check size={17} /></button>
-                        <button onClick={() => setDeciding({ x, status: 'rejected' })} className="text-slate-400 hover:text-red-600 p-1.5" title="Decline"><X size={17} /></button>
-                      </>)}
-                      {canTeamCancel && (
-                        <button onClick={() => setDeciding({ x, status: 'cancelled' })} className="text-slate-400 hover:text-red-600 p-1.5" title="Cancel request"><Ban size={16} /></button>
-                      )}
-                      {!team && x.status === 'pending' && (
-                        <button onClick={() => cancel(x)} className="text-slate-400 hover:text-red-600 p-1.5" title="Cancel request"><X size={17} /></button>
-                      )}
-                    </td>
-                  </tr>
-                )
-              }} />
-          )}
-      </Card>
-
-      {applying && <ApplyDialog tab={applying} onTab={setApplying} summary={summary} onClose={() => setApplying(null)} onSaved={() => { setApplying(null); reload() }} />}
-      {deciding && <DecisionDialog {...deciding} onClose={() => setDeciding(null)} onDone={() => { setDeciding(null); reload() }} />}
-      {confirming && <ConfirmDialog {...confirming} tone="warn" onClose={() => setConfirming(null)} />}
-      {configuring && <LeaveTypes onClose={() => setConfiguring(false)} onChanged={loadSummary} />}
-    </div>
   )
 }
 
