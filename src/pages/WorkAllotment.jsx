@@ -879,8 +879,6 @@ function EditWorksModal({ aid, pid, item_id, project_name, works: initWorks, onC
             <div className="flex-1 space-y-1.5">
               <Input value={w.text} onChange={e => set(w.key, 'text', e.target.value)} placeholder="Task description" maxLength={500} autoFocus={w.key === 'new'}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } }} />
-              <Dropdown value={w.priority || ''} onChange={v => set(w.key, 'priority', v || null)} placeholder="No priority"
-                options={[{ value: '', label: 'No priority' }, { value: 'high', label: 'High' }, { value: 'medium', label: 'Medium' }, { value: 'low', label: 'Low' }]} />
             </div>
             <button type="button" onClick={() => remove(w.key)} className="mt-2 p-1 text-slate-400 hover:text-red-600"><X size={15} /></button>
           </div>
@@ -1264,7 +1262,6 @@ export function SelfAllotForm({ onClose, onSaved }) {
       if (!it.project_id) errs[`${i}.project_id`] = 'Pick a project.'
       const filled = it.works.filter(w => w.text.trim())
       if (!filled.length) errs[`${i}.works`] = 'Enter at least one task.'
-      else if (filled.some(w => !w.priority)) errs[`${i}.priority`] = 'Set a priority for every task.'
     })
     if (Object.keys(errs).length) { setErrors(errs); toast.error('Fill in the highlighted fields.'); return }
     setBusy(true)
@@ -1309,15 +1306,12 @@ export function SelfAllotForm({ onClose, onSaved }) {
                         <Input value={w.text} onChange={e => setWork(idx, j, 'text', e.target.value)} maxLength={500}
                           placeholder={j === 0 ? 'e.g. Build the login screen' : 'Another task'}
                           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addWork(idx) } }} />
-                        <Dropdown value={w.priority || ''} onChange={v => setWork(idx, j, 'priority', v || null)} placeholder="Priority (required)"
-                          options={[{ value: 'high', label: '🔴 High' }, { value: 'medium', label: '🟡 Medium' }, { value: 'low', label: '🟢 Low' }]} />
                       </div>
                       <button type="button" onClick={() => removeWork(idx, j)} className="mt-2 p-1 text-slate-400 hover:text-red-600"><X size={15} /></button>
                     </div>
                   ))}
                 </div>
                 {errors[`${idx}.works`] && <span className="block text-xs text-red-600 mt-1">{errors[`${idx}.works`]}</span>}
-                {errors[`${idx}.priority`] && <span className="block text-xs text-red-600 mt-1">{errors[`${idx}.priority`]}</span>}
                 <button type="button" onClick={() => addWork(idx)} className="mt-2 text-sm font-medium text-indigo-600 hover:underline inline-flex items-center gap-1"><Plus size={14} />Add task</button>
               </div>
             </div>
