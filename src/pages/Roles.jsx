@@ -86,13 +86,6 @@ export function RoleForm({ role, onClose, onSaved }) {
           options={departments.map(d => ({ value: d.id, label: d.name }))}
           {...qa.props('department', async id => { await loadDepartments(); set('department_id', id) })} />
         <Input label="Role Name" req value={f.name} error={errors.name} onChange={e => set('name', e.target.value)} placeholder="Enter role name" />
-        <label className={`flex items-start gap-2.5 rounded-xl border border-slate-200 bg-surface-2 px-3 py-2.5 ${locked ? 'opacity-70' : 'cursor-pointer'}`}>
-          <input type="checkbox" checked={!!f.is_qa} disabled={locked} onChange={e => set('is_qa', e.target.checked ? 1 : 0)} className="mt-0.5 h-4 w-4 accent-indigo-600 disabled:cursor-not-allowed" />
-          <span className="text-sm text-slate-700">QA / testing team
-            <span className="block text-xs text-slate-400">People in this role can move a ticket from In Testing to Completed, or back to In Progress.</span>
-            {locked && <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-amber-600"><Lock size={11} />System role — this can’t be changed from here.</span>}
-          </span>
-        </label>
         {locked
           ? <div><div className="text-sm font-medium text-slate-700 mb-1">Status</div>
               <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-surface-2 px-3 py-2.5 text-sm text-slate-600">
