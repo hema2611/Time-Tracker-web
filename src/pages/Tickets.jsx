@@ -471,7 +471,7 @@ function ActiveTimer({ t, onOpen, onChanged }) {
     e.stopPropagation(); setBusy(true)
     it.mark(action)
     try { await api(`/tickets/${t.id}/timer`, { method: 'POST', body: { action } }); toast.success(`Timer ${action === 'pause' ? 'paused' : 'resumed'}.`); onChanged() }
-    catch (err) { it.undo(); toast.error(err.message) } finally { setBusy(false) }
+    catch (err) { it.undo(); toast.error(err.message); if (err.status === 409) onChanged() } finally { setBusy(false) }
   }
   const [, setNow] = useState(Date.now())
   const base = useRef(Date.now())

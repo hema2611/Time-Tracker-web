@@ -593,7 +593,7 @@ function TaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
       await api(`/work-allotments/${aid}/projects/${pid}/tasks/${task.id}/timer`, { method: 'POST', body: { action } })
       toast.success(`Task ${{ start: 'started', pause: 'paused', resume: 'resumed', stop: 'stopped' }[action]}.`)
       onChanged()
-    } catch (e) { it.undo(); toast.error(e.message) } finally { setBusy(false) }
+    } catch (e) { it.undo(); toast.error(e.message); if (e.status === 409) onChanged() } finally { setBusy(false) }
   }
 
   // Pipeline transitions: dev (to_testing / complete / reopen) + testing team (qa_*).
@@ -693,7 +693,7 @@ function TicketRow({ ticket, fetchedAt, onChanged }) {
       await api(`/tickets/${ticket.id}/timer`, { method: 'POST', body: { action } })
       toast.success(`Ticket timer ${{ start: 'started', pause: 'paused', resume: 'resumed', stop: 'stopped' }[action]}.`)
       onChanged()
-    } catch (e) { it.undo(); toast.error(e.message) } finally { setBusy(false) }
+    } catch (e) { it.undo(); toast.error(e.message); if (e.status === 409) onChanged() } finally { setBusy(false) }
   }
 
   const moveTo = async (to, label) => {
@@ -779,7 +779,7 @@ function OverdueTaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
       await api(`/work-allotments/${aid}/projects/${pid}/tasks/${task.id}/timer`, { method: 'POST', body: { action } })
       toast.success(`Task ${{ start: 'started', pause: 'paused', resume: 'resumed', stop: 'stopped' }[action]}.`)
       onChanged()
-    } catch (e) { it.undo(); toast.error(e.message) } finally { setBusy(false) }
+    } catch (e) { it.undo(); toast.error(e.message); if (e.status === 409) onChanged() } finally { setBusy(false) }
   }
 
   const statusAct = async (action, reason) => {
@@ -1147,7 +1147,7 @@ function ProjectWork({ a, i, e, mine, showName, embedded, onChanged }) {
 
   const act = async action => {
     try { await api(`/work-allotments/${a.id}/projects/${i.project_id}/timer`, { method: 'POST', body: { action } }); toast.success(`Timer ${{ start: 'started', pause: 'paused', resume: 'resumed', stop: 'stopped' }[action]}.`); onChanged() }
-    catch (x) { toast.error(x.message) }
+    catch (x) { toast.error(x.message); if (x.status === 409) onChanged() }
   }
 
   return (
