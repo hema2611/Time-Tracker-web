@@ -165,9 +165,16 @@ export default function HolidayCalendar() {
           {ORDER.map(k => {
             const K = KINDS[k]
             const on = show[k]
+            const all = ORDER.every(x => show[x])
+            // All shown = no filter. Clicking picks only that kind; more clicks add kinds; un-picking the last shows all again.
+            const pick = () => setShow(s => {
+              if (ORDER.every(x => s[x])) return Object.fromEntries(ORDER.map(x => [x, x === k]))
+              const n = { ...s, [k]: !s[k] }
+              return ORDER.some(x => n[x]) ? n : Object.fromEntries(ORDER.map(x => [x, true]))
+            })
             return (
-              <button key={k} onClick={() => setShow(s => ({ ...s, [k]: !s[k] }))} aria-pressed={on} title={on ? `Hide ${K.label.toLowerCase()}` : `Show ${K.label.toLowerCase()}`}
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition ${on ? `${K.chip} border-transparent` : 'border-slate-200 text-slate-400 line-through decoration-1'}`}>
+              <button key={k} onClick={pick} aria-pressed={on && !all} title={all ? `Show only ${K.label.toLowerCase()}` : on ? `Remove ${K.label.toLowerCase()}` : `Add ${K.label.toLowerCase()}`}
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition ${on ? `${K.chip} ${all ? 'border-transparent' : 'border-current ring-1 ring-current'}` : 'border-slate-200 text-slate-400'}`}>
                 <span className={`w-2.5 h-2.5 rounded-full ${on ? K.dot : 'bg-slate-300'}`} />{K.label}
                 <span className="tabular-nums text-xs opacity-80">{counts[k]}</span>
               </button>

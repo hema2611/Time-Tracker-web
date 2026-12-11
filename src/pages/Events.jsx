@@ -4,7 +4,6 @@ import { api, fmtDate } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
 import { Card, Pill, Button, PageHeader, Input, Textarea, Table, Modal, ConfirmDialog, Dropdown, DatePicker, TimeSelect, MultiSelect, Avatar, fmtTime } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
-import { useAuth } from '../auth.jsx'
 
 const STATUS = [
   { v: 'upcoming', label: 'Upcoming', tone: 'info' },
@@ -62,7 +61,6 @@ export default function Events() {
   const [confirming, setConfirming] = useState(null)
   // What this role may do: view / create (add) / edit (change, delete).
   const [perms, setPerms] = useState({ view: true, create: false, edit: false })
-  const admin = useAuth().user?.role === 'admin' // events are view only for everyone else
   useEffect(() => { api('/permissions/me').then(p => setPerms(p.modules?.events || { view: true })).catch(() => {}) }, [])
 
   const load = () => api('/events').then(d => setEvents(d.events)).catch(e => toast.error(e.message))
@@ -102,7 +100,7 @@ export default function Events() {
   return (
     <div>
       <PageHeader title="Events" sub="Plan and record team events and who took part."
-        actions={admin && perms.create && <Button variant="primary" onClick={() => setEditing({ ...blank })}><Plus size={16} className="inline -mt-0.5 mr-1" />Add event</Button>} />
+        actions={perms.create && <Button variant="primary" onClick={() => setEditing({ ...blank })}><Plus size={16} className="inline -mt-0.5 mr-1" />Add event</Button>} />
 
       {/* KPI strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
@@ -173,7 +171,7 @@ export default function Events() {
                     </td>
                     <td><Pill tone={statusMeta(ev.status).tone}>{statusMeta(ev.status).label}</Pill></td>
                     <td className="text-right whitespace-nowrap">
-                      {String(ev.event_date).slice(0, 10) >= todayISO() ? admin && perms.edit && <>
+                      {String(ev.event_date).slice(0, 10) >= todayISO() ? perms.edit && <>
                       <button onClick={() => setEditing(ev)} className="text-slate-400 hover:text-indigo-600 p-1.5" title="Edit"><Pencil size={16} /></button>
                       <button onClick={() => remove(ev)} className="text-slate-400 hover:text-red-600 p-1.5" title="Delete"><Trash2 size={16} /></button>
                       </> : <span className="text-xs text-slate-400" title="Past events can be viewed but not changed">Past</span>}
