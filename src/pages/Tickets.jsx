@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer, Mic, MicOff, Sparkles, Ticket, UserX, UserPlus, ChevronLeft, ChevronRight, CircleDot, Loader, FlaskConical, CircleCheck, Lock, RotateCcw } from 'lucide-react'
+import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer, Mic, MicOff, Sparkles, Ticket, UserX, UserPlus, ChevronLeft, ChevronRight, CircleDot, Loader, FlaskConical, CircleCheck, Lock, RotateCcw, Pause, Play } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
-import { askToStart } from '../lib/startNext.js'
 import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Input, Textarea, Table, Modal, Dropdown, MultiSelect, DatePicker, Avatar, ConfirmDialog } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
@@ -59,6 +58,12 @@ export default function Tickets() {
   const { user } = useAuth()
   const isClient = user?.role === 'client'
   const manager = user?.role === 'admin'
+  // Developer steps right from the list (same order as the ticket page); the API checks who may do it.
+  const moveTicket = async (e, t, to, label) => {
+    e.stopPropagation()
+    try { await api(`/tickets/${t.id}/status`, { method: 'POST', body: { status: to } }); toast.success(`${t.ticket_no} moved to ${label}.`); f.status ? set('status', to) : load() }
+    catch (err) { toast.error(err.message) }
+  }
 
   const set = (k, v) => setF(s => ({ ...s, [k]: v, ...(k === 'page' ? {} : { page: 1 }) }))
   useEffect(() => { const { from, to, ...rest } = f; localStorage.setItem('tickets.filters', JSON.stringify(rest)) }, [f])
@@ -96,7 +101,7 @@ export default function Tickets() {
 
       {timers.length > 0 && (
         <div className="mb-4 space-y-2">
-          {timers.map(t => <ActiveTimer key={t.id} t={t} onOpen={() => nav(`/tickets/${t.id}`)} />)}
+          {timers.map(t => <ActiveTimer key={t.id} t={t} onOpen={() => nav(`/tickets/${t.id}`)} onChanged={load} />)}
         </div>
       )}
 
@@ -182,7 +187,10 @@ export default function Tickets() {
                   )}
                   {!isClient && <td><TypeTag type={t.type} /></td>}
                   {!isClient && <td><PriorityTag priority={t.priority} /></td>}
-                  <td><span className="inline-flex items-center gap-1.5"><StatusTag status={isClient ? (['completed', 'closed'].includes(t.status) ? t.status : 'open') : t.status} />{!isClient && t.running_timers > 0 && <span className="inline-flex items-center gap-1 text-xs text-green-700"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />Timer on</span>}</span></td>
+                  <td><span className="inline-flex items-center gap-1.5"><StatusTag status={isClient ? (['completed', 'closed'].includes(t.status) ? t.status : 'open') : t.status} />{!isClient && t.running_timers > 0 && <span className="inline-flex items-center gap-1 text-xs text-green-700"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />Timer on</span>}
+                    {!isClient && !user?.isQa && ['open', 'in_progress'].includes(t.status) && <><Button size="sm" onClick={e => moveTicket(e, t, 'dev_completed', 'Dev Completed')}>✓ Mark completed</Button><Button size="sm" variant="primary" onClick={e => moveTicket(e, t, 'in_testing', 'In Testing')}>⇅ Move to testing</Button></>}
+                    {!isClient && !user?.isQa && t.status === 'dev_completed' && <><Button size="sm" onClick={e => moveTicket(e, t, 'in_progress', 'In Progress')}>↺ Reopen</Button><Button size="sm" variant="primary" onClick={e => moveTicket(e, t, 'in_testing', 'In Testing')}>⇅ Move to testing</Button></>}
+                  </span></td>
                   {!isClient && <td className="tabular-nums text-slate-600 whitespace-nowrap">{t.seconds ? dur(t.seconds) : '—'}</td>}
                   <td className="text-slate-600 whitespace-nowrap">{fmtDT(t.created_at)}</td>
                 </tr>
@@ -198,7 +206,7 @@ export default function Tickets() {
       {assigning && <AssignTicket t={assigning} employees={employees} projects={projects} onClose={() => setAssigning(null)} onSaved={() => { setAssigning(null); load() }} />}
       {claiming && <ConfirmDialog title={`Assign ${claiming.ticket_no} to yourself?`} message={`“${claiming.title}” on ${claiming.project_name} will be assigned to you, and you can start working on it.`}
         confirmLabel="Yes, assign to me" tone="warn" onConfirm={() => claim(claiming)} onClose={() => setClaiming(null)} />}
-      {raising && <RaiseTicket client={isClient} projects={projects} defaultProject={f.project_id} onClose={() => setRaising(false)} onSaved={t => { setRaising(false); toast.success(`Ticket ${t.ticket_no} raised.`); if (t.forMe) { askToStart({ kind: 'ticket', id: t.id }); nav('/my-tasks') } else if (manager || isClient) nav(`/tickets/${t.id}`); else load() }} />}
+      {raising && <RaiseTicket client={isClient} projects={projects} defaultProject={f.project_id} onClose={() => setRaising(false)} onSaved={t => { setRaising(false); toast.success(`Ticket ${t.ticket_no} raised.`); if (manager || isClient) nav(`/tickets/${t.id}`); else load() }} />}
     </div>
   )
 }
@@ -420,17 +428,27 @@ function AssignTicket({ t, employees, onClose, onSaved }) {
 }
 
 // A running or paused timer of the signed-in user, ticking live.
-function ActiveTimer({ t, onOpen }) {
+function ActiveTimer({ t, onOpen, onChanged }) {
+  const [busy, setBusy] = useState(false)
+  // Pause / resume right here; Stop stays on the ticket page, where it asks what was done.
+  const act = async (e, action) => {
+    e.stopPropagation(); setBusy(true)
+    try { await api(`/tickets/${t.id}/timer`, { method: 'POST', body: { action } }); toast.success(`Timer ${action === 'pause' ? 'paused' : 'resumed'}.`); onChanged() }
+    catch (err) { toast.error(err.message) } finally { setBusy(false) }
+  }
   const [now, setNow] = useState(Date.now())
   const base = useRef(Date.now())
   useEffect(() => { if (t.state !== 'running') return; const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i) }, [t.state])
   const secs = t.session_seconds + (t.state === 'running' ? (now - base.current) / 1000 : 0)
   return (
-    <button type="button" onClick={onOpen} className={`w-full flex items-center gap-3 rounded-xl border px-4 py-2.5 text-left transition hover:shadow ${t.state === 'running' ? 'border-green-200 bg-green-50' : 'border-amber-300 bg-amber-50'}`}>
+    <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={e => e.key === 'Enter' && onOpen()} className={`w-full cursor-pointer flex items-center gap-3 rounded-xl border px-4 py-2.5 text-left transition hover:shadow ${t.state === 'running' ? 'border-green-200 bg-green-50' : 'border-amber-300 bg-amber-50'}`}>
       <Timer size={18} className={t.state === 'running' ? 'text-green-700' : 'text-amber-700'} />
       <span className="text-sm text-slate-700"><b>{t.state === 'running' ? 'Timer running' : 'Timer paused'}</b> on <b className="text-indigo-600">{t.ticket_no}</b> · {t.title}</span>
       <span className="ml-auto font-mono tabular-nums font-semibold text-slate-800">{clock(secs)}</span>
-    </button>
+      {t.state === 'running'
+        ? <Button size="sm" onClick={e => act(e, 'pause')} disabled={busy}><Pause size={12} className="mr-1" />Pause</Button>
+        : <Button size="sm" variant="primary" onClick={e => act(e, 'resume')} disabled={busy}><Play size={12} className="mr-1" />Resume</Button>}
+    </div>
   )
 }
 

@@ -579,9 +579,9 @@ function TicketActions({ d, t, client, admin, isQa, setStatus, setChanging, setR
   } else {
     // Developer: mark their own work completed first, then hand it to testing (strict order).
     btns = <>
-      {can.status && ['open', 'in_progress'].includes(st) && <Button variant="primary" onClick={() => setStatus('dev_completed')}>✓ Mark completed</Button>}
+      {can.status && ['open', 'in_progress'].includes(st) && <Button variant="default" onClick={() => setStatus('dev_completed')}>✓ Mark completed</Button>}
       {can.status && st === 'dev_completed' && <Button variant="default" onClick={() => setStatus('in_progress')}>↺ Reopen</Button>}
-      {can.status && st === 'dev_completed' && <Button variant="primary" onClick={() => setStatus('in_testing')}>⇅ Move to testing</Button>}
+      {can.status && ['open', 'in_progress', 'dev_completed'].includes(st) && <Button variant="primary" onClick={() => setStatus('in_testing')}>⇅ Move to testing</Button>}
       {st === 'in_testing' && <span className="text-sm text-fg-3">With the testing team…</span>}
     </>
   }

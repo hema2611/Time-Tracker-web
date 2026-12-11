@@ -651,9 +651,11 @@ function TaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
             </>
           ) : completed ? (
             <Button size="sm" variant="ghost" onClick={() => statusAct('reopen')} disabled={busy}><RotateCcw size={13} className="mr-1" />Reopen</Button>
-          ) : (
-            <Button size="sm" variant="primary" onClick={() => setDoneAsk(true)} disabled={busy}><Circle size={13} className="mr-1" />Mark completed</Button>
-          )}
+          ) : (<>
+            {/* Move to testing = done + handed to testing; Mark completed first is optional. A tester's own task just completes. */}
+            <Button size="sm" variant={isQa ? 'primary' : 'default'} onClick={() => setDoneAsk(true)} disabled={busy}><Circle size={13} className="mr-1" />Mark completed</Button>
+            {!isQa && <Button size="sm" variant="primary" onClick={() => statusAct('to_testing')} disabled={busy}><ClipboardCheck size={12} className="mr-1" />Move to testing</Button>}
+          </>)}
         </div>
       </div>
       {asking && <ConfirmDialog title={ASK_TASK[asking].title} message={`"${task.text}": ${ASK_TASK[asking].text}`} confirmLabel={ASK_TASK[asking].btn} tone="warn"
@@ -723,8 +725,11 @@ function TicketRow({ ticket, fetchedAt, onChanged }) {
             {showTimer && state === 'paused' && <Button size="sm" variant="primary" onClick={() => setAsking('resume')} disabled={busy}><Play size={12} className="mr-1" />Resume</Button>}
             {state !== 'idle' && <Button size="sm" variant="danger" onClick={() => setAsking('stop')} disabled={busy}><Square size={11} className="mr-1" />Stop</Button>}
 
-            {/* Developer: mark their work completed first; then move it to testing. Strict order. */}
-            {devActive && !isQa && <Button size="sm" variant="primary" onClick={() => moveTo('dev_completed', 'Dev Completed')} disabled={busy}><Circle size={13} className="mr-1" />Mark completed</Button>}
+            {/* Developer: Move to testing means done + handed over; Mark completed first is optional. */}
+            {devActive && !isQa && <>
+              <Button size="sm" onClick={() => moveTo('dev_completed', 'Dev Completed')} disabled={busy}><Circle size={13} className="mr-1" />Mark completed</Button>
+              <Button size="sm" variant="primary" onClick={() => moveTo('in_testing', 'In Testing')} disabled={busy}><ClipboardCheck size={12} className="mr-1" />Move to testing</Button>
+            </>}
             {status === 'dev_completed' && !isQa && <>
               <Button size="sm" variant="ghost" onClick={() => moveTo('in_progress', 'In Progress')} disabled={busy}><RotateCcw size={12} className="mr-1" />Reopen</Button>
               <Button size="sm" variant="primary" onClick={() => moveTo('in_testing', 'In Testing')} disabled={busy}><ClipboardCheck size={12} className="mr-1" />Move to testing</Button>
@@ -824,9 +829,11 @@ function OverdueTaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
             </>
           ) : completed ? (
             <Button size="sm" variant="ghost" onClick={() => statusAct('reopen')} disabled={busy}><RotateCcw size={13} className="mr-1" />Reopen</Button>
-          ) : (
-            <Button size="sm" variant="primary" onClick={() => setDoneAsk(true)} disabled={busy}><Circle size={13} className="mr-1" />Mark completed</Button>
-          )}
+          ) : (<>
+            {/* Move to testing = done + handed to testing; Mark completed first is optional. A tester's own task just completes. */}
+            <Button size="sm" variant={isQa ? 'primary' : 'default'} onClick={() => setDoneAsk(true)} disabled={busy}><Circle size={13} className="mr-1" />Mark completed</Button>
+            {!isQa && <Button size="sm" variant="primary" onClick={() => statusAct('to_testing')} disabled={busy}><ClipboardCheck size={12} className="mr-1" />Move to testing</Button>}
+          </>)}
         </div>
       </div>
       {asking && <ConfirmDialog title={ASK_TASK[asking].title} message={`"${task.text}": ${ASK_TASK[asking].text}`} confirmLabel={ASK_TASK[asking].btn} tone="warn"
