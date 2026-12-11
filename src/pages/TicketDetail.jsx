@@ -64,6 +64,16 @@ export default function TicketDetail() {
     if (status === t.status) return
     const from = STATUS[t.status].label, to = STATUS[status].label
     const timerOn = d.my_timer.state !== 'idle' || (d.time_logs || []).some(l => !l.ended_at)
+    // Tester passes an internal ticket: the API closes it in the same step, so say so.
+    if (isQa && status === 'completed' && t.source !== 'client') return setConfirming({
+      title: `Pass & close ${t.ticket_no}?`,
+      message: `Testing passed. This internal ticket will be closed — the work is done and the developer and raiser are told. Only an admin can reopen it.${timerOn ? ' The running timer will be stopped and the time saved.' : ''}`,
+      confirmLabel: 'Yes, pass & close', tone: 'warn',
+      onConfirm: async () => {
+        try { await api(`/tickets/${t.id}/status`, { method: 'POST', body: { status } }); toast.success(`${t.ticket_no} passed and closed.`); load() }
+        catch (e) { toast.error(e.message) }
+      },
+    })
     setConfirming({
       title: status === 'closed' ? `Close ${t.ticket_no}?` : status === 'completed' ? `Mark ${t.ticket_no} as completed?` : `Move ${t.ticket_no} to ${to}?`,
       message: status === 'closed' ? `Closing confirms the work is finished and nothing more is needed. ${d.client ? 'Only our team can reopen it.' : 'Only an admin can reopen it.'}${timerOn ? ' The running timer will be stopped and the time saved.' : ''}` : `This ticket is currently ${from}.${status === 'completed' ? ' Completing it closes the work on this ticket and no new timer can be started until it is reopened.' : ''}${timerOn ? ' The running timer will be stopped and the time saved to the log.' : ''}`,
@@ -484,7 +494,7 @@ const ASK = {
   pause: { title: 'Pause the timer?', text: 'The time stops counting until you resume. This session is kept.', btn: 'Pause', busy: 'Pausing…', icon: Pause, variant: 'default', cls: 'bg-amber-100 text-amber-700' },
   resume: { title: 'Resume the timer?', text: 'Your time continues from where you paused.', btn: 'Resume', busy: 'Resuming…', icon: Play, variant: 'primary', cls: 'bg-indigo-100 text-indigo-700' },
 }
-function TimerConfirm({ action, ticket, session, other, onClose, onConfirm }) {
+export function TimerConfirm({ action, ticket, session, other, onClose, onConfirm }) {
   const a = ASK[action]
   const [busy, setBusy] = useState(false)
   const go = async () => { setBusy(true); await onConfirm(); setBusy(false) }
@@ -573,8 +583,9 @@ function TicketActions({ d, t, client, admin, isQa, setStatus, setChanging, setR
   } else if (isQa) {
     btns = <>
       {st === 'in_testing' && <Button variant="danger" onClick={() => setReturning(true)}>↩ Return to developer</Button>}
-      {st === 'in_testing' && <Button variant="success" onClick={() => setStatus('completed')}>✓ Mark passed</Button>}
-      {qaCanClose && st !== 'closed' && st !== 'completed' && <Button variant="default" onClick={() => setStatus('closed')}>Close (internal)</Button>}
+      {/* Internal tickets close on pass (the API does it); client tickets wait for the client to close. */}
+      {st === 'in_testing' && <Button variant="success" onClick={() => setStatus('completed')}>{qaCanClose ? '✓ Pass & close' : '✓ Mark passed'}</Button>}
+      {qaCanClose && !['closed', 'completed', 'in_testing'].includes(st) && <Button variant="default" onClick={() => setStatus('closed')}>Close (internal)</Button>}
     </>
   } else {
     // Developer: mark their own work completed first, then hand it to testing (strict order).
