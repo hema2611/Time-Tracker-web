@@ -89,7 +89,7 @@ export default function App() {
           {user.role !== 'client' && <Route path="/leave" element={<LeavePermission />} />}
           <Route path="/tickets" element={<Tickets />} />
           <Route path="/tickets/:id" element={<TicketDetail />} />
-          {user.role !== 'client' && <Route path="/my-tasks" element={<WorkAllotment />} />}
+          {user.role !== 'client' && <Route path="/my-tasks" element={user.isQa ? <Navigate to="/testing-queue" replace /> : <WorkAllotment />} />}
           {/* Old path kept so existing links/bookmarks still work. */}
           {user.role !== 'client' && <Route path="/work-allotment" element={<Navigate to="/my-tasks" replace />} />}
           {user.isQa && <Route path="/testing-queue" element={<TestingQueue />} />}

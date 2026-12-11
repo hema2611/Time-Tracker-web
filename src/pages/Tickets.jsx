@@ -505,6 +505,7 @@ export async function sendForm(path, fd) {
 function RaiseTicket({ client, projects: initialProjects, defaultProject, onClose, onSaved }) {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
+  const isQa = !!user?.isQa // testers raise bugs for the team — the ticket goes unassigned, not to themselves
   const [projects, setProjects] = useState(initialProjects)
   const [f, setF] = useState({ project_id: defaultProject || '', title: '', description: '', type: 'bug', priority: 'medium', reported_by: 'client', reporter_name: '', due_date: '', assignee_ids: [] })
   const [employees, setEmployees] = useState([])
@@ -532,7 +533,7 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
   // A client with one project gets it picked already.
   useEffect(() => { if (client && !f.project_id && projects.length === 1) set('project_id', projects[0].id) }, [client, projects])
   // Non-admin: assigned to self once employees load (with the special access, as the starting pick they can change).
-  const myEmployee = !isAdmin && !client ? employees.find(e => e.user_id === user?.id) : null
+  const myEmployee = !isAdmin && !isQa && !client ? employees.find(e => e.user_id === user?.id) : null
   useEffect(() => {
     if (myEmployee) setF(s => ({ ...s, assignee_ids: s.assignee_ids.length ? s.assignee_ids : [myEmployee.id] }))
   }, [myEmployee?.id])
@@ -584,6 +585,7 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
         <Dropdown label="Project" required value={f.project_id} error={errors.project_id} onChange={v => set('project_id', v)} placeholder="Select a project"
           options={projects.map(p => ({ value: p.id, label: `${p.name} (${p.prefix})` }))}
           {...(client ? {} : qa.props('project', async id => { await loadOptions(); set('project_id', id) }))} />
+        {isQa && !client && <p className="-mt-1 text-xs text-slate-500">This goes to the project team to pick up — you don't choose who works on it.</p>}
         <Input label="Issue" req value={f.title} error={errors.title} onChange={e => set('title', e.target.value)} maxLength={200} placeholder="e.g. SAP data sync failure" />
         <div>
           <div className="flex items-center justify-between mb-1">
@@ -615,7 +617,7 @@ function RaiseTicket({ client, projects: initialProjects, defaultProject, onClos
           <Input label="Reporter Name (optional)" value={f.reporter_name} onChange={e => set('reporter_name', e.target.value)} maxLength={160} placeholder="Who reported it" />
           <DatePicker label="Due Date (optional)" value={f.due_date} min={isoDate(new Date())} onChange={v => set('due_date', v || '')} hint="Today or later" />
         </div>
-        {canPick ? (
+        {canPick && !isQa ? (
           <MultiSelect label="Assign To (optional)" value={f.assignee_ids} onChange={v => set('assignee_ids', v)} placeholder="Select employees"
             options={assigneeOptions}
             {...(isAdmin ? qa.props('employee', async id => { await loadOptions(); setF(s => ({ ...s, assignee_ids: [...s.assignee_ids, id] })) }) : {})} />

@@ -653,7 +653,7 @@ function TaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
       {asking && <ConfirmDialog title={ASK_TASK[asking].title} message={`"${task.text}": ${ASK_TASK[asking].text}`} confirmLabel={ASK_TASK[asking].btn} tone="warn"
         onConfirm={() => act(asking)} onClose={() => setAsking(null)} />}
       {doneAsk && <ConfirmDialog title="Mark your work completed?"
-        message={`"${task.text}" will be marked completed by you${running ? ' and its running timer will stop' : ''}. Next, move it to the testing team to verify.`}
+        message={`"${task.text}" will be marked completed by you${running ? ' and its running timer will stop' : ''}.${isQa ? '' : ' Next, move it to the testing team to verify.'}`}
         confirmLabel="Mark completed" tone="warn"
         onConfirm={() => statusAct('complete')} onClose={() => setDoneAsk(false)} />}
       {returnAsk && <TaskReturnDialog task={task} onClose={() => setReturnAsk(false)} onSubmit={reason => statusAct('qa_return', reason)} />}
@@ -826,7 +826,7 @@ function OverdueTaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
       {asking && <ConfirmDialog title={ASK_TASK[asking].title} message={`"${task.text}": ${ASK_TASK[asking].text}`} confirmLabel={ASK_TASK[asking].btn} tone="warn"
         onConfirm={() => act(asking)} onClose={() => setAsking(null)} />}
       {doneAsk && <ConfirmDialog title="Mark your work completed?"
-        message={`"${task.text}" will be marked completed by you${running ? ' and its running timer will stop' : ''}. Next, move it to the testing team to verify.`}
+        message={`"${task.text}" will be marked completed by you${running ? ' and its running timer will stop' : ''}.${isQa ? '' : ' Next, move it to the testing team to verify.'}`}
         confirmLabel="Mark completed" tone="warn"
         onConfirm={() => statusAct('complete')} onClose={() => setDoneAsk(false)} />}
       {returnAsk && <TaskReturnDialog task={task} onClose={() => setReturnAsk(false)} onSubmit={reason => statusAct('qa_return', reason)} />}
@@ -1237,7 +1237,7 @@ function EodDialog({ i, onClose, onDone }) {
 }
 
 // Self-allot form (now with priority)
-function SelfAllotForm({ onClose, onSaved }) {
+export function SelfAllotForm({ onClose, onSaved }) {
   const [opts, setOpts] = useState(null)
   const [items, setItems] = useState([{ key: Math.random().toString(36).slice(2), project_id: '', works: [{ text: '', priority: null }] }])
   const [errors, setErrors] = useState({})

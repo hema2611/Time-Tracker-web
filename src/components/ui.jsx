@@ -42,9 +42,22 @@ export function useDismiss(open, ref, close) {
 // Multi-select with search, checkboxes and removable chips. value = array of option values.
 export function MultiSelect({ label, value = [], onChange, options, placeholder = 'Select…', req, error, hint, className = '', onAddNew, addLabel, inline = false }) {
   const [open, setOpen] = useState(false)
+  const [dropUp, setDropUp] = useState(false)
   const [q, setQ] = useState('')
   const ref = useRef(null)
+  const btnRef = useRef(null)
   useDismiss(open, ref, () => setOpen(false))
+  // Flip upward when the panel would overflow below the viewport (e.g. a field near the bottom of a modal).
+  const openMenu = () => {
+    setOpen(o => {
+      if (!o && btnRef.current && !inline) {
+        const r = btnRef.current.getBoundingClientRect()
+        const below = window.innerHeight - r.bottom
+        setDropUp(below < 320 && r.top > below)
+      }
+      return !o
+    })
+  }
   const has = v => value.some(x => String(x) === String(v))
   const toggle = v => onChange(has(v) ? value.filter(x => String(x) !== String(v)) : [...value, v])
   const shown = options.filter(o => o.label.toLowerCase().includes(q.trim().toLowerCase()))
@@ -59,13 +72,13 @@ export function MultiSelect({ label, value = [], onChange, options, placeholder 
     <div className={`block ${className}`}>
       {label && <span className="block text-xs font-medium text-slate-600 mb-1">{label}{req && <span className="text-red-500"> *</span>}</span>}
       <div className="relative" ref={ref}>
-        <button type="button" onClick={() => setOpen(o => !o)}
+        <button type="button" ref={btnRef} onClick={openMenu}
           className={`w-full flex items-center justify-between gap-2 border rounded-xl px-3 py-2 bg-surface text-left focus:outline-none focus:ring-2 ${error ? 'border-red-300 focus:ring-red-200' : 'border-slate-200 focus:ring-indigo-200'}`}>
           <span className={selected.length ? 'text-slate-800' : 'text-slate-400'}>{selected.length ? `${selected.length} selected` : placeholder}</span>
           <ChevronDown size={16} className={`shrink-0 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
         </button>
         {open && (
-          <div className={`${inline ? 'relative' : 'absolute z-50 shadow-pop'} mt-1 w-full bg-surface border border-slate-200 rounded-xl`}>
+          <div className={`${inline ? 'relative mt-1' : `absolute z-50 shadow-pop ${dropUp ? 'bottom-full mb-1' : 'top-full mt-1'}`} w-full bg-surface border border-slate-200 rounded-xl`}>
             <div className="p-2 border-b border-slate-100">
               <div className="relative">
                 <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />

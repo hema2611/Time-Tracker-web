@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FlaskConical, RotateCcw, CheckCircle2, X, Clock } from 'lucide-react'
+import { FlaskConical, RotateCcw, CheckCircle2, X, Clock, Plus } from 'lucide-react'
 import { api } from '../lib/api.js'
+import { SelfAllotForm } from './WorkAllotment.jsx'
 import { fmtDT } from '../lib/tickets.jsx'
 import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Modal, Textarea, useTableTools } from '../components/ui.jsx'
@@ -37,6 +38,7 @@ export default function TestingQueue() {
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState('')
   const [returning, setReturning] = useState(null) // the task being returned
+  const [adding, setAdding] = useState(false) // tester allotting themselves a new task
 
   const load = () => {
     setLoading(true)
@@ -54,7 +56,7 @@ export default function TestingQueue() {
   const act = async (task, action, reason) => {
     try {
       await api(`/work-allotments/items/${task.item_id}/tasks/${task.work_id}/status`, { method: 'POST', body: { action, ...(reason && { reason }) } })
-      toast.success({ qa_complete: 'Marked completed.', qa_return: 'Sent back to the developer.', qa_close: 'Task closed.' }[action])
+      toast.success({ complete: 'Marked completed.', qa_complete: 'Marked completed.', qa_return: 'Sent back to the developer.', qa_close: 'Task closed.' }[action])
       setReturning(null); load()
     } catch (e) { toast.error(e.message) }
   }
@@ -64,9 +66,11 @@ export default function TestingQueue() {
 
   return (
     <div className="max-w-5xl">
-      <PageHeader title="Testing Queue" sub="Everything waiting for the testing team to verify — across every project." />
+      <PageHeader title="Testing Queue" sub="Everything waiting for the testing team to verify — and your own testing tasks."
+        actions={<Button variant="primary" onClick={() => setAdding(true)}><Plus size={16} className="inline -mt-0.5 mr-1" />New task</Button>} />
+      {adding && <SelfAllotForm onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load() }} />}
 
-      {!loading && (data?.tasks?.length > 0) && (
+      {!loading && (
         <div className="flex flex-wrap gap-1 mb-4 border-b border-line">
           {TABS.map(t => {
             const on = tab === t.v
@@ -121,10 +125,11 @@ function QueueRow({ t, onAct, onReturn }) {
           <div className="text-sm text-fg">{t.text}</div>
           <div className="flex flex-wrap items-center gap-2 mt-1">
             <StatusChip status={t.status} />
+            {t.mine && <span className="text-[11px] font-semibold text-violet-strong">Mine</span>}
             <PrChip p={t.priority} />
             <span className="text-[11px] text-fg-3">· {t.project_name}{t.client_name ? ` · ${t.client_name}` : ''}</span>
             {t.testing_now && <span className="text-[11px] font-semibold inline-flex items-center gap-1" style={{ color: 'var(--t-ok)' }}><span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: 'var(--t-ok)' }} />Testing now</span>}
-            <span className="text-[11px] text-fg-3">· {t.status === 'in_testing' ? 'from' : t.status === 'returned' ? 'sent back' : 'passed'} {t.moved_by_name ? `${t.moved_by_name} · ` : ''}{fmtDT(t.moved_at)}</span>
+            <span className="text-[11px] text-fg-3">· {t.mine ? 'added by' : t.status === 'in_testing' ? 'from' : t.status === 'returned' ? 'sent back' : 'passed'} {t.moved_by_name ? `${t.moved_by_name} · ` : ''}{fmtDT(t.moved_at)}</span>
           </div>
           {t.status === 'returned' && t.returned_reason && (
             <div className="mt-1.5 text-xs text-rose-600 bg-rose-50 rounded-md px-2 py-1 inline-flex items-start gap-1.5">
@@ -133,13 +138,14 @@ function QueueRow({ t, onAct, onReturn }) {
           )}
         </div>
         <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-          {t.status === 'in_testing' && <>
+          {t.mine ? (t.status === 'in_testing' && <Button size="sm" variant="primary" onClick={() => run(() => onAct(t, 'complete'))} disabled={busy}><CheckCircle2 size={13} className="mr-1" />Complete</Button>)
+          : t.status === 'in_testing' && <>
             <Button size="sm" variant="danger" onClick={onReturn} disabled={busy}><RotateCcw size={12} className="mr-1" />Return</Button>
             <Button size="sm" variant="primary" onClick={() => run(() => onAct(t, 'qa_complete'))} disabled={busy}><CheckCircle2 size={13} className="mr-1" />Passed</Button>
             <Button size="sm" onClick={() => run(() => onAct(t, 'qa_close'))} disabled={busy}>Close</Button>
           </>}
-          {t.status === 'returned' && <span className="text-xs text-fg-3 px-2 py-1.5">Back with the developer…</span>}
-          {t.status === 'completed' && <Button size="sm" onClick={() => run(() => onAct(t, 'qa_close'))} disabled={busy}><X size={12} className="mr-1" />Close</Button>}
+          {!t.mine && t.status === 'returned' && <span className="text-xs text-fg-3 px-2 py-1.5">Back with the developer…</span>}
+          {!t.mine && t.status === 'completed' && <Button size="sm" onClick={() => run(() => onAct(t, 'qa_close'))} disabled={busy}><X size={12} className="mr-1" />Close</Button>}
         </div>
       </div>
     </div>

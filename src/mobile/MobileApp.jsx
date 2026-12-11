@@ -17,6 +17,7 @@ import HolidayCalendar from '../pages/HolidayCalendar.jsx'
 import Events from '../pages/Events.jsx'
 import Reimbursements from '../pages/Reimbursements.jsx'
 import WorkAllotment from '../pages/WorkAllotment.jsx'
+import TestingQueue from '../pages/TestingQueue.jsx'
 import AllotWork from '../pages/AllotWork.jsx'
 import Download from '../pages/Download.jsx'
 import { useAuth } from '../auth.jsx'
@@ -49,7 +50,7 @@ function AllPages() {
   useEffect(() => { api('/permissions/me').then(setPermissions).catch(() => setPermissions({ modules: {} })) }, [user?.id])
   if (!permissions) return null
   const groups = makeGroups(user)
-    .map(g => ({ ...g, items: g.items.filter(i => !TAB_PATHS.has(i.to) && (i.adminOnly ? user.role === 'admin' : (i.always || permissions.modules?.[i.permission]?.view))) }))
+    .map(g => ({ ...g, items: g.items.filter(i => !TAB_PATHS.has(i.to) && !(i.notQa && user.isQa) && (!i.qaOnly || user.isQa) && (i.adminOnly ? user.role === 'admin' : (i.always || permissions.modules?.[i.permission]?.view))) }))
     .filter(g => g.items.length)
   return groups.map(g => (
     <div key={g.key} className="mt-6">
@@ -161,7 +162,8 @@ export default function MobileApp() {
             {staff && <Route path="/project-repository" element={<Framed><ProjectRepository /></Framed>} />}
             {staff && <Route path="/holiday-calendar" element={<Framed><HolidayCalendar /></Framed>} />}
             {staff && <Route path="/events" element={<Framed><Events /></Framed>} />}
-            {staff && <Route path="/my-tasks" element={<Framed><WorkAllotment /></Framed>} />}
+            {staff && <Route path="/my-tasks" element={user.isQa ? <Navigate to="/testing-queue" replace /> : <Framed><WorkAllotment /></Framed>} />}
+            {user.isQa && <Route path="/testing-queue" element={<Framed><TestingQueue /></Framed>} />}
             {staff && <Route path="/work-allotment" element={<Navigate to="/my-tasks" replace />} />}
             {staff && <Route path="/allot-work" element={<Framed><AllotWork /></Framed>} />}
             {staff && <Route path="/reimbursements" element={<Framed><Reimbursements /></Framed>} />}
