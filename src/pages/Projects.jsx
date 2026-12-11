@@ -224,66 +224,56 @@ function ProjectDetails({ project: p, onClose }) {
   )
 }
 
-// Pick the employees who work on this project. Newly added ones get an email with the project details and documents.
-// Send login PINs: lists the project's current clients and lets you add more before sending.
-// New emails are saved to the project first; then only they get their PIN (with none added, every client
-// gets theirs again). Existing PINs are kept, so a signed-in client is never locked out.
+// Send login PINs: starts with the project's clients; remove any, clear all, or add other emails.
+// Only the listed emails are mailed, each their own PIN (nothing is added to the project).
 function InviteClientsDialog({ project, onClose, onDone }) {
-  const existing = project.client_emails || []
-  const [added, setAdded] = useState([])
+  const [list, setList] = useState(project.client_emails || [])
   const [draft, setDraft] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const all = [...existing, ...added]
 
   const addDraft = () => {
     const parts = draft.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean)
     if (!parts.length) return
     const bad = parts.find(x => !EMAIL.test(x))
     if (bad) { setErr(`“${bad}” is not a valid email.`); return }
-    setAdded(a => [...new Set([...a, ...parts.filter(x => !all.includes(x))])])
+    setList(l => [...new Set([...l, ...parts])])
     setDraft(''); setErr('')
   }
 
   const send = async () => {
     setBusy(true); setErr('')
     try {
-      if (added.length) {
-        const cols = ['name', 'ticket_prefix', 'project_type', 'client_name', 'address', 'contact_person', 'contact_dial', 'contact_phone',
-          'secondary_contact_person', 'secondary_contact_dial', 'secondary_contact_phone', 'status']
-        const body = Object.fromEntries(cols.map(c => [c, project[c]]))
-        // skip_pin_mail: the call below emails the added clients their PIN (one email each).
-        await api(`/project-master/${project.id}`, { method: 'PUT', body: { ...body, client_emails: all, skip_pin_mail: true } })
-      }
-      const d = await api(`/project-master/${project.id}/resend-client-pins`, { method: 'POST', body: { emails: added } })
-      if (d.sent === d.clients) toast.success(`Login PIN sent to ${d.sent} client${d.sent === 1 ? '' : 's'}.`)
-      else toast.error(`Login PIN sent to ${d.sent} of ${d.clients} clients. Some emails could not be sent.`)
+      const d = await api(`/project-master/${project.id}/resend-client-pins`, { method: 'POST', body: { emails: list } })
+      if (d.sent === d.clients) toast.success(`Login PIN sent to ${d.sent} email${d.sent === 1 ? '' : 's'}.`)
+      else toast.error(`Login PIN sent to ${d.sent} of ${d.clients} emails. Some could not be sent.`)
       onDone(); onClose()
     } catch (e) { setErr(e.message); setBusy(false) }
   }
 
   return (
-    <Modal title="Send login PIN to clients" sub={project.name} size="max-w-md" onClose={onClose}>
+    <Modal title="Send login PIN" sub={project.name} size="max-w-md" onClose={onClose}>
       <div className="p-5 space-y-4">
         <div>
-          <span className="block text-xs font-medium text-slate-600 mb-1.5">Clients ({all.length})</span>
-          {all.length === 0 ? <p className="text-sm text-slate-400">No clients yet. Add one below.</p> : (
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-xs font-medium text-slate-600">Send to ({list.length})</span>
+            {list.length > 0 && <button type="button" onClick={() => setList([])} className="text-xs font-medium text-slate-500 hover:text-red-600">Clear all</button>}
+          </div>
+          {list.length === 0 ? <p className="text-sm text-slate-400">No emails selected. Add one below.</p> : (
             <ul className="space-y-1.5 max-h-56 overflow-y-auto">
-              {all.map(e => (
+              {list.map(e => (
                 <li key={e} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700">
                   <span className="inline-flex items-center gap-2 truncate"><Mail size={14} className="text-slate-400 shrink-0" />{e}</span>
-                  {added.includes(e)
-                    ? <button type="button" onClick={() => setAdded(a => a.filter(x => x !== e))} className="text-slate-400 hover:text-red-600 shrink-0" aria-label={`Remove ${e}`}><X size={14} /></button>
-                    : <span className="text-[11px] uppercase tracking-wide text-slate-400 shrink-0">client</span>}
+                  <button type="button" onClick={() => setList(l => l.filter(x => x !== e))} className="text-slate-400 hover:text-red-600 shrink-0" aria-label={`Remove ${e}`}><X size={14} /></button>
                 </li>
               ))}
             </ul>
           )}
         </div>
         <div>
-          <span className="block text-xs font-medium text-slate-600 mb-1">Add more clients</span>
+          <span className="block text-xs font-medium text-slate-600 mb-1">Add email</span>
           <div className="flex gap-2">
-            <input value={draft} type="email" autoComplete="off" placeholder="client@company.com"
+            <input value={draft} type="email" autoComplete="off" placeholder="name@company.com"
               onChange={e => { setDraft(e.target.value); if (err) setErr('') }}
               onKeyDown={e => { if (['Enter', ',', ';'].includes(e.key)) { e.preventDefault(); addDraft() } }}
               className="flex-1 rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
@@ -291,16 +281,17 @@ function InviteClientsDialog({ project, onClose, onDone }) {
           </div>
           {err && <span className="block text-xs text-red-600 mt-1">{err}</span>}
         </div>
-        <p className="text-xs text-slate-500">{added.length ? 'Only the clients you added get' : 'Every client gets'} their 4-digit login PIN by email. Clients who already have a PIN keep the same one.</p>
+        <p className="text-xs text-slate-500">Each email gets its own message with its own 4-digit PIN. An email that already has a login gets its same PIN; a new email gets a new one. Emails added here are not added to the project as clients.</p>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={send} disabled={busy || !all.length}>{busy ? 'Sending…' : 'Send login PIN'}</Button>
+          <Button variant="primary" onClick={send} disabled={busy || !list.length}>{busy ? 'Sending…' : 'Send login PIN'}</Button>
         </div>
       </div>
     </Modal>
   )
 }
 
+// Pick the employees who work on this project. Newly added ones get an email with the project details and documents.
 function AssignDialog({ project, onClose, onSaved }) {
   const [emps, setEmps] = useState([])
   // QA / testers are on every project automatically, so they're not listed or stored here.
