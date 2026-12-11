@@ -348,6 +348,7 @@ export function Dropdown({ label, value, onChange, options, placeholder = 'Selec
                 </li>
               )
             })}
+            {!options.length && <li className="px-3 py-2 text-sm text-slate-400">No options</li>}
             {onAddNew && <AddNewRow label={addLabel} onClick={() => { setOpen(false); onAddNew() }} />}
           </ul>
         )}

@@ -39,3 +39,6 @@ button:disabled { cursor: not-allowed; }
 }
 /* Frosted tiles on the hero. */
 .glass { background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.28); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+
+/* The toast closes when its bar's animation ends, so the bar keeps running even with reduced motion. */
+@media (prefers-reduced-motion: reduce) { .toast-bar { animation: toast-bar 3.2s linear forwards !important; } }

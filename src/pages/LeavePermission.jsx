@@ -36,6 +36,7 @@ export default function LeavePermission() {
   const [confirming, setConfirming] = useState(null)
   const [deciding, setDeciding] = useState(null)
   const [configuring, setConfiguring] = useState(false)
+  const [recording, setRecording] = useState(false)
 
   const [teamKey, setTeamKey] = useState(0)
   const [canTypes, setCanTypes] = useState(false) // Leave Types edit: separate from approving requests
@@ -81,10 +82,11 @@ export default function LeavePermission() {
         ? <MyLeave year={year} setYear={setYear} summary={summary} rows={rows} loading={loading} canApply={!!perms.create}
             onApply={setApplying} onWithdraw={cancel} />
         : <TeamLeave user={user} year={year} setYear={setYear} reloadKey={teamKey} onDecide={(x, status) => setDeciding({ x, status })}
-            extra={canTypes && <Button variant="ghost" onClick={() => setConfiguring(true)}><Settings2 size={15} className="inline -mt-0.5 mr-1.5" />Leave types</Button>} />}
+            extra={<><Button variant="ghost" onClick={() => setRecording(true)}><CalendarOff size={15} className="inline -mt-0.5 mr-1.5" />Record leave</Button>{canTypes && <Button variant="ghost" onClick={() => setConfiguring(true)}><Settings2 size={15} className="inline -mt-0.5 mr-1.5" />Leave types</Button>}</>} />}
       {applying && <ApplyDialog tab={applying} onTab={setApplying} summary={summary} onClose={() => setApplying(null)} onSaved={() => { setApplying(null); reload() }} />}
       {deciding && <DecisionDialog {...deciding} onClose={() => setDeciding(null)} onDone={() => { setDeciding(null); setTeamKey(k => k + 1); reload() }} />}
       {confirming && <ConfirmDialog {...confirming} tone="warn" onClose={() => setConfirming(null)} />}
+      {recording && <RecordLeave onClose={() => setRecording(false)} onDone={() => { setRecording(false); setTeamKey(k => k + 1); reload() }} />}
       {configuring && <LeaveTypes onClose={() => setConfiguring(false)} onChanged={loadSummary} />}
     </>
   )
@@ -571,6 +573,49 @@ function DecisionDialog({ x, status, onClose, onDone }) {
   )
 }
 
+/* ---------- Record a leave already taken (managers) ---------- */
+// For someone who was absent and told a manager in person, or never told anyone. Saved as approved.
+function RecordLeave({ onClose, onDone }) {
+  const [people, setPeople] = useState([]), [types, setTypes] = useState([])
+  const [f, setF] = useState({ user_id: '', leave_type_id: '', from_date: '', to_date: '', notice: 'uninformed', reason: '' })
+  const [busy, setBusy] = useState(false)
+  const set = (k, v) => setF(s => ({ ...s, [k]: v }))
+  useEffect(() => {
+    api('/leaves/people').then(d => setPeople(d.people)).catch(e => toast.error(e.message))
+    api('/leaves/types').then(d => setTypes(d.types)).catch(e => toast.error(e.message))
+  }, [])
+  const save = async e => {
+    e.preventDefault()
+    if (!f.user_id || !f.leave_type_id || !f.from_date) return toast.error('Pick the person, leave type and date.')
+    if (f.notice === 'uninformed' && (f.to_date || f.from_date) > todayISO()) return toast.error('An uninformed leave can only be on a past date or today.')
+    setBusy(true)
+    try {
+      const out = await api('/leaves/record', { method: 'POST', body: { ...f, to_date: f.to_date || f.from_date, reason: f.reason.trim() || undefined } })
+      toast.success(`${out.leave_type} recorded for ${plural(out.days, 'day')}.`)
+      onDone()
+    } catch (x) { setBusy(false); toast.error(x.message) }
+  }
+  return (
+    <Modal title="Record leave" sub="Leave told to you in person (any date), or not told at all (past dates). Saved as approved and taken from their balance." onClose={onClose} size="max-w-lg">
+      <form onSubmit={save} noValidate className="p-5 space-y-4">
+        <Dropdown label="Person" required value={f.user_id} onChange={v => set('user_id', v)} options={people.map(p => ({ value: String(p.id), label: p.emp_no ? `${p.name} · ${p.emp_no}` : p.name }))} />
+        <Dropdown label="Leave type" required value={f.leave_type_id} onChange={v => set('leave_type_id', v)} options={types.map(t => ({ value: String(t.id), label: t.name }))} />
+        <div className="grid sm:grid-cols-2 gap-4">
+          <DatePicker label="From Date" req value={f.from_date} onChange={v => { set('from_date', v); if (!f.to_date || f.to_date < v) set('to_date', v) }} />
+          <DatePicker label="To Date" req value={f.to_date} min={f.from_date} onChange={v => set('to_date', v)} />
+        </div>
+        <Dropdown label="Did they inform?" required value={f.notice} onChange={v => set('notice', v)}
+          options={[{ value: 'uninformed', label: 'Not informed (uninformed leave)' }, { value: 'informed', label: 'Informed in person' }]} />
+        <Textarea label="Note (optional)" rows={2} value={f.reason} onChange={e => set('reason', e.target.value)} maxLength={3000} placeholder="e.g. Family emergency, called on the day" />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : 'Record leave'}</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
 /* ---------- Leave types (configuration, edit access) ---------- */
 
 function LeaveTypes({ onClose, onChanged }) {
@@ -747,7 +792,7 @@ function TeamLeave({ user, year, setYear, reloadKey, onDecide, extra }) {
           </button>))}
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-5 mt-5 items-start">
+      <div className="grid lg:grid-cols-2 gap-5 mt-5">
         {/* Waiting for you */}
         <Card id="team-inbox" className="p-6 flex flex-col">
           <div className="flex items-center justify-between mb-4"><h3 className="font-display text-lg">Waiting for you</h3><span className="text-xs text-fg-3">{pending.length ? `${pending.length} to decide` : ''}</span></div>
@@ -795,7 +840,7 @@ function TeamLeave({ user, year, setYear, reloadKey, onDecide, extra }) {
               {ps.map(([u, n]) => [<div key={u} className="truncate text-xs text-fg-2 pr-2">{n}</div>, ...MONTHS.map((m, i) => {
                 const k = `${year}-${pad(i + 1)}`, d = R.filter(r => r.user_id === u && r.type === 'leave' && live(r) && startOf(r).slice(0, 7) === k).reduce((a, r) => a + Number(r.days || 0), 0)
                 return <div key={u + m} title={d ? `${n}, ${m}: ${plural(d, 'day')}` : undefined} className="h-[30px] rounded-md grid place-items-center text-xs font-medium"
-                  style={{ background: d ? `color-mix(in srgb, var(--color-violet) ${Math.min(25 + d * 20, 100)}%, transparent)` : 'var(--color-surface-2)' }}>{d || ''}</div>
+                  style={{ background: d ? `color-mix(in srgb, var(--color-violet) ${Math.min(25 + d * 20, 100)}%, transparent)` : 'var(--color-surface-2)', color: d >= 3 ? '#fff' : undefined }}>{d || ''}</div>
               })])}
               <div className="micro col-span-full pt-2">Leave days per month</div>
             </div>
