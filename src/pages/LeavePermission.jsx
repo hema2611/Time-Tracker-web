@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarPlus, Clock, X, Check, ChevronLeft, ChevronRight, CalendarOff, Hourglass, CircleCheck, CircleAlert, Ban, Settings2, Pencil, Trash2, Plus } from 'lucide-react'
+import { CalendarPlus, Clock, House, X, Check, ChevronLeft, ChevronRight, CalendarOff, Hourglass, CircleCheck, CircleAlert, Ban, Settings2, Pencil, Trash2, Plus } from 'lucide-react'
 import { api, fmtDate } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
 import { toast } from '../lib/toast.js'
@@ -63,7 +63,7 @@ export default function LeavePermission() {
     message: `“${x.subject}” will be withdrawn.${x.type === 'leave' ? ` ${plural(x.days, 'day')} will go back to your balance.` : ''}`,
     confirmLabel: 'Yes, cancel it',
     onConfirm: async () => {
-      try { await api(`/leaves/${x.id}/cancel`, { method: 'POST' }); toast.success(x.type === 'leave' ? `Leave cancelled. ${plural(x.days, 'day')} returned to your balance.` : 'Permission cancelled.'); reload() }
+      try { await api(`/leaves/${x.id}/cancel`, { method: 'POST' }); toast.success(x.type === 'leave' ? `Leave cancelled. ${plural(x.days, 'day')} returned to your balance.` : `${typeOf(x)} cancelled.`); reload() }
       catch (e) { toast.error(e.message) }
     },
   })
@@ -163,7 +163,7 @@ export default function LeavePermission() {
           </span>
         )}
         <div className="inline-flex bg-surface border border-slate-200 rounded-xl p-1 shadow-sm">
-          {[{ v: '', label: 'All' }, { v: 'leave', label: 'Leave' }, { v: 'permission', label: 'Permission' }].map(t => (
+          {[{ v: '', label: 'All' }, { v: 'leave', label: 'Leave' }, { v: 'permission', label: 'Permission' }, { v: 'wfh', label: 'Work from home' }].map(t => (
             <button key={t.v} onClick={() => setType(t.v)} aria-pressed={type === t.v}
               className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${type === t.v ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}`}>{t.label}</button>
           ))}
@@ -195,7 +195,7 @@ export default function LeavePermission() {
                   <tr key={x.id} className="hover:bg-slate-50 align-top">
                     <td className="max-w-[320px]">
                       <div className="flex items-center gap-2">
-                        <span className={`text-[11px] font-semibold uppercase tracking-wide rounded px-1.5 py-0.5 ${x.type === 'leave' ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-100 text-amber-700'}`}>{x.type}</span>
+                        <span className={`text-[11px] font-semibold uppercase tracking-wide rounded px-1.5 py-0.5 ${x.type === 'leave' ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-100 text-amber-700'}`}>{typeOf(x)}</span>
                         <span className="font-medium text-slate-800 truncate">{x.subject}</span>
                         {x.leave_type_name && <span className="text-[11px] font-medium rounded px-1.5 py-0.5 bg-slate-100 text-slate-600 whitespace-nowrap">{x.leave_type_name}</span>}
                       </div>
@@ -210,7 +210,7 @@ export default function LeavePermission() {
                       </td>
                     )}
                     <td className="whitespace-nowrap text-slate-700">
-                      {x.type === 'leave'
+                      {x.type !== 'permission'
                         ? (x.from_date === x.to_date ? fmtDate(x.from_date) : <>{fmtDate(x.from_date)} <span className="text-slate-400">→</span> {fmtDate(x.to_date)}</>)
                         : <>{fmtDate(x.from_date)}<div className="text-xs text-slate-500">{fmtTime(x.start_time)} – {fmtTime(x.end_time)}</div></>}
                     </td>
@@ -252,10 +252,12 @@ export default function LeavePermission() {
 /* ---------- Staff: my own leave & permission ---------- */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const day10 = v => String(v || '').slice(0, 10)
-const whenOf = x => x.type === 'leave'
+// Leave and work from home are whole days; permission is a few hours on one day.
+const typeOf = x => x.type === 'leave' ? (x.leave_type_name || 'Leave') : x.type === 'wfh' ? 'Work from home' : 'Permission'
+const whenOf = x => x.type !== 'permission'
   ? (day10(x.from_date) === day10(x.to_date) ? fmtDate(x.from_date) : `${fmtDate(x.from_date)} → ${fmtDate(x.to_date)}`)
   : `${fmtDate(x.from_date)} · ${fmtTime(x.start_time)} – ${fmtTime(x.end_time)}`
-const durOf = x => x.type === 'leave' ? plural(Number(x.days) || 0, 'day') : fmtMinutes(Number(x.minutes) || 0)
+const durOf = x => x.type !== 'permission' ? plural(Number(x.days) || 0, 'day') : fmtMinutes(Number(x.minutes) || 0)
 const ST_CLS = { pending: 'bg-idle/15 text-idle', approved: 'bg-ok/15 text-ok', rejected: 'bg-off/15 text-off', cancelled: 'bg-surface-2 text-fg-3' }
 const StatusTag = ({ s }) => <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${ST_CLS[s] || ST_CLS.cancelled}`}>{STATUS[s]?.label || s}</span>
 
@@ -336,7 +338,7 @@ function MyLeave({ year, setYear, summary, rows, loading, canApply, onApply, onW
                   <span className="w-[52px] h-14 rounded-xl bg-violet-tint grid place-content-center text-center shrink-0">
                     <small className="micro text-violet-strong">{MONTHS[d.getMonth()]}</small><b className="font-display font-light text-[22px] text-fg leading-none">{d.getDate()}</b>
                   </span>
-                  <span className="flex-1 min-w-0"><span className="block text-sm text-fg">{u.type === 'leave' ? (u.leave_type_name || 'Leave') : 'Permission'} · {durOf(u)}</span>
+                  <span className="flex-1 min-w-0"><span className="block text-sm text-fg">{typeOf(u)} · {durOf(u)}</span>
                     <span className="block text-xs text-fg-3 truncate">{whenOf(u)}</span></span>
                   <StatusTag s={u.status} />
                 </button>) })
@@ -351,7 +353,7 @@ function MyLeave({ year, setYear, summary, rows, loading, canApply, onApply, onW
                   return (
                     <div key={m} className="flex flex-col items-center gap-1.5 h-full">
                       <div className="w-full max-w-[26px] flex-1 flex flex-col-reverse gap-0.5 overflow-hidden">
-                        {inM.flatMap(r => r.type === 'leave'
+                        {inM.filter(r => r.type !== 'wfh').flatMap(r => r.type === 'leave'
                           ? Array.from({ length: Math.min(Number(r.days) || 1, 10) }, (_, k) => <i key={`${r.id}-${k}`} title={`${r.leave_type_name || 'Leave'} · ${whenOf(r)}`}
                               className={`block h-3 rounded ${r.status === 'pending' ? 'border border-violet bg-violet/25' : 'bg-violet'}`} />)
                           : [<i key={r.id} title={`Permission · ${whenOf(r)}`} className={`block h-1.5 rounded ${r.status === 'pending' ? 'border border-brk bg-brk/25' : 'bg-brk'}`} />])}
@@ -372,7 +374,7 @@ function MyLeave({ year, setYear, summary, rows, loading, canApply, onApply, onW
             <div className="flex flex-wrap justify-between items-center gap-3 px-7 py-4">
               <h3 className="font-display font-light text-[18px] text-fg">My requests</h3>
               <div className="flex flex-wrap gap-2">
-                {pick([['', 'All'], ['leave', 'Leave'], ['permission', 'Permission']], fType, setFType)}
+                {pick([['', 'All'], ['leave', 'Leave'], ['permission', 'Permission'], ['wfh', 'Work from home']], fType, setFType)}
                 {pick([['', 'Any status'], ['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Declined']], fStatus, setFStatus)}
               </div>
             </div>
@@ -382,8 +384,8 @@ function MyLeave({ year, setYear, summary, rows, loading, canApply, onApply, onW
                 <div className="hidden lg:grid grid-cols-[110px_1.5fr_1.2fr_.8fr_110px] gap-4 px-7 py-2.5 border-t border-line micro"><span>Type</span><span>When</span><span>Reason</span><span>Duration</span><span>Status</span></div>
                 {shown.map(q => (
                   <button key={q.id} onClick={() => setOpen(q.id)} className="w-full text-left grid grid-cols-2 lg:grid-cols-[110px_1.5fr_1.2fr_.8fr_110px] gap-x-4 gap-y-1 items-center px-7 py-3 border-t border-line text-sm hover:bg-surface-2">
-                    <span className="inline-flex items-center gap-2 text-xs text-fg-2"><i className={`w-2 h-2 rounded-full ${q.type === 'leave' ? 'bg-violet' : 'bg-brk'}`} />{q.type === 'leave' ? 'Leave' : 'Permission'}</span>
-                    <span className="min-w-0"><b className="block font-medium text-fg">{whenOf(q)}</b><small className="block text-xs text-fg-3">{q.type === 'leave' ? (q.leave_type_name || 'Leave') : 'A few hours away'}</small></span>
+                    <span className="inline-flex items-center gap-2 text-xs text-fg-2"><i className={`w-2 h-2 rounded-full ${q.type === 'leave' ? 'bg-violet' : q.type === 'wfh' ? 'bg-ok' : 'bg-brk'}`} />{q.type === 'leave' ? 'Leave' : typeOf(q)}</span>
+                    <span className="min-w-0"><b className="block font-medium text-fg">{whenOf(q)}</b><small className="block text-xs text-fg-3">{q.type === 'permission' ? 'A few hours away' : typeOf(q)}</small></span>
                     <span className="hidden lg:block text-xs text-fg-2 truncate">{q.subject}</span>
                     <span className="font-mono text-fg">{durOf(q)}</span>
                     <span><StatusTag s={q.status} /></span>
@@ -393,7 +395,7 @@ function MyLeave({ year, setYear, summary, rows, loading, canApply, onApply, onW
         </div>
       )}
 
-      <Drawer open={!!x} onClose={() => setOpen(null)} title={x ? (x.type === 'leave' ? (x.leave_type_name || 'Leave') : 'Permission') : ''} sub={x ? whenOf(x) : ''}>
+      <Drawer open={!!x} onClose={() => setOpen(null)} title={x ? typeOf(x) : ''} sub={x ? whenOf(x) : ''}>
         {x && <div>
           <StatusTag s={x.status} />
           <dl className="grid grid-cols-[120px_1fr] gap-x-4 gap-y-2.5 text-sm my-5">
@@ -429,7 +431,7 @@ function MyLeave({ year, setYear, summary, rows, loading, canApply, onApply, onW
 function ApplyTabs({ active, onTab }) {
   return (
     <div className="flex rounded-md border border-line bg-surface-2 p-1 gap-0.5" role="tablist">
-      {[['leave', 'Apply leave', CalendarPlus], ['permission', 'Ask for permission', Clock]].map(([v, l, Ic]) => (
+      {[['leave', 'Apply leave', CalendarPlus], ['permission', 'Ask for permission', Clock], ['wfh', 'Work from home', House]].map(([v, l, Ic]) => (
         <button key={v} type="button" role="tab" aria-selected={active === v} onClick={() => active !== v && onTab(v)}
           className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-sm transition ${active === v ? 'bg-surface text-violet-strong font-medium shadow-sm' : 'text-fg-2 hover:text-fg'}`}>
           <Ic size={15} />{l}
@@ -441,12 +443,13 @@ function ApplyTabs({ active, onTab }) {
 // One dialog, two tabs. The Modal (and its backdrop + open animation) stays mounted
 // across tab switches; only the form body inside is swapped, so there is no blink.
 function ApplyDialog({ tab, onTab, summary, onClose, onSaved }) {
-  const sub = tab === 'leave' ? 'Weekends and holidays inside the dates are not counted.' : 'A few hours away on a working day.'
+  const sub = tab === 'leave' ? 'Weekends and holidays inside the dates are not counted.' : tab === 'wfh' ? 'Whole working days from home. Nothing is taken from your leave.' : 'A few hours away on a working day.'
   return (
     <Modal title="New request" sub={sub} onClose={onClose} size="max-w-xl">
       <div className="px-5 pt-4"><ApplyTabs active={tab} onTab={onTab} /></div>
       {tab === 'leave'
         ? <ApplyLeave summary={summary} onClose={onClose} onSaved={onSaved} />
+        : tab === 'wfh' ? <ApplyWfh onClose={onClose} onSaved={onSaved} />
         : <ApplyPermission onClose={onClose} onSaved={onSaved} />}
     </Modal>
   )
@@ -563,6 +566,53 @@ function ApplyLeave({ summary, onClose, onSaved }) {
           <Button type="submit" variant="primary" disabled={busy || checking || over || !!preview?.error}>{busy ? 'Applying…' : 'Apply leave'}</Button>
         </div>
       </form>
+  )
+}
+
+/* ---------- Apply work from home ---------- */
+// Whole working days, approved like leave; no balance and no limit.
+function ApplyWfh({ onClose, onSaved }) {
+  const [f, setF] = useState({ from_date: '', to_date: '', subject: '', reason: '' })
+  const [errors, setErrors] = useState({})
+  const [busy, setBusy] = useState(false)
+  const set = (k, v) => { setF(s => ({ ...s, [k]: v })); setErrors(e => (e[k] ? { ...e, [k]: undefined } : e)) }
+  const sig = useLetterTemplate()
+  const year = new Date().getFullYear()
+  const submit = async e => {
+    e.preventDefault()
+    const errs = {}
+    if (!f.from_date) errs.from_date = 'Pick the first day.'
+    else if (f.from_date < todayISO()) errs.from_date = 'Cannot start in the past. Pick today or later.'
+    if (!f.to_date) errs.to_date = 'Pick the last day.'
+    else if (f.from_date && f.to_date < f.from_date) errs.to_date = 'Must be the same as or after the "from" date.'
+    if (!letterBody(f.reason)) errs.reason = 'Type your reason.'
+    if (Object.keys(errs).length) { setErrors(errs); return }
+    setBusy(true)
+    try {
+      const out = await api('/leaves', { method: 'POST', body: { type: 'wfh', ...f, subject: f.subject.trim() || `Work from home request for ${f.from_date === f.to_date ? fmtDate(f.from_date) : `${fmtDate(f.from_date)} to ${fmtDate(f.to_date)}`}`, reason: asLetter(f.reason, sig) } })
+      toast.success(`Work from home requested for ${plural(out.days, 'working day')}.${out.adminsMailed ? ' Sent to the admin for approval.' : ''}`)
+      onSaved()
+    } catch (x) { setBusy(false); toast.error(x.message) }
+  }
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col max-h-[72vh]">
+      <div className="px-5 pt-3 pb-5 space-y-4 overflow-y-auto">
+        <LetterReason label="Reason" req kind="wfh" sig={sig} value={f.reason} error={errors.reason} onChange={v => set('reason', v)} onSubject={v => set('subject', v)}
+          onFacts={o => { if (o.from_date) { set('from_date', o.from_date); set('to_date', o.to_date || o.from_date) } else toast.info('No valid dates in your note. Pick the dates below.') }}
+          details={[f.from_date && `from ${fmtDate(f.from_date)}`, f.to_date && `to ${fmtDate(f.to_date)}`].filter(Boolean).join(', ')} />
+        <div className="grid sm:grid-cols-2 gap-4">
+          <DatePicker label="From Date" req value={f.from_date} error={errors.from_date} min={todayISO()} maxYear={year + 1}
+            onChange={v => { set('from_date', v); if (!f.to_date || f.to_date < v) set('to_date', v) }} />
+          <DatePicker label="To Date" req value={f.to_date} error={errors.to_date} min={f.from_date || todayISO()} maxYear={year + 1}
+            hint={f.from_date ? 'Same day as "from" for one day' : undefined} onChange={v => set('to_date', v)} />
+        </div>
+        <Input label="Email Subject" value={f.subject} onChange={e => set('subject', e.target.value)} placeholder="Optional. Write with AI fills it, or we add one from the dates." maxLength={160} />
+      </div>
+      <div className="flex justify-end gap-2 px-5 py-4 border-t border-line">
+        <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Sending…' : 'Request work from home'}</Button>
+      </div>
+    </form>
   )
 }
 
@@ -809,7 +859,7 @@ function TeamLeave({ user, year, setYear, reloadKey, onDecide, extra }) {
 
   const x = open && R.find(r => r.id === open)
   const people = [...new Map(R.filter(r => live(r) && inRange(r, d0, d1)).map(r => [r.user_id, r.user_name])).entries()]
-  const cellOf = (u, s) => R.find(r => r.user_id === u && live(r) && inRange(r, s, s))
+  const cellOf = (u, s) => R.find(r => r.user_id === u && r.type !== 'wfh' && live(r) && inRange(r, s, s))
   const isWe = s => [0, 6].includes(new Date(s + 'T00:00:00').getDay())
   const dense = per === 'month'
 
@@ -868,7 +918,7 @@ function TeamLeave({ user, year, setYear, reloadKey, onDecide, extra }) {
                 <div key={p.id} className="grid grid-cols-[36px_1fr_auto] gap-3.5 items-start rounded-lg px-3 py-4 hover:bg-surface-2 border-t border-line first:border-t-0">
                   <Avatar photo={p.photo} name={p.user_name} size={36} />
                   <div className="min-w-0">
-                    <div className="font-medium">{p.user_name} <span className="font-normal text-fg-3">· {p.type === 'leave' ? (p.leave_type_name || 'Leave') : 'Permission'}</span></div>
+                    <div className="font-medium">{p.user_name} <span className="font-normal text-fg-3">· {typeOf(p)}</span></div>
                     <div className="text-xs text-fg-3 mt-0.5">{whenOf(p)} · {durOf(p)} · applied {fmtDate(p.created_at)}</div>
                     {p.type === 'leave' && of > 0 && (
                       <div className="flex h-1.5 max-w-[260px] rounded-full bg-surface-2 overflow-hidden mt-2.5" title="Used, then this request">
@@ -934,9 +984,9 @@ function TeamLeave({ user, year, setYear, reloadKey, onDecide, extra }) {
               <div className="flex items-center justify-between mb-2"><span className="micro">Coming up · next 30 days</span>{next.length > 0 && <span className="text-xs text-fg-3">{next.length}</span>}</div>
               {!next.length ? <p className="text-sm text-fg-3 py-2">No leave or permission coming up.</p> : next.map(n => (
                 <button key={n.id} onClick={() => setOpen(n.id)} className="w-full flex items-center gap-3 rounded-md px-2 py-2 -mx-2 text-left hover:bg-surface-2">
-                  <span className={`w-1 self-stretch rounded-full ${n.type === 'leave' ? 'bg-violet' : 'bg-brk'}`} />
+                  <span className={`w-1 self-stretch rounded-full ${n.type === 'leave' ? 'bg-violet' : n.type === 'wfh' ? 'bg-ok' : 'bg-brk'}`} />
                   <span className="min-w-0 flex-1"><b className="block text-sm font-medium truncate">{n.user_name}</b>
-                    <small className="block text-xs text-fg-3 truncate">{n.type === 'leave' ? (n.leave_type_name || 'Leave') : 'Permission'} · {whenOf(n)}</small></span>
+                    <small className="block text-xs text-fg-3 truncate">{typeOf(n)} · {whenOf(n)}</small></span>
                   <span className="text-xs font-mono text-fg-2 shrink-0">{durOf(n)}</span>
                   <StatusTag s={n.status} />
                 </button>))}
@@ -959,7 +1009,7 @@ function TeamLeave({ user, year, setYear, reloadKey, onDecide, extra }) {
           <div className="flex flex-wrap items-center gap-2">
             <input value={q} onChange={e => setF(setQ)(e.target.value)} placeholder="Search a name…" aria-label="Search a name"
               className="w-44 rounded-md border border-line bg-surface px-3 py-1.5 text-xs text-fg outline-none focus:border-violet" />
-            <Seg small value={fType} set={setF(setFType)} opts={[['', 'All'], ['leave', 'Leave'], ['permission', 'Permission']]} />
+            <Seg small value={fType} set={setF(setFType)} opts={[['', 'All'], ['leave', 'Leave'], ['permission', 'Permission'], ['wfh', 'Work from home']]} />
             <select value={fStatus} onChange={e => setF(setFStatus)(e.target.value)} aria-label="Status" className="rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs text-fg-2">
               <option value="">Any status</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
             <select value={fMonth} onChange={e => setF(setFMonth)(e.target.value)} aria-label="Month" className="rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs text-fg-2">
@@ -974,7 +1024,7 @@ function TeamLeave({ user, year, setYear, reloadKey, onDecide, extra }) {
             <button key={r.id} onClick={() => setOpen(r.id)} className="w-full text-left grid grid-cols-[1fr_auto] md:grid-cols-[1.5fr_110px_1.7fr_90px_110px_100px] gap-4 items-center px-6 py-3 border-t border-line text-sm hover:bg-surface-2 hover:shadow-[inset_3px_0_0_var(--color-violet)]">
               <span className="flex items-center gap-2.5 min-w-0"><Avatar photo={r.photo} name={r.user_name} size={30} />
                 <span className="min-w-0"><b className="block font-medium truncate">{r.user_name}{r.mine && <span className="text-fg-3 font-normal"> (you)</span>}</b><small className="block text-xs text-fg-3">{r.emp_no || ''}</small></span></span>
-              <span className="hidden md:inline-flex items-center gap-2 text-xs text-fg-2"><i className={`w-2 h-2 rounded-full ${r.type === 'leave' ? 'bg-violet' : 'bg-brk'}`} />{r.type === 'leave' ? 'Leave' : 'Permission'}</span>
+              <span className="hidden md:inline-flex items-center gap-2 text-xs text-fg-2"><i className={`w-2 h-2 rounded-full ${r.type === 'leave' ? 'bg-violet' : r.type === 'wfh' ? 'bg-ok' : 'bg-brk'}`} />{r.type === 'leave' ? 'Leave' : typeOf(r)}</span>
               <span className="hidden md:block min-w-0"><b className="block font-medium">{whenOf(r)}</b><small className="block text-xs text-fg-3 truncate">{r.type === 'leave' ? `${r.leave_type_name || 'Leave'} · ` : ''}{r.subject}</small></span>
               <span className="hidden md:block font-mono">{durOf(r)}</span>
               <span className="hidden md:block text-fg-2">{r.balance_after != null ? `${r.balance_after} of ${r.balance_of}` : '—'}</span>
@@ -991,7 +1041,7 @@ function TeamLeave({ user, year, setYear, reloadKey, onDecide, extra }) {
       </Card>
 
       {/* One request */}
-      <Drawer open={!!x} onClose={() => setOpen(null)} title={x ? (x.type === 'leave' ? (x.leave_type_name || 'Leave') : 'Permission') : ''} sub={x ? whenOf(x) : ''}>
+      <Drawer open={!!x} onClose={() => setOpen(null)} title={x ? typeOf(x) : ''} sub={x ? whenOf(x) : ''}>
         {x && (() => {
           const ov = overlaps(x), others = !x.mine
           return <div className="space-y-5 pb-4">
