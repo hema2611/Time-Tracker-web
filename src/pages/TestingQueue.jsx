@@ -88,7 +88,7 @@ export default function TestingQueue() {
     <div className="max-w-5xl">
       <PageHeader title="Testing Queue" sub="Everything waiting for the testing team to verify — and your own testing tasks."
         actions={<Button variant="primary" onClick={() => setAdding(true)}><Plus size={16} className="inline -mt-0.5 mr-1" />New task</Button>} />
-      {adding && <SelfAllotForm onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load() }} />}
+      {adding && <SelfAllotForm onClose={() => setAdding(false)} onSaved={() => { setAdding(false); setTab('not_started'); load() }} />}
 
       {!loading && (
         <div className="flex flex-wrap gap-1 mb-4 border-b border-line">
