@@ -9,6 +9,7 @@ import { Login, ChangePassword, ResetPassword } from './pages/Login.jsx'
 import Employees from './pages/Employees.jsx'
 import Roles from './pages/Roles.jsx'
 import ManageRoles from './pages/ManageRoles.jsx'
+import EmailLogs from './pages/EmailLogs.jsx'
 import Departments from './pages/Departments.jsx'
 import Projects from './pages/Projects.jsx'
 import ProjectRepository from './pages/ProjectRepository.jsx'
@@ -81,6 +82,7 @@ export default function App() {
           {!client && <Route path="/departments" element={<Departments />} />}
           {!client && <Route path="/roles" element={<Roles />} />}
           {admin && <Route path="/manage-roles" element={<ManageRoles />} />}
+          {admin && <Route path="/email-logs" element={<EmailLogs />} />}
           {!client && <Route path="/projects" element={<Projects />} />}
           {!client && <Route path="/project-repository" element={<ProjectRepository />} />}
           {!client && <Route path="/holiday-calendar" element={<HolidayCalendar />} />}
