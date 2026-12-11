@@ -6,6 +6,7 @@ import { useAuth } from '../auth.jsx'
 import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Input, Textarea, Table, Modal, Dropdown, MultiSelect, DatePicker, Avatar, ConfirmDialog } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
+import { QaReturnDialog } from './TicketDetail.jsx'
 import { STATUSES, CLIENT_STATUSES, clientStatus, STATUS, TYPES, PRIORITIES, REPORTERS, CREATE_TYPE_OPTIONS, CREATE_PRIORITY_OPTIONS, TypeTag, PriorityTag, StatusTag, DueTag, dueInfo, dur, clock, fmtDT } from '../lib/tickets.jsx'
 
 const opts = obj => Object.entries(obj).map(([value, x]) => ({ value, label: typeof x === 'string' ? x : x.label }))
@@ -58,7 +59,9 @@ export default function Tickets() {
   const { user } = useAuth()
   const isClient = user?.role === 'client'
   const manager = user?.role === 'admin'
-  const rowActions = !isClient && !user?.isQa // developer steps live in their own last column
+  const isQa = !!user?.isQa
+  const rowActions = !isClient // developer / tester steps live in their own last column
+  const [returning, setReturning] = useState(null) // tester: ticket being sent back, with a reason
   // Developer steps right from the list (same order as the ticket page); the API checks who may do it.
   const moveTicket = async (e, t, to, label) => {
     e.stopPropagation()
@@ -97,6 +100,10 @@ export default function Tickets() {
 
   return (
     <div>
+      {returning && <QaReturnDialog t={returning} onClose={() => setReturning(null)} onSubmit={async note => {
+            try { await api(`/tickets/${returning.id}/status`, { method: 'POST', body: { status: 'in_progress', note } }); toast.success(`${returning.ticket_no} sent back to the developer.`); setReturning(null); load() }
+            catch (err) { toast.error(err.message) }
+          }} />}
       <PageHeader title="Ticketing System" sub={project ? `${project.name} · tickets ${project.prefix}-${isClient ? 'C' : 'IMG'}-1, -2 …` : isClient ? 'Tickets on your projects: raise a new one and follow its progress.' : 'Every change on a project is a ticket. Track it from open to completed, with the time spent.'}
         actions={perms.create && <Button variant="primary" onClick={() => setRaising(true)}><Plus size={16} className="inline -mt-0.5 mr-1" />Raise ticket</Button>} />
 
@@ -191,11 +198,16 @@ export default function Tickets() {
                   <td className="whitespace-nowrap"><span className="inline-flex items-center gap-1.5"><StatusTag status={isClient ? (['completed', 'closed'].includes(t.status) ? t.status : 'open') : t.status} />{!isClient && t.running_timers > 0 && <span className="inline-flex items-center gap-1 text-xs text-green-700"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />Timer on</span>}</span></td>
                   {!isClient && <td className="tabular-nums text-slate-600 whitespace-nowrap">{t.seconds ? dur(t.seconds) : '—'}</td>}
                   <td className="text-slate-600 whitespace-nowrap">{fmtDT(t.created_at)}</td>
-                  {rowActions && <td className="whitespace-nowrap text-right"><span className="inline-flex gap-1.5">
-                    {['open', 'in_progress'].includes(t.status) && <Button size="sm" onClick={e => moveTicket(e, t, 'dev_completed', 'Dev Completed')}>✓ Mark completed</Button>}
-                    {t.status === 'dev_completed' && <Button size="sm" onClick={e => moveTicket(e, t, 'in_progress', 'In Progress')}>↺ Reopen</Button>}
-                    {['open', 'in_progress', 'dev_completed'].includes(t.status) && <Button size="sm" variant="primary" onClick={e => moveTicket(e, t, 'in_testing', 'In Testing')}>⇅ Move to testing</Button>}
-                  </span></td>}
+                  {rowActions && <td className="whitespace-nowrap text-right"><span className="inline-flex gap-1.5">{isQa ? <>
+                    {/* Same tester steps as the ticket page. */}
+                    {t.status === 'in_testing' && <Button className="!px-2.5 !py-1 text-xs" variant="danger" onClick={e => { e.stopPropagation(); setReturning(t) }}>↩ Return</Button>}
+                    {t.status === 'in_testing' && <Button className="!px-2.5 !py-1 text-xs" variant="success" onClick={e => moveTicket(e, t, 'completed', 'Completed')}>✓ Pass</Button>}
+                    {t.source !== 'client' && !['closed', 'completed'].includes(t.status) && <Button className="!px-2.5 !py-1 text-xs" onClick={e => moveTicket(e, t, 'closed', 'Closed')}>Close</Button>}
+                  </> : <>
+                    {['open', 'in_progress'].includes(t.status) && <Button className="!px-2.5 !py-1 text-xs" onClick={e => moveTicket(e, t, 'dev_completed', 'Dev Completed')}>✓ Complete</Button>}
+                    {t.status === 'dev_completed' && <Button className="!px-2.5 !py-1 text-xs" onClick={e => moveTicket(e, t, 'in_progress', 'In Progress')}>↺ Reopen</Button>}
+                    {['open', 'in_progress', 'dev_completed'].includes(t.status) && <Button className="!px-2.5 !py-1 text-xs" variant="primary" onClick={e => moveTicket(e, t, 'in_testing', 'In Testing')}>⇅ To testing</Button>}
+                  </>}</span></td>}
                 </tr>
               ))}
             </Table>
