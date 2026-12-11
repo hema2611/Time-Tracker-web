@@ -16,6 +16,8 @@ if (import.meta.env.PROD) registerRoute(new NavigationRoute(createHandlerBoundTo
 self.addEventListener('push', e => {
   let d = {}
   try { d = e.data ? e.data.json() : {} } catch { d = { body: e.data?.text() } }
+  // Open tabs refresh their bell at once (the bell otherwise checks every minute).
+  self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => ws.forEach(w => w.postMessage({ type: 'notification' })))
   e.waitUntil(self.registration.showNotification(d.title || 'ImagiNET Tracker', {
     body: d.body || '',
     icon: '/pwa/icon-192.png',

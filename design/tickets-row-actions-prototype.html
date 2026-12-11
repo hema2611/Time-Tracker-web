@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tickets list — row actions prototype</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --t-bg:#000;--t-surface:#0D0A12;--t-surface-2:#181220;--t-line:rgb(185 143 215/.16);
+  --t-fg:#F5F0FA;--t-fg-2:#B8AFC7;--t-fg-3:#8F869E;
+  --t-violet:#A077C6;--t-violet-strong:#D1ADE9;--t-violet-tint:rgb(160 119 198/.16);
+  --t-ok:#34D399;--t-idle:#FBBF24;--t-off:#FB7185;
+  --t-idle-tint:rgb(251 191 36/.14);--t-idle-text:#FBBF24;--t-off-tint:rgb(251 113 133/.14);
+  --grad:linear-gradient(100deg,#68428C,#8C5FB1);
+}
+[data-theme="light"]{
+  --t-bg:#fff;--t-surface:#fff;--t-surface-2:#F7F3FB;--t-line:rgb(68 34 104/.12);
+  --t-fg:#1A0833;--t-fg-2:#55486B;--t-fg-3:#7A6E8F;
+  --t-violet:#7B519D;--t-violet-strong:#442268;--t-violet-tint:#F4EDFA;
+  --t-ok:#059669;--t-idle:#D99A0B;--t-off:#E5546B;
+  --t-idle-tint:#FFF4DC;--t-idle-text:#8A5A00;--t-off-tint:#FDECEF;
+  --grad:linear-gradient(100deg,#58317E,#8C5FB1);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--t-bg);color:var(--t-fg);font:14px/1.45 Inter,system-ui,sans-serif;padding:32px}
+h1{font:300 28px Outfit;margin:0 0 4px}
+h2{font:300 20px Outfit;margin:36px 0 4px}
+.sub{color:var(--t-fg-2);margin:0 0 14px}
+.rec{display:inline-block;margin-left:8px;font:600 11px Inter;color:var(--t-ok);letter-spacing:.04em}
+.top{display:flex;justify-content:space-between;align-items:center}
+.toggle{border:1px solid var(--t-line);background:var(--t-surface);color:var(--t-fg);border-radius:999px;padding:6px 14px;cursor:pointer}
+.card{background:var(--t-surface);border:1px solid var(--t-line);border-radius:16px;overflow:hidden}
+table{width:100%;border-collapse:collapse}
+th{background:var(--t-surface-2);text-align:left;font-weight:500;color:var(--t-fg-2);padding:11px 14px;white-space:nowrap}
+td{padding:12px 14px;border-top:1px solid var(--t-line);white-space:nowrap;vertical-align:middle}
+th.r,td.r{text-align:right}
+.id{color:var(--t-violet);font-weight:600}
+.av{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--t-surface-2);border:1px solid var(--t-line);font-size:10px;font-weight:600;color:var(--t-violet-strong)}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600}
+.bug{background:var(--t-off-tint);color:var(--t-off)}
+.med{background:var(--t-idle-tint);color:var(--t-idle-text)}
+.st{background:var(--t-surface-2)}
+.st i{width:6px;height:6px;border-radius:50%;display:inline-block}
+.mono{font-family:'JetBrains Mono',monospace;font-weight:300;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;gap:5px;border-radius:10px;padding:5px 11px;font:500 12.5px Inter;cursor:pointer;border:1px solid var(--t-line);background:var(--t-surface);color:var(--t-fg)}
+.btn.p{background:var(--grad);color:#fff;border-color:transparent}
+.btn.i{padding:6px 8px}
+.acts{display:inline-flex;gap:6px;justify-content:flex-end}
+.menu{position:relative;display:inline-block}
+.menu .pop{display:none;position:absolute;right:0;top:110%;z-index:5;background:var(--t-surface);border:1px solid var(--t-line);border-radius:12px;box-shadow:0 8px 24px rgba(26,8,51,.12);padding:4px;min-width:170px;text-align:left}
+.menu:focus-within .pop{display:block}
+.pop button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--t-fg);padding:8px 10px;border-radius:8px;font:13px Inter;cursor:pointer}
+.pop button:hover{background:var(--t-violet-tint)}
+.note{color:var(--t-fg-3);font-size:12px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="top">
+  <div><h1>Tickets list: row actions</h1><p class="sub">Three ways to fit Mark completed / Move to testing on a row without wrapping. Same two tickets in each.</p></div>
+  <button class="toggle" onclick="document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'">Light / Dark</button>
+</div>
+
+<template id="cells">
+  <td class="id">MBS-IMG-{n}</td><td>{title}</td><td>MBS</td><td><span class="av">H</span></td>
+  <td><span class="chip bug">Bug</span></td><td><span class="chip med">Medium</span></td>
+</template>
+
+<!-- A -->
+<h2>A · Own "Actions" column at the end <span class="rec">RECOMMENDED</span></h2>
+<p class="sub">Status stays a clean label. Buttons sit on one line, right-aligned, after Time and Raised. Columns line up row to row.</p>
+<div class="card"><table>
+  <tr><th>Ticket</th><th>Title</th><th>Project</th><th>Assigned To</th><th>Type</th><th>Priority</th><th>Status</th><th>Time</th><th>Raised</th><th class="r">Actions</th></tr>
+  <tr data-row="2|kjkll"><td><span class="chip st"><i style="background:var(--t-fg-3)"></i>Open</span></td><td class="mono">—</td><td>11 Dec, 12:40 pm</td>
+    <td class="r"><span class="acts"><button class="btn">✓ Mark completed</button><button class="btn p">⇅ Move to testing</button></span></td></tr>
+  <tr data-row="1|BUL UPLOAD ISSUE"><td><span class="chip st"><i style="background:var(--t-idle)"></i>In Progress</span> <span style="color:var(--t-ok);font-size:12px">● Timer on</span></td><td class="mono">3 m</td><td>11 Dec, 12:32 pm</td>
+    <td class="r"><span class="acts"><button class="btn">✓ Mark completed</button><button class="btn p">⇅ Move to testing</button></span></td></tr>
+</table></div>
+
+<!-- B -->
+<h2>B · One main button + ⋯ menu</h2>
+<p class="sub">Only "Move to testing" shows; Mark completed (and Reopen when Dev Completed) live in the ⋯ menu. Narrowest, but one extra click for Mark completed.</p>
+<div class="card"><table>
+  <tr><th>Ticket</th><th>Title</th><th>Project</th><th>Assigned To</th><th>Type</th><th>Priority</th><th>Status</th><th>Time</th><th>Raised</th><th class="r"></th></tr>
+  <tr data-row="2|kjkll"><td><span class="chip st"><i style="background:var(--t-fg-3)"></i>Open</span></td><td class="mono">—</td><td>11 Dec, 12:40 pm</td>
+    <td class="r"><span class="acts"><button class="btn p">⇅ Move to testing</button><span class="menu"><button class="btn i" aria-label="More actions">⋯</button><span class="pop"><button>✓ Mark completed</button></span></span></span></td></tr>
+  <tr data-row="1|BUL UPLOAD ISSUE"><td><span class="chip st"><i style="background:var(--t-idle)"></i>In Progress</span> <span style="color:var(--t-ok);font-size:12px">● Timer on</span></td><td class="mono">3 m</td><td>11 Dec, 12:32 pm</td>
+    <td class="r"><span class="acts"><button class="btn p">⇅ Move to testing</button><span class="menu"><button class="btn i" aria-label="More actions">⋯</button><span class="pop"><button>✓ Mark completed</button></span></span></span></td></tr>
+</table></div>
+<p class="note">Click ⋯ to open the menu.</p>
+
+<!-- C -->
+<h2>C · Icon buttons with tooltips</h2>
+<p class="sub">Smallest footprint; label shows on hover. Easy to misread on a first visit.</p>
+<div class="card"><table>
+  <tr><th>Ticket</th><th>Title</th><th>Project</th><th>Assigned To</th><th>Type</th><th>Priority</th><th>Status</th><th>Time</th><th>Raised</th><th class="r"></th></tr>
+  <tr data-row="2|kjkll"><td><span class="chip st"><i style="background:var(--t-fg-3)"></i>Open</span></td><td class="mono">—</td><td>11 Dec, 12:40 pm</td>
+    <td class="r"><span class="acts"><button class="btn i" title="Mark completed" aria-label="Mark completed">✓</button><button class="btn p i" title="Move to testing" aria-label="Move to testing">⇅</button></span></td></tr>
+  <tr data-row="1|BUL UPLOAD ISSUE"><td><span class="chip st"><i style="background:var(--t-idle)"></i>In Progress</span> <span style="color:var(--t-ok);font-size:12px">● Timer on</span></td><td class="mono">3 m</td><td>11 Dec, 12:32 pm</td>
+    <td class="r"><span class="acts"><button class="btn i" title="Mark completed" aria-label="Mark completed">✓</button><button class="btn p i" title="Move to testing" aria-label="Move to testing">⇅</button></span></td></tr>
+</table></div>
+
+<script>
+// Fill the shared first six cells of every row.
+const tpl = document.getElementById('cells').innerHTML
+for (const tr of document.querySelectorAll('tr[data-row]')) {
+  const [n, title] = tr.dataset.row.split('|')
+  tr.insertAdjacentHTML('afterbegin', tpl.replace('{n}', n).replace('{title}', title))
+}
+</script>
+</body>
+</html>

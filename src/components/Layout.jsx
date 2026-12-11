@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket, Fingerprint, MonitorDown, Building2, Settings, ShieldCheck, ClipboardList, ListPlus, FlaskConical } from 'lucide-react'
+import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket, Fingerprint, MonitorDown, Building2, Settings, ShieldCheck, ClipboardList, ListPlus, FlaskConical, Mail } from 'lucide-react'
 import { Modal } from './ui.jsx'
 import UpdateBanner from './UpdateBanner.jsx'
+import NotificationBell from './NotificationBell.jsx'
 import { FingerprintSetting } from './Fingerprint.jsx'
 import { ProfileForm } from './ProfileForm.jsx'
 import { useAuth } from '../auth.jsx'
@@ -44,6 +45,7 @@ export const makeGroups = (user) => [
     key: 'config', label: 'Configuration', icon: Settings,
     items: [
       { to: '/manage-roles', label: 'Manage Roles', icon: ShieldCheck, adminOnly: true },
+      { to: '/email-logs', label: 'Email Logs', icon: Mail, adminOnly: true },
     ],
   },
 ]
@@ -230,6 +232,7 @@ export default function Layout() {
               <button type="button" onClick={() => setProfileOpen(true)} className="w-9 h-9 rounded-full bg-violet-tint text-violet-strong grid place-items-center text-sm font-semibold" aria-label="My profile">{initial}</button>
               <Tip>My profile · {user.name}</Tip>
             </div>
+            <div className="group relative"><NotificationBell /><Tip>Notifications</Tip></div>
             <div className="group relative"><ThemeToggle /><Tip>Switch theme</Tip></div>
             <div className="group relative">
               <button type="button" onClick={logout} aria-label="Sign out" className="p-2 rounded-lg text-fg-2 hover:bg-surface-2 hover:text-fg transition"><LogOut size={17} /></button>
@@ -251,6 +254,7 @@ export default function Layout() {
               </button>
               <div className="mt-2.5 flex items-center justify-between gap-1">
                 <ThemeToggle />
+                <NotificationBell />
                 <button type="button" onClick={() => setFpOpen(true)} aria-label="Fingerprint sign-in" title="Fingerprint sign-in" className="p-1.5 rounded-md text-fg-2 hover:bg-violet-tint hover:text-fg transition"><Fingerprint size={16} strokeWidth={1.5} /></button>
                 <button type="button" onClick={logout} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-fg-2 hover:bg-violet-tint hover:text-fg transition"><LogOut size={15} strokeWidth={1.5} />Sign out</button>
               </div>
@@ -265,7 +269,7 @@ export default function Layout() {
       <header className="md:hidden sticky top-0 z-30 bg-surface/95 backdrop-blur border-b border-line px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between">
           <Brand compact />
-          <div className="flex items-center gap-1"><ThemeToggle />
+          <div className="flex items-center gap-1"><NotificationBell /><ThemeToggle />
             <button type="button" onClick={() => setProfileOpen(true)} className="w-8 h-8 rounded-full bg-violet-tint text-violet-strong grid place-items-center text-sm font-semibold" aria-label="My profile">{initial}</button>
           </div>
         </div>

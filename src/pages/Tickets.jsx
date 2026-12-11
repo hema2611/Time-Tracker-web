@@ -58,6 +58,7 @@ export default function Tickets() {
   const { user } = useAuth()
   const isClient = user?.role === 'client'
   const manager = user?.role === 'admin'
+  const rowActions = !isClient && !user?.isQa // developer steps live in their own last column
   // Developer steps right from the list (same order as the ticket page); the API checks who may do it.
   const moveTicket = async (e, t, to, label) => {
     e.stopPropagation()
@@ -162,7 +163,7 @@ export default function Tickets() {
         <Card className="p-0 overflow-hidden">
           {!data.tickets.length ? <div className="p-10 text-center text-slate-500">No tickets match these filters.</div> : (
             <div ref={listBox} className={`max-h-[calc(100vh-300px)] min-h-[240px] overflow-auto [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-surface-2 transition-opacity ${loading ? 'opacity-60' : ''}`}>
-            <Table head={['Ticket', 'Title', 'Project', 'Assigned To', 'Type', 'Priority', 'Status', 'Time', 'Raised']}>
+            <Table head={['Ticket', 'Title', 'Project', 'Assigned To', 'Type', 'Priority', 'Status', 'Time', 'Raised', ...(rowActions ? ['Actions'] : [])]}>
               {data.tickets.map(t => (
                 <tr key={t.id} onClick={() => nav(`/tickets/${t.id}`)} className={`cursor-pointer ${dueInfo(t)?.overdue ? 'bg-red-50/60 hover:bg-red-50 shadow-[inset_3px_0_0_#ef4444]' : 'hover:bg-slate-50'}`}>
                   <td className="font-semibold text-indigo-600 whitespace-nowrap">{t.ticket_no}{!isClient && t.source === 'client' && <span className="ml-1.5 rounded-md bg-violet-tint text-violet-strong px-1.5 py-0.5 text-[11px] font-semibold">Client</span>}</td>
@@ -187,12 +188,14 @@ export default function Tickets() {
                   )}
                   {!isClient && <td><TypeTag type={t.type} /></td>}
                   {!isClient && <td><PriorityTag priority={t.priority} /></td>}
-                  <td><span className="inline-flex items-center gap-1.5"><StatusTag status={isClient ? (['completed', 'closed'].includes(t.status) ? t.status : 'open') : t.status} />{!isClient && t.running_timers > 0 && <span className="inline-flex items-center gap-1 text-xs text-green-700"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />Timer on</span>}
-                    {!isClient && !user?.isQa && ['open', 'in_progress'].includes(t.status) && <><Button size="sm" onClick={e => moveTicket(e, t, 'dev_completed', 'Dev Completed')}>✓ Mark completed</Button><Button size="sm" variant="primary" onClick={e => moveTicket(e, t, 'in_testing', 'In Testing')}>⇅ Move to testing</Button></>}
-                    {!isClient && !user?.isQa && t.status === 'dev_completed' && <><Button size="sm" onClick={e => moveTicket(e, t, 'in_progress', 'In Progress')}>↺ Reopen</Button><Button size="sm" variant="primary" onClick={e => moveTicket(e, t, 'in_testing', 'In Testing')}>⇅ Move to testing</Button></>}
-                  </span></td>
+                  <td className="whitespace-nowrap"><span className="inline-flex items-center gap-1.5"><StatusTag status={isClient ? (['completed', 'closed'].includes(t.status) ? t.status : 'open') : t.status} />{!isClient && t.running_timers > 0 && <span className="inline-flex items-center gap-1 text-xs text-green-700"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />Timer on</span>}</span></td>
                   {!isClient && <td className="tabular-nums text-slate-600 whitespace-nowrap">{t.seconds ? dur(t.seconds) : '—'}</td>}
                   <td className="text-slate-600 whitespace-nowrap">{fmtDT(t.created_at)}</td>
+                  {rowActions && <td className="whitespace-nowrap text-right"><span className="inline-flex gap-1.5">
+                    {['open', 'in_progress'].includes(t.status) && <Button size="sm" onClick={e => moveTicket(e, t, 'dev_completed', 'Dev Completed')}>✓ Mark completed</Button>}
+                    {t.status === 'dev_completed' && <Button size="sm" onClick={e => moveTicket(e, t, 'in_progress', 'In Progress')}>↺ Reopen</Button>}
+                    {['open', 'in_progress', 'dev_completed'].includes(t.status) && <Button size="sm" variant="primary" onClick={e => moveTicket(e, t, 'in_testing', 'In Testing')}>⇅ Move to testing</Button>}
+                  </span></td>}
                 </tr>
               ))}
             </Table>
