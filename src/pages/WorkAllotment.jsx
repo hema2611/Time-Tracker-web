@@ -206,11 +206,11 @@ const TASK_TABS = [
 const TICKET_TAB_KEY = { open: 'not_started', in_progress: 'in_progress', dev_completed: 'dev_completed', in_testing: 'in_testing', completed: 'completed', closed: 'completed' }
 // Time scope: which days' work to show. Overdue is its own filter (carried-over, past-due work).
 const SCOPES = [
+  { v: 'all', label: 'All' },
   { v: 'today', label: 'Today' },
   { v: 'week', label: 'This week' },
   { v: 'month', label: 'This month' },
   { v: 'custom', label: 'Custom' },
-  { v: 'all', label: 'All' },
   { v: 'overdue', label: 'Overdue' },
 ]
 const SCOPE_EMPTY = { today: 'assigned to you today.', week: 'for this week.', month: 'for this month.', custom: 'in this range.', all: 'yet.', overdue: 'overdue — nicely done.' }
@@ -249,7 +249,7 @@ function TaskReturnDialog({ task, onClose, onSubmit }) {
 // ============================================================
 function MyTasksView({ user }) {
   const [tab, setTab] = useState('')
-  const [scope, setScope] = useState('today')
+  const [scope, setScope] = useState('all')
   const [range, setRange] = useState({ from: '', to: '' }) // for the custom scope
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -282,7 +282,7 @@ function MyTasksView({ user }) {
 
   // Group by project. The Overdue scope shows the carried-over list; every other scope shows its dated items.
   const dataScope = data?.scope || 'today'
-  const slim = dataScope !== 'today' // non-today scopes render as slim lists (project is just a label)
+  const slim = !['today', 'all'].includes(dataScope) // week/month/custom render as slim lists (project is just a label)
   const projectGroups = useMemo(() => {
     if (!data) return []
     const map = new Map()
@@ -297,7 +297,8 @@ function MyTasksView({ user }) {
         map.get(item.project_id).overdue_items.push(item)
       }
     } else {
-      for (const proj of data.projects || []) map.set(proj.project_id, { ...proj, overdue_items: [] })
+      // One card per allotted item (project + day): keying by project dropped all but one day of the same project.
+      for (const proj of data.projects || []) map.set(proj.item_id ?? `p${proj.project_id}`, { ...proj, overdue_items: [] })
     }
     return [...map.values()]
   }, [data, dataScope])
@@ -374,7 +375,7 @@ function MyTasksView({ user }) {
           <Card className="p-10 text-center">
             <Briefcase size={28} className="mx-auto text-slate-400 mb-2" />
             <p className="text-slate-500">No work {SCOPE_EMPTY[dataScope] || 'here.'}</p>
-            {dataScope === 'today' && <p className="text-sm text-slate-400 mt-1">Working on something? Assign yourself work using the button above.</p>}
+            {['today', 'all'].includes(dataScope) && <p className="text-sm text-slate-400 mt-1">Working on something? Assign yourself work using the button above.</p>}
           </Card>
         ) : !hasVisible ? (
           <Card className="p-10 text-center">
@@ -384,7 +385,7 @@ function MyTasksView({ user }) {
         ) : (
           <div className="space-y-4">
             {visibleGroups.map(proj => (
-              <ProjectCard key={proj.project_id} proj={proj} tab={tab} slim={slim} fetchedAt={fetchedAt} onChanged={load}
+              <ProjectCard key={proj.item_id ?? proj.project_id} proj={proj} tab={tab} slim={slim} fetchedAt={fetchedAt} onChanged={load}
                 onEditWorks={proj.item_id && proj.is_today ? () => setEditWorksFor({ aid: proj.allotment_id, pid: proj.project_id, item_id: proj.item_id, project_name: proj.project_name, works: proj.works.filter(w => w.self_added) }) : null} />
             ))}
 
@@ -456,7 +457,7 @@ function ProjectCard({ proj, tab, slim = false, fetchedAt, onChanged, onEditWork
               </span>
             )}
           </div>
-          {proj.client_name && <div className="text-xs text-slate-500">{proj.client_name}</div>}
+          {(proj.client_name || (proj.allotment_date && !proj.is_today)) && <div className="text-xs text-slate-500">{[proj.client_name, proj.allotment_date && !proj.is_today && `Allotted ${fmtDate(proj.allotment_date)}`].filter(Boolean).join(' · ')}</div>}
         </div>
         {!filtered && (
           <div className="flex items-center gap-3 shrink-0">
