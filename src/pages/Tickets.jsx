@@ -81,12 +81,12 @@ export default function Tickets() {
     in_progress: ['Reopen?', 'It goes back to In Progress so you can keep working on it.', 'Yes, reopen'],
     in_testing: ['Move to testing?', 'The testing team is told and picks it up. Its timers stop.', 'Yes, move to testing'],
     completed: ['Mark passed?', 'Testing passed. It is marked completed and the client closes it.', 'Yes, mark passed'],
-    closed: ['Close this ticket?', 'It is closed and the developer and raiser are told. Only an admin can reopen it.', 'Yes, close it'],
+    closed: ['Close this ticket?', 'It is closed and the developer and raiser are told. The testing team can reopen an internal ticket; a client ticket only the client can reopen.', 'Yes, close it'],
   }
   const moveTicket = (e, t, to, label) => {
     e.stopPropagation()
     const [title, message, confirmLabel] = to === 'completed' && t.source !== 'client'
-      ? ['Pass & close?', 'Testing passed. This internal ticket is closed and the developer and raiser are told. Only an admin can reopen it.', 'Yes, pass & close']
+      ? ['Pass & close?', 'Testing passed. This internal ticket is closed and the developer and raiser are told. The testing team can reopen it if needed.', 'Yes, pass & close']
       : NEXT[to]
     setMoving({ title: `${title.replace('?', '')} ${t.ticket_no}?`, message, confirmLabel, onConfirm: async () => {
       try { await api(`/tickets/${t.id}/status`, { method: 'POST', body: { status: to } }); toast.success(`${t.ticket_no} moved to ${label}.`); f.status ? set('status', to) : load() }
@@ -236,7 +236,7 @@ export default function Tickets() {
                     {canStart(t) && <Button className="group !p-1.5 !gap-0" variant="primary" aria-label="Start timer" onClick={e => askStart(e, t)}><Play size={14} /><span className="max-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 group-hover:max-w-[12rem] group-hover:ml-1 group-focus-visible:max-w-[12rem] group-focus-visible:ml-1 text-xs">Start timer</span></Button>}
                     {isQa ? <>
                     {/* Same tester steps as the ticket page. */}
-                    {t.status === 'in_testing' && <Button className="group !p-1.5 !gap-0" variant="danger" aria-label="Return to developer" onClick={e => { e.stopPropagation(); setReturning(t) }}><Undo2 size={14} /><span className="max-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 group-hover:max-w-[12rem] group-hover:ml-1 group-focus-visible:max-w-[12rem] group-focus-visible:ml-1 text-xs">Return to developer</span></Button>}
+                    {(t.status === 'in_testing' || (t.status === 'closed' && t.source !== 'client')) && <Button className="group !p-1.5 !gap-0" variant="danger" aria-label="Return to developer" onClick={e => { e.stopPropagation(); setReturning(t) }}><Undo2 size={14} /><span className="max-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 group-hover:max-w-[12rem] group-hover:ml-1 group-focus-visible:max-w-[12rem] group-focus-visible:ml-1 text-xs">Return to developer</span></Button>}
                     {t.status === 'in_testing' && <Button className="group !p-1.5 !gap-0" variant="success" aria-label={t.source === 'client' ? 'Mark passed (client closes it)' : 'Pass testing and close the ticket'} onClick={e => moveTicket(e, t, 'completed', t.source === 'client' ? 'Completed' : 'Closed')}><Check size={14} /><span className="max-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 group-hover:max-w-[12rem] group-hover:ml-1 group-focus-visible:max-w-[12rem] group-focus-visible:ml-1 text-xs">{t.source === 'client' ? 'Mark passed (client closes it)' : 'Pass testing and close the ticket'}</span></Button>}
                     {t.source !== 'client' && !['closed', 'completed', 'in_testing'].includes(t.status) && <Button className="group !p-1.5 !gap-0" aria-label="Close ticket (internal)" onClick={e => moveTicket(e, t, 'closed', 'Closed')}><Lock size={14} /><span className="max-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 group-hover:max-w-[12rem] group-hover:ml-1 group-focus-visible:max-w-[12rem] group-focus-visible:ml-1 text-xs">Close ticket (internal)</span></Button>}
                   </> : <>

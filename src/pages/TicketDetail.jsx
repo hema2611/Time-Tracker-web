@@ -74,7 +74,7 @@ export default function TicketDetail() {
     // Tester passes an internal ticket: the API closes it in the same step, so say so.
     if (isQa && status === 'completed' && t.source !== 'client') return setConfirming({
       title: `Pass & close ${t.ticket_no}?`,
-      message: `Testing passed. This internal ticket will be closed — the work is done and the developer and raiser are told. Only an admin can reopen it.${timerOn ? ' The running timer will be stopped and the time saved.' : ''}`,
+      message: `Testing passed. This internal ticket will be closed — the work is done and the developer and raiser are told. The testing team can reopen it if needed.${timerOn ? ' The running timer will be stopped and the time saved.' : ''}`,
       confirmLabel: 'Yes, pass & close', tone: 'warn',
       onConfirm: async () => {
         try { await api(`/tickets/${t.id}/status`, { method: 'POST', body: { status } }); toast.success(`${t.ticket_no} passed and closed.`); load() }
@@ -83,7 +83,7 @@ export default function TicketDetail() {
     })
     setConfirming({
       title: status === 'closed' ? `Close ${t.ticket_no}?` : status === 'completed' ? `Mark ${t.ticket_no} as completed?` : `Move ${t.ticket_no} to ${to}?`,
-      message: status === 'closed' ? `Closing confirms the work is finished and nothing more is needed. ${d.client ? 'Only our team can reopen it.' : 'Only an admin can reopen it.'}${timerOn ? ' The running timer will be stopped and the time saved.' : ''}` : `This ticket is currently ${from}.${status === 'completed' ? ' Completing it closes the work on this ticket and no new timer can be started until it is reopened.' : ''}${timerOn ? ' The running timer will be stopped and the time saved to the log.' : ''}`,
+      message: status === 'closed' ? `Closing confirms the work is finished and nothing more is needed. ${d.client ? 'You can reopen it later if something is not working.' : t.source === 'client' ? 'Only the client can reopen it.' : 'The testing team can reopen it.'}${timerOn ? ' The running timer will be stopped and the time saved.' : ''}` : `This ticket is currently ${from}.${status === 'completed' ? ' Completing it closes the work on this ticket and no new timer can be started until it is reopened.' : ''}${timerOn ? ' The running timer will be stopped and the time saved to the log.' : ''}`,
       confirmLabel: status === 'closed' ? 'Yes, close it' : status === 'completed' ? 'Yes, mark completed' : `Yes, move to ${to}`, tone: 'warn',
       onConfirm: async () => {
         try {
@@ -589,7 +589,7 @@ function TicketActions({ d, t, client, admin, isQa, setStatus, setChanging, setR
     btns = <span className="text-sm text-fg-3">Status moves as the team and client act on this ticket — admins don't change it here.</span>
   } else if (isQa) {
     btns = <>
-      {st === 'in_testing' && <Button variant="danger" onClick={() => setReturning(true)}>↩ Return to developer</Button>}
+      {(st === 'in_testing' || (st === 'closed' && qaCanClose)) && <Button variant="danger" onClick={() => setReturning(true)}>↩ {st === 'closed' ? 'Reopen for developer' : 'Return to developer'}</Button>}
       {/* Internal tickets close on pass (the API does it); client tickets wait for the client to close. */}
       {st === 'in_testing' && <Button variant="success" onClick={() => setStatus('completed')}>{qaCanClose ? '✓ Pass & close' : '✓ Mark passed'}</Button>}
       {qaCanClose && !['closed', 'completed', 'in_testing'].includes(st) && <Button variant="default" onClick={() => setStatus('closed')}>Close (internal)</Button>}
