@@ -1,3 +1,4 @@
+import { useInstantTimer } from '../lib/instantTimer.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth.jsx'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
@@ -573,11 +574,13 @@ function TaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
   const [doneAsk, setDoneAsk] = useState(false)
   const [returnAsk, setReturnAsk] = useState(false)
   const [busy, setBusy] = useState(false)
-  const { state, auto_paused } = task.timer || { state: 'idle', auto_paused: false }
+  const { state: srvState, auto_paused } = task.timer || { state: 'idle', auto_paused: false }
+  const it = useInstantTimer(srvState, task.seconds, fetchedAt)
+  const state = it.state
   const running = state === 'running'
   const status = task.status || 'not_started'
   const completed = status === 'completed' || status === 'closed'
-  const liveSeconds = task.seconds + (running ? Math.floor((Date.now() - fetchedAt) / 1000) : 0)
+  const liveSeconds = it.live
   // Just created (here or elsewhere)? Open the Start dialog for it.
   useEffect(() => {
     if (!completed && state === 'idle' && takeStart(p => (p.kind === 'task' && p.wid === task.id && (!p.aid || p.aid === aid)) || (p.kind === 'alloc' && p.aid === aid))) setAsking('start')
@@ -585,11 +588,12 @@ function TaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
 
   const act = async action => {
     setBusy(true)
+    it.mark(action)
     try {
       await api(`/work-allotments/${aid}/projects/${pid}/tasks/${task.id}/timer`, { method: 'POST', body: { action } })
       toast.success(`Task ${{ start: 'started', pause: 'paused', resume: 'resumed', stop: 'stopped' }[action]}.`)
       onChanged()
-    } catch (e) { toast.error(e.message) } finally { setBusy(false) }
+    } catch (e) { it.undo(); toast.error(e.message) } finally { setBusy(false) }
   }
 
   // Pipeline transitions: dev (to_testing / complete / reopen) + testing team (qa_*).
@@ -674,20 +678,22 @@ function TicketRow({ ticket, fetchedAt, onChanged }) {
   const { user } = useAuth()
   const [asking, setAsking] = useState(null)
   const [busy, setBusy] = useState(false)
-  const state = ticket.timer_state || 'idle'
+  const it = useInstantTimer(ticket.timer_state || 'idle', ticket.seconds, fetchedAt)
+  const state = it.state
   const running = state === 'running'
-  const liveSeconds = (ticket.seconds || 0) + (running ? Math.floor((Date.now() - (fetchedAt || Date.now())) / 1000) : 0)
+  const liveSeconds = it.live
   useEffect(() => { if (state === 'idle' && takeStart(p => p.kind === 'ticket' && Number(p.id) === Number(ticket.id))) setAsking('start') }, [])
   const status = ticket.status
   const isQa = !!user?.isQa
 
   const act = async action => {
     setBusy(true)
+    it.mark(action)
     try {
       await api(`/tickets/${ticket.id}/timer`, { method: 'POST', body: { action } })
       toast.success(`Ticket timer ${{ start: 'started', pause: 'paused', resume: 'resumed', stop: 'stopped' }[action]}.`)
       onChanged()
-    } catch (e) { toast.error(e.message) } finally { setBusy(false) }
+    } catch (e) { it.undo(); toast.error(e.message) } finally { setBusy(false) }
   }
 
   const moveTo = async (to, label) => {
@@ -758,19 +764,22 @@ function OverdueTaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
   const [doneAsk, setDoneAsk] = useState(false)
   const [returnAsk, setReturnAsk] = useState(false)
   const [busy, setBusy] = useState(false)
-  const { state, auto_paused } = task.timer || { state: 'idle', auto_paused: false }
+  const { state: srvState, auto_paused } = task.timer || { state: 'idle', auto_paused: false }
+  const it = useInstantTimer(srvState, task.seconds, fetchedAt)
+  const state = it.state
   const running = state === 'running'
   const status = task.status || 'not_started'
   const completed = status === 'completed' || status === 'closed'
-  const liveSeconds = (task.seconds || 0) + (running ? Math.floor((Date.now() - fetchedAt) / 1000) : 0)
+  const liveSeconds = it.live
 
   const act = async action => {
     setBusy(true)
+    it.mark(action)
     try {
       await api(`/work-allotments/${aid}/projects/${pid}/tasks/${task.id}/timer`, { method: 'POST', body: { action } })
       toast.success(`Task ${{ start: 'started', pause: 'paused', resume: 'resumed', stop: 'stopped' }[action]}.`)
       onChanged()
-    } catch (e) { toast.error(e.message) } finally { setBusy(false) }
+    } catch (e) { it.undo(); toast.error(e.message) } finally { setBusy(false) }
   }
 
   const statusAct = async (action, reason) => {

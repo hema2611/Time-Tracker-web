@@ -47,17 +47,26 @@ export default function TestingQueue() {
   useEffect(() => { if (!anyRunning) return; const id = setInterval(() => tick(n => n + 1), 1000); return () => clearInterval(id) }, [anyRunning])
 
   // Testing timer. Starting a not-started task moves it to In Testing, so follow it there.
+  // The clock changes the moment the button is pressed (no waiting for the server); the server's answer then
+  // replaces it. If the server refuses, reloading puts the real state back.
   const timer = async (t, action) => {
+    const now = Date.now(), st = t.timer?.state || 'idle'
+    const live = (t.seconds || 0) + (st === 'running' ? Math.floor((now - (t._base || fetchedAt)) / 1000) : 0)
+    const next = { start: 'running', resume: 'running', pause: 'paused', stop: 'idle' }[action]
+    setData(d => d && { ...d, tasks: d.tasks.map(x => x === t
+      ? { ...x, seconds: live, _base: now, timer: { ...(x.timer || {}), state: next }, status: action === 'start' && x.status === 'not_started' ? 'in_testing' : x.status }
+      : x) })
     try {
       await api(`/work-allotments/${t.allotment_id}/projects/${t.project_id}/tasks/${t.work_id}/timer`, { method: 'POST', body: { action } })
       toast.success(`Testing ${{ start: 'started', pause: 'paused', resume: 'resumed', stop: 'stopped' }[action]}.`)
       if (action === 'start' && tab) setTab('in_testing')
-      load()
-    } catch (e) { toast.error(e.message) }
+      load(true)
+    } catch (e) { toast.error(e.message); load(true) }
   }
 
-  const load = () => {
-    setLoading(true)
+  // quiet: refresh in place after an action, without swapping the list for 'Loading…'.
+  const load = (quiet = false) => {
+    if (!quiet) setLoading(true)
     return api('/work-allotments/testing-queue')
       .then(d => { setData(d); setFetchedAt(Date.now()) }).catch(e => toast.error(e.message)).finally(() => setLoading(false))
   }
@@ -77,7 +86,7 @@ export default function TestingQueue() {
       // Follow the task to its new tab when a tab is picked (closed has no tab).
       const next = { complete: 'completed', qa_complete: 'completed', qa_return: 'returned' }[action]
       if (next && tab) setTab(next)
-      load()
+      load(true)
     } catch (e) { toast.error(e.message) }
   }
 
@@ -139,7 +148,7 @@ function QueueRow({ t, fetchedAt, onAct, onTimer, onReturn }) {
   const [busy, setBusy] = useState(false)
   const run = async fn => { setBusy(true); try { await fn() } finally { setBusy(false) } }
   const st = t.timer?.state || 'idle'
-  const live = (t.seconds || 0) + (st === 'running' ? Math.floor((Date.now() - fetchedAt) / 1000) : 0)
+  const live = (t.seconds || 0) + (st === 'running' ? Math.floor((Date.now() - (t._base || fetchedAt)) / 1000) : 0)
   return (
     <div className={`px-4 py-3 ${t.status === 'returned' ? 'border-l-[3px] border-l-rose-400' : ''}`}>
       <div className="flex flex-wrap items-start gap-3">

@@ -8,6 +8,7 @@ import { Card, Button, PageHeader, Input, Textarea, Table, Modal, Dropdown, Mult
 import { useQuickAdd } from '../components/QuickAdd.jsx'
 import { QaReturnDialog } from './TicketDetail.jsx'
 import { STATUSES, CLIENT_STATUSES, clientStatus, STATUS, TYPES, PRIORITIES, REPORTERS, CREATE_TYPE_OPTIONS, CREATE_PRIORITY_OPTIONS, TypeTag, PriorityTag, StatusTag, DueTag, dueInfo, dur, clock, fmtDT } from '../lib/tickets.jsx'
+import { useInstantTimer } from '../lib/instantTimer.js'
 
 const opts = obj => Object.entries(obj).map(([value, x]) => ({ value, label: typeof x === 'string' ? x : x.label }))
 const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -448,19 +449,22 @@ function ActiveTimer({ t, onOpen, onChanged }) {
   // Pause / resume right here; Stop stays on the ticket page, where it asks what was done.
   const act = async (e, action) => {
     e.stopPropagation(); setBusy(true)
+    it.mark(action)
     try { await api(`/tickets/${t.id}/timer`, { method: 'POST', body: { action } }); toast.success(`Timer ${action === 'pause' ? 'paused' : 'resumed'}.`); onChanged() }
-    catch (err) { toast.error(err.message) } finally { setBusy(false) }
+    catch (err) { it.undo(); toast.error(err.message) } finally { setBusy(false) }
   }
-  const [now, setNow] = useState(Date.now())
+  const [, setNow] = useState(Date.now())
   const base = useRef(Date.now())
-  useEffect(() => { if (t.state !== 'running') return; const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i) }, [t.state])
-  const secs = t.session_seconds + (t.state === 'running' ? (now - base.current) / 1000 : 0)
+  const it = useInstantTimer(t.state, t.session_seconds, base.current)
+  const state = it.state
+  useEffect(() => { if (state !== 'running') return; const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i) }, [state])
+  const secs = it.live
   return (
-    <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={e => e.key === 'Enter' && onOpen()} className={`w-full cursor-pointer flex items-center gap-3 rounded-xl border px-4 py-2.5 text-left transition hover:shadow ${t.state === 'running' ? 'border-green-200 bg-green-50' : 'border-amber-300 bg-amber-50'}`}>
-      <Timer size={18} className={t.state === 'running' ? 'text-green-700' : 'text-amber-700'} />
-      <span className="text-sm text-slate-700"><b>{t.state === 'running' ? 'Timer running' : 'Timer paused'}</b> on <b className="text-indigo-600">{t.ticket_no}</b> · {t.title}</span>
+    <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={e => e.key === 'Enter' && onOpen()} className={`w-full cursor-pointer flex items-center gap-3 rounded-xl border px-4 py-2.5 text-left transition hover:shadow ${state === 'running' ? 'border-green-200 bg-green-50' : 'border-amber-300 bg-amber-50'}`}>
+      <Timer size={18} className={state === 'running' ? 'text-green-700' : 'text-amber-700'} />
+      <span className="text-sm text-slate-700"><b>{state === 'running' ? 'Timer running' : 'Timer paused'}</b> on <b className="text-indigo-600">{t.ticket_no}</b> · {t.title}</span>
       <span className="ml-auto font-mono tabular-nums font-semibold text-slate-800">{clock(secs)}</span>
-      {t.state === 'running'
+      {state === 'running'
         ? <Button size="sm" onClick={e => act(e, 'pause')} disabled={busy}><Pause size={12} className="mr-1" />Pause</Button>
         : <Button size="sm" variant="primary" onClick={e => act(e, 'resume')} disabled={busy}><Play size={12} className="mr-1" />Resume</Button>}
     </div>

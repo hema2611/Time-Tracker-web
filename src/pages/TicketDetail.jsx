@@ -54,10 +54,17 @@ export default function TicketDetail() {
   const session = d.my_timer.session_seconds + live
   const total = d.total_seconds + live
 
+  // The clock reacts on the click (see lib/instantTimer.js); load() then puts the server's numbers in.
   const timer = async (action, note, sw) => {
     setBusy(true)
+    const next = { start: 'running', resume: 'running', pause: 'paused', stop: 'idle' }[action]
+    if (next) {
+      const now = Date.now(), add = running ? (now - fetchedAt.current) / 1000 : 0
+      fetchedAt.current = now
+      setD(x => ({ ...x, total_seconds: x.total_seconds + add, my_timer: { ...x.my_timer, state: next, session_seconds: x.my_timer.session_seconds + add } }))
+    }
     try { await api(`/tickets/${t.id}/timer`, { method: 'POST', body: { action, ...(note && { note }), ...(sw && { switch: true }) } }); await load(); return true }
-    catch (e) { toast.error(e.message); return false }
+    catch (e) { toast.error(e.message); load(); return false }
     finally { setBusy(false) }
   }
   const setStatus = status => {
