@@ -19,14 +19,14 @@ export default function ManageRoles() {
     const load = mode === 'role'
       ? api('/roles').then(d => d.roles)
       : api('/permissions/users').then(d => d.users.map(u => ({ ...u, sub: [u.role_name || 'No role', u.department_name].filter(Boolean).join(' · ') })))
-    load.then(list => { setRoles(list); if (list.length) setSelected(list[0]) })
+    load.then(list => { setRoles(list); if (list.length) setSelected({ ...list[0], _mode: mode }) })
       .catch(e => setErr(e.message)).finally(() => setLoading(false))
   }, [mode])
 
   const shown = roles.filter(r => `${r.name} ${r.department_name || ''} ${r.role_name || ''}`.toLowerCase().includes(search.trim().toLowerCase()))
   const list = useTableTools(shown, [], 20) // paging; the search box above is its filter
   // If the search hides the selected one, show the first match instead (or nothing).
-  useEffect(() => { if (!loading && !shown.some(r => r.id === selected?.id)) setSelected(shown[0] || null) }, [search, roles])
+  useEffect(() => { if (!loading && !shown.some(r => r.id === selected?.id)) setSelected(shown[0] ? { ...shown[0], _mode: mode } : null) }, [search, roles])
 
   // On desktop the page fits the window; only the two cards scroll inside (main has 3.5rem top+bottom padding).
   return (
@@ -48,7 +48,7 @@ export default function ManageRoles() {
             {loading ? <p className="p-6 text-center text-slate-400">Loading…</p>
               : shown.length === 0 ? <p className="p-6 text-center text-slate-400">No roles found.</p>
               : list.rows.map(r => (
-                <button key={r.id} onClick={() => setSelected(r)}
+                <button key={r.id} onClick={() => setSelected({ ...r, _mode: mode })}
                   className={`w-full text-left px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 ${selected?.id === r.id ? 'bg-indigo-50 text-indigo-700' : 'hover:bg-slate-50'}`}>
                   <span><span className="block font-medium">{r.name}</span><span className="block text-xs text-slate-400">{mode === 'role' ? (r.department_name || '—') : r.sub}</span></span>
                   {mode === 'role' && r.status !== 'active' && <Pill tone="neutral">Inactive</Pill>}
@@ -58,7 +58,9 @@ export default function ManageRoles() {
           </div>
           {list.pager && <div className="border-t border-slate-200 [&>div]:px-2">{list.pager}</div>}
         </Card>
-        {selected
+        {/* Only a pick made in the current tab: right after switching tabs the old pick is a role id
+            in the people tab (or the reverse), which would ask the server for the wrong thing. */}
+        {selected?._mode === mode
           ? <PermissionsEditor key={`${mode}-${selected.id}`} role={selected} mode={mode} />
           : !loading && <Card className="p-8 text-center text-slate-400">{mode === 'role' ? 'Pick a role to set its access.' : 'Pick a person to give special access.'}</Card>}
       </div>
