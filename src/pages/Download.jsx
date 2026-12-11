@@ -308,9 +308,7 @@ export default function Download() {
 
           {state.status === 'ok' && (
             <div className="space-y-3">
-              {[mine, mine === 'mac' ? 'windows' : 'mac'].map(p => (
-                <DownloadCard key={p} plat={p} data={state[p]} isMine={p === mine} />
-              ))}
+              <DownloadCard plat={mine} data={state[mine]} isMine />
             </div>
           )}
         </section>
