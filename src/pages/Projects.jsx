@@ -226,7 +226,8 @@ function ProjectDetails({ project: p, onClose }) {
 
 // Pick the employees who work on this project. Newly added ones get an email with the project details and documents.
 // Send login PINs: lists the project's current clients and lets you add more before sending.
-// New emails are saved to the project first; then every client gets a fresh PIN by email.
+// New emails are saved to the project first; then only they get their PIN (with none added, every client
+// gets theirs again). Existing PINs are kept, so a signed-in client is never locked out.
 function InviteClientsDialog({ project, onClose, onDone }) {
   const existing = project.client_emails || []
   const [added, setAdded] = useState([])
@@ -251,9 +252,10 @@ function InviteClientsDialog({ project, onClose, onDone }) {
         const cols = ['name', 'ticket_prefix', 'project_type', 'client_name', 'address', 'contact_person', 'contact_dial', 'contact_phone',
           'secondary_contact_person', 'secondary_contact_dial', 'secondary_contact_phone', 'status']
         const body = Object.fromEntries(cols.map(c => [c, project[c]]))
-        await api(`/project-master/${project.id}`, { method: 'PUT', body: { ...body, client_emails: all } })
+        // skip_pin_mail: the call below emails the added clients their PIN (one email each).
+        await api(`/project-master/${project.id}`, { method: 'PUT', body: { ...body, client_emails: all, skip_pin_mail: true } })
       }
-      const d = await api(`/project-master/${project.id}/resend-client-pins`, { method: 'POST' })
+      const d = await api(`/project-master/${project.id}/resend-client-pins`, { method: 'POST', body: { emails: added } })
       if (d.sent === d.clients) toast.success(`Login PIN sent to ${d.sent} client${d.sent === 1 ? '' : 's'}.`)
       else toast.error(`Login PIN sent to ${d.sent} of ${d.clients} clients. Some emails could not be sent.`)
       onDone(); onClose()
@@ -289,7 +291,7 @@ function InviteClientsDialog({ project, onClose, onDone }) {
           </div>
           {err && <span className="block text-xs text-red-600 mt-1">{err}</span>}
         </div>
-        <p className="text-xs text-slate-500">Each client gets a fresh 4-digit PIN by email so they can sign in and follow this project's tickets. Any previous PIN stops working.</p>
+        <p className="text-xs text-slate-500">{added.length ? 'Only the clients you added get' : 'Every client gets'} their 4-digit login PIN by email. Clients who already have a PIN keep the same one.</p>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button variant="primary" onClick={send} disabled={busy || !all.length}>{busy ? 'Sending…' : 'Send login PIN'}</Button>
