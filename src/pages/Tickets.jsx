@@ -74,10 +74,24 @@ export default function Tickets() {
     setStarting({ t, other })
   }
   // Developer steps right from the list (same order as the ticket page); the API checks who may do it.
-  const moveTicket = async (e, t, to, label) => {
+  // Row status buttons ask first, saying what happens next; the move runs only on Yes.
+  const [moving, setMoving] = useState(null)
+  const NEXT = {
+    dev_completed: ['Mark completed?', 'Your work on it is done. Next, move it to testing.', 'Yes, mark completed'],
+    in_progress: ['Reopen?', 'It goes back to In Progress so you can keep working on it.', 'Yes, reopen'],
+    in_testing: ['Move to testing?', 'The testing team is told and picks it up. Its timers stop.', 'Yes, move to testing'],
+    completed: ['Mark passed?', 'Testing passed. It is marked completed and the client closes it.', 'Yes, mark passed'],
+    closed: ['Close this ticket?', 'It is closed and the developer and raiser are told. Only an admin can reopen it.', 'Yes, close it'],
+  }
+  const moveTicket = (e, t, to, label) => {
     e.stopPropagation()
-    try { await api(`/tickets/${t.id}/status`, { method: 'POST', body: { status: to } }); toast.success(`${t.ticket_no} moved to ${label}.`); f.status ? set('status', to) : load() }
-    catch (err) { toast.error(err.message) }
+    const [title, message, confirmLabel] = to === 'completed' && t.source !== 'client'
+      ? ['Pass & close?', 'Testing passed. This internal ticket is closed and the developer and raiser are told. Only an admin can reopen it.', 'Yes, pass & close']
+      : NEXT[to]
+    setMoving({ title: `${title.replace('?', '')} ${t.ticket_no}?`, message, confirmLabel, onConfirm: async () => {
+      try { await api(`/tickets/${t.id}/status`, { method: 'POST', body: { status: to } }); toast.success(`${t.ticket_no} moved to ${label}.`); f.status ? set('status', to) : load() }
+      catch (err) { toast.error(err.message) }
+    } })
   }
 
   const set = (k, v) => setF(s => ({ ...s, [k]: v, ...(k === 'page' ? {} : { page: 1 }) }))
@@ -111,6 +125,7 @@ export default function Tickets() {
 
   return (
     <div>
+      {moving && <ConfirmDialog tone="warn" {...moving} onClose={() => setMoving(null)} />}
       {starting && <TimerConfirm action="start" ticket={starting.t} session={0} other={starting.other} onClose={() => setStarting(null)} onConfirm={async () => {
         const { t, other } = starting
         try {
@@ -218,16 +233,16 @@ export default function Tickets() {
                   {!isClient && <td className="tabular-nums text-slate-600 whitespace-nowrap">{t.seconds ? dur(t.seconds) : '—'}</td>}
                   <td className="text-slate-600 whitespace-nowrap">{fmtDT(t.created_at)}</td>
                   {rowActions && <td className="whitespace-nowrap text-right"><span className="inline-flex gap-1.5">
-                    {canStart(t) && <Button className="!p-1.5" variant="primary" title="Start timer" aria-label="Start timer" onClick={e => askStart(e, t)}><Play size={14} /></Button>}
+                    {canStart(t) && <Button className="group !p-1.5 !gap-0" variant="primary" aria-label="Start timer" onClick={e => askStart(e, t)}><Play size={14} /><span className="max-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 group-hover:max-w-[12rem] group-hover:ml-1 group-focus-visible:max-w-[12rem] group-focus-visible:ml-1 text-xs">Start timer</span></Button>}
                     {isQa ? <>
                     {/* Same tester steps as the ticket page. */}
-                    {t.status === 'in_testing' && <Button className="!p-1.5" variant="danger" title="Return to developer" aria-label="Return to developer" onClick={e => { e.stopPropagation(); setReturning(t) }}><Undo2 size={14} /></Button>}
-                    {t.status === 'in_testing' && <Button className="!p-1.5" variant="success" title={t.source === 'client' ? 'Mark passed (client closes it)' : 'Pass testing and close the ticket'} aria-label={t.source === 'client' ? 'Mark passed (client closes it)' : 'Pass testing and close the ticket'} onClick={e => moveTicket(e, t, 'completed', t.source === 'client' ? 'Completed' : 'Closed')}><Check size={14} /></Button>}
-                    {t.source !== 'client' && !['closed', 'completed', 'in_testing'].includes(t.status) && <Button className="!p-1.5" title="Close ticket (internal)" aria-label="Close ticket (internal)" onClick={e => moveTicket(e, t, 'closed', 'Closed')}><Lock size={14} /></Button>}
+                    {t.status === 'in_testing' && <Button className="group !p-1.5 !gap-0" variant="danger" aria-label="Return to developer" onClick={e => { e.stopPropagation(); setReturning(t) }}><Undo2 size={14} /><span className="max-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 group-hover:max-w-[12rem] group-hover:ml-1 group-focus-visible:max-w-[12rem] group-focus-visible:ml-1 text-xs">Return to developer</span></Button>}
+                    {t.status === 'in_testing' && <Button className="group !p-1.5 !gap-0" variant="success" aria-label={t.source === 'client' ? 'Mark passed (client closes it)' : 'Pass testing and close the ticket'} onClick={e => moveTicket(e, t, 'completed', t.source === 'client' ? 'Completed' : 'Closed')}><Check size={14} /><span className="max-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 group-hover:max-w-[12rem] group-hover:ml-1 group-focus-visible:max-w-[12rem] group-focus-visible:ml-1 text-xs">{t.source === 'client' ? 'Mark passed (client closes it)' : 'Pass testing and close the ticket'}</span></Button>}
+                    {t.source !== 'client' && !['closed', 'completed', 'in_testing'].includes(t.status) && <Button className="group !p-1.5 !gap-0" aria-label="Close ticket (internal)" onClick={e => moveTicket(e, t, 'closed', 'Closed')}><Lock size={14} /><span className="max-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 group-hover:max-w-[12rem] group-hover:ml-1 group-focus-visible:max-w-[12rem] group-focus-visible:ml-1 text-xs">Close ticket (internal)</span></Button>}
                   </> : <>
-                    {['open', 'in_progress'].includes(t.status) && <Button className="!p-1.5" title="Mark completed" aria-label="Mark completed" onClick={e => moveTicket(e, t, 'dev_completed', 'Dev Completed')}><CircleCheck size={14} /></Button>}
-                    {t.status === 'dev_completed' && <Button className="!p-1.5" title="Reopen" aria-label="Reopen" onClick={e => moveTicket(e, t, 'in_progress', 'In Progress')}><RotateCcw size={14} /></Button>}
-                    {['open', 'in_progress', 'dev_completed'].includes(t.status) && <Button className="!p-1.5" variant="primary" title="Move to testing" aria-label="Move to testing" onClick={e => moveTicket(e, t, 'in_testing', 'In Testing')}><FlaskConical size={14} /></Button>}
+                    {['open', 'in_progress'].includes(t.status) && <Button className="group !p-1.5 !gap-0" aria-label="Mark completed" onClick={e => moveTicket(e, t, 'dev_completed', 'Dev Completed')}><CircleCheck size={14} /><span className="max-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 group-hover:max-w-[12rem] group-hover:ml-1 group-focus-visible:max-w-[12rem] group-focus-visible:ml-1 text-xs">Mark completed</span></Button>}
+                    {t.status === 'dev_completed' && <Button className="group !p-1.5 !gap-0" aria-label="Reopen" onClick={e => moveTicket(e, t, 'in_progress', 'In Progress')}><RotateCcw size={14} /><span className="max-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 group-hover:max-w-[12rem] group-hover:ml-1 group-focus-visible:max-w-[12rem] group-focus-visible:ml-1 text-xs">Reopen</span></Button>}
+                    {['open', 'in_progress', 'dev_completed'].includes(t.status) && <Button className="group !p-1.5 !gap-0" variant="primary" aria-label="Move to testing" onClick={e => moveTicket(e, t, 'in_testing', 'In Testing')}><FlaskConical size={14} /><span className="max-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 group-hover:max-w-[12rem] group-hover:ml-1 group-focus-visible:max-w-[12rem] group-focus-visible:ml-1 text-xs">Move to testing</span></Button>}
                   </>}</span></td>}
                 </tr>
               ))}
