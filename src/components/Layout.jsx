@@ -76,6 +76,7 @@ const isTyping = el => el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SEL
 export default function Layout() {
   const { pathname } = useLocation()
   const { user, logout } = useAuth()
+  const client = user.role === 'client' // clients have no desktop agent
   const [fpOpen, setFpOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [permissions, setPermissions] = useState(null)
@@ -174,13 +175,13 @@ export default function Layout() {
                   </div>
                 )
               })}
-              <div className="group relative pt-2 mt-1 border-t border-line">
+              {!client && <div className="group relative pt-2 mt-1 border-t border-line">
                 <NavLink to="/download" aria-label="Desktop Agent"
                   className={({ isActive }) => `grid place-items-center w-11 h-11 rounded-xl transition ${isActive ? 'bg-violet-tint text-violet-strong' : 'text-fg-2 hover:bg-surface-2 hover:text-fg'}`}>
                   <MonitorDown size={19} />
                 </NavLink>
                 <Tip>Desktop Agent</Tip>
-              </div>
+              </div>}
             </div>
           ) : (
             // Expanded: collapsible groups with labels.
@@ -213,14 +214,14 @@ export default function Layout() {
                 )
               })}
               {/* Desktop Agent: on its own at the end, not inside a group. */}
-              <div className="pt-3 border-t border-line">
+              {!client && <div className="pt-3 border-t border-line">
                 <NavLink to="/download"
                   className={({ isActive }) => `relative flex items-center gap-3 rounded-md px-3 py-2 text-[13px] whitespace-nowrap transition duration-200
                     ${isActive ? 'bg-violet-tint text-violet-strong before:absolute before:-left-3 before:top-2 before:bottom-2 before:w-[3px] before:rounded before:bg-violet' : 'text-fg-2 hover:bg-surface-2 hover:text-fg'}`}>
                   <MonitorDown size={18} className="shrink-0" />
                   <span className="truncate">Desktop Agent</span>
                 </NavLink>
-              </div>
+              </div>}
             </div>
           )}
         </nav>
@@ -284,6 +285,7 @@ export default function Layout() {
 // Bottom tab bar on phones: the pages people open every day, thumb-reachable. Everything else is under More.
 const TAB_ORDER = ['/attendance', '/leave', '/tickets', '/my-tasks', '/testing-queue', '/allot-work', '/reimbursements', '/employees']
 function MobileTabs({ groups, pathname, user, logout }) {
+  const client = user?.role === 'client'
   const [more, setMore] = useState(false)
   useEffect(() => { setMore(false) }, [pathname])
   const all = groups.flatMap(g => g.items)
@@ -327,11 +329,11 @@ function MobileTabs({ groups, pathname, user, logout }) {
             ))}
           </div>
         ))}
-        <div className="px-3 pt-3">
+        {!client && <div className="px-3 pt-3">
           <NavLink to="/download" className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-3 text-[15px] ${isActive ? 'bg-violet-tint text-violet-strong' : 'text-fg'}`}>
             <MonitorDown size={19} className="shrink-0 text-fg-2" />Desktop Agent
           </NavLink>
-        </div>
+        </div>}
       </div>
     </>
   )
