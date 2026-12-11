@@ -38,8 +38,9 @@ export function ProfileForm({ onClose }) {
     if (Object.keys(errs).length) { setErrors(errs); toast.error('Please fix the highlighted fields.'); return }
     setBusy(true)
     try {
-      await api('/employees/me', { method: 'PUT', body: toBody(f) })
-      toast.success('Profile updated.')
+      const r = await api('/employees/me', { method: 'PUT', body: toBody(f) })
+      if (r?.pin && !r.pin.mailed) toast.error('Profile updated, but the PIN email to your new address could not be sent. Use Forgot PIN on the sign-in page.')
+      else toast.success(r?.pin ? `Profile updated. Your login PIN was emailed to ${f.email}.` : 'Profile updated.')
       onClose()
     } catch (x) {
       setBusy(false)
