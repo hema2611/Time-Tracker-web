@@ -203,7 +203,7 @@ export function EodForm({ projectId, reports, onClose, onDone }) {
 export function SubmitPreview({ items = [], busy, onConfirm, onClose }) {
   const preview = useEodPreview(items)
   return (
-    <Modal title="Preview your EOD email" sub="This is what the admins will receive. Once submitted it cannot be changed." onClose={onClose} size="max-w-2xl">
+    <Modal title="Preview your EOD" sub="This is what the admins will receive. Once submitted it cannot be changed." onClose={onClose} size="max-w-2xl">
       <div className="px-6 py-5"><EodMailFrame preview={preview} height={480} /></div>
       <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-slate-200">
         <Button variant="ghost" onClick={onClose} disabled={busy}>Back to edit</Button>
