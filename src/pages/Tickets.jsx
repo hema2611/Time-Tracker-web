@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer, Mic, MicOff, Sparkles, Ticket, UserX, UserPlus, ChevronLeft, ChevronRight, CircleDot, Loader, FlaskConical, CircleCheck, Lock, RotateCcw, Pause, Play } from 'lucide-react'
+import { Plus, Move, LayoutGrid, List, Search, Clock, MessageSquare, Paperclip, Upload, X, FileText, Image as ImageIcon, Sheet, Link2, Timer, Mic, MicOff, Sparkles, Ticket, UserX, UserPlus, ChevronLeft, ChevronRight, CircleDot, Loader, FlaskConical, CircleCheck, Lock, RotateCcw, Pause, Play, Undo2, Check } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../auth.jsx'
 import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Input, Textarea, Table, Modal, Dropdown, MultiSelect, DatePicker, Avatar, ConfirmDialog } from '../components/ui.jsx'
 import { useQuickAdd } from '../components/QuickAdd.jsx'
-import { QaReturnDialog } from './TicketDetail.jsx'
+import { QaReturnDialog, TimerConfirm } from './TicketDetail.jsx'
 import { STATUSES, CLIENT_STATUSES, clientStatus, STATUS, TYPES, PRIORITIES, REPORTERS, CREATE_TYPE_OPTIONS, CREATE_PRIORITY_OPTIONS, TypeTag, PriorityTag, StatusTag, DueTag, dueInfo, dur, clock, fmtDT } from '../lib/tickets.jsx'
 import { useInstantTimer } from '../lib/instantTimer.js'
 
@@ -63,6 +63,16 @@ export default function Tickets() {
   const isQa = !!user?.isQa
   const rowActions = !isClient // developer / tester steps live in their own last column
   const [returning, setReturning] = useState(null) // tester: ticket being sent back, with a reason
+  const [starting, setStarting] = useState(null) // { t, other }: start-timer confirm, as on the ticket page
+  // Same rule as the API: testers on any ticket in testing; otherwise assignees, not on done or in-testing tickets; not if mine already runs here.
+  const canStart = t => !timers.some(x => x.id === t.id) && (t.status === 'in_testing' ? isQa
+    : !['dev_completed', 'completed', 'closed'].includes(t.status) && t.assignees.some(a => a.user_id === user?.id))
+  const askStart = async (e, t) => {
+    e.stopPropagation()
+    let other = null
+    try { other = (await api('/tickets/timers/mine')).timers.find(x => x.state === 'running' && x.id !== t.id) || null } catch {}
+    setStarting({ t, other })
+  }
   // Developer steps right from the list (same order as the ticket page); the API checks who may do it.
   const moveTicket = async (e, t, to, label) => {
     e.stopPropagation()
@@ -101,6 +111,14 @@ export default function Tickets() {
 
   return (
     <div>
+      {starting && <TimerConfirm action="start" ticket={starting.t} session={0} other={starting.other} onClose={() => setStarting(null)} onConfirm={async () => {
+        const { t, other } = starting
+        try {
+          await api(`/tickets/${t.id}/timer`, { method: 'POST', body: { action: 'start', ...(other && { switch: true }) } })
+          toast.success(other ? `${other.ticket_no} timer stopped and time saved. Timer started on ${t.ticket_no}.` : `Timer started on ${t.ticket_no}.`)
+          setStarting(null); load()
+        } catch (err) { toast.error(err.message) }
+      }} />}
       {returning && <QaReturnDialog t={returning} onClose={() => setReturning(null)} onSubmit={async note => {
             try { await api(`/tickets/${returning.id}/status`, { method: 'POST', body: { status: 'in_progress', note } }); toast.success(`${returning.ticket_no} sent back to the developer.`); setReturning(null); load() }
             catch (err) { toast.error(err.message) }
@@ -199,15 +217,17 @@ export default function Tickets() {
                   <td className="whitespace-nowrap"><span className="inline-flex items-center gap-1.5"><StatusTag status={isClient ? (['completed', 'closed'].includes(t.status) ? t.status : 'open') : t.status} />{!isClient && t.running_timers > 0 && <span className="inline-flex items-center gap-1 text-xs text-green-700"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />Timer on</span>}</span></td>
                   {!isClient && <td className="tabular-nums text-slate-600 whitespace-nowrap">{t.seconds ? dur(t.seconds) : '—'}</td>}
                   <td className="text-slate-600 whitespace-nowrap">{fmtDT(t.created_at)}</td>
-                  {rowActions && <td className="whitespace-nowrap text-right"><span className="inline-flex gap-1.5">{isQa ? <>
+                  {rowActions && <td className="whitespace-nowrap text-right"><span className="inline-flex gap-1.5">
+                    {canStart(t) && <Button className="!p-1.5" variant="primary" title="Start timer" aria-label="Start timer" onClick={e => askStart(e, t)}><Play size={14} /></Button>}
+                    {isQa ? <>
                     {/* Same tester steps as the ticket page. */}
-                    {t.status === 'in_testing' && <Button className="!px-2.5 !py-1 text-xs" variant="danger" onClick={e => { e.stopPropagation(); setReturning(t) }}>↩ Return</Button>}
-                    {t.status === 'in_testing' && <Button className="!px-2.5 !py-1 text-xs" variant="success" onClick={e => moveTicket(e, t, 'completed', 'Completed')}>✓ Pass</Button>}
-                    {t.source !== 'client' && !['closed', 'completed'].includes(t.status) && <Button className="!px-2.5 !py-1 text-xs" onClick={e => moveTicket(e, t, 'closed', 'Closed')}>Close</Button>}
+                    {t.status === 'in_testing' && <Button className="!p-1.5" variant="danger" title="Return to developer" aria-label="Return to developer" onClick={e => { e.stopPropagation(); setReturning(t) }}><Undo2 size={14} /></Button>}
+                    {t.status === 'in_testing' && <Button className="!p-1.5" variant="success" title={t.source === 'client' ? 'Mark passed (client closes it)' : 'Pass testing and close the ticket'} aria-label={t.source === 'client' ? 'Mark passed (client closes it)' : 'Pass testing and close the ticket'} onClick={e => moveTicket(e, t, 'completed', t.source === 'client' ? 'Completed' : 'Closed')}><Check size={14} /></Button>}
+                    {t.source !== 'client' && !['closed', 'completed', 'in_testing'].includes(t.status) && <Button className="!p-1.5" title="Close ticket (internal)" aria-label="Close ticket (internal)" onClick={e => moveTicket(e, t, 'closed', 'Closed')}><Lock size={14} /></Button>}
                   </> : <>
-                    {['open', 'in_progress'].includes(t.status) && <Button className="!px-2.5 !py-1 text-xs" onClick={e => moveTicket(e, t, 'dev_completed', 'Dev Completed')}>✓ Complete</Button>}
-                    {t.status === 'dev_completed' && <Button className="!px-2.5 !py-1 text-xs" onClick={e => moveTicket(e, t, 'in_progress', 'In Progress')}>↺ Reopen</Button>}
-                    {['open', 'in_progress', 'dev_completed'].includes(t.status) && <Button className="!px-2.5 !py-1 text-xs" variant="primary" onClick={e => moveTicket(e, t, 'in_testing', 'In Testing')}>⇅ To testing</Button>}
+                    {['open', 'in_progress'].includes(t.status) && <Button className="!p-1.5" title="Mark completed" aria-label="Mark completed" onClick={e => moveTicket(e, t, 'dev_completed', 'Dev Completed')}><CircleCheck size={14} /></Button>}
+                    {t.status === 'dev_completed' && <Button className="!p-1.5" title="Reopen" aria-label="Reopen" onClick={e => moveTicket(e, t, 'in_progress', 'In Progress')}><RotateCcw size={14} /></Button>}
+                    {['open', 'in_progress', 'dev_completed'].includes(t.status) && <Button className="!p-1.5" variant="primary" title="Move to testing" aria-label="Move to testing" onClick={e => moveTicket(e, t, 'in_testing', 'In Testing')}><FlaskConical size={14} /></Button>}
                   </>}</span></td>}
                 </tr>
               ))}
