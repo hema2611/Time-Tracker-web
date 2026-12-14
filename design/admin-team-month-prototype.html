@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ImagiNET Tracker – Team attendance (admin month)</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--s:#0D0A12;--s2:#181220;--ln:rgba(185,143,215,.16);--f:#F5F0FA;--f2:#B8AFC7;--f3:#8F869E;--v:#A077C6;--vs:#D1ADE9;--vt:rgba(160,119,198,.16);--ok:#34D399;--idle:#FBBF24;--brk:#FB923C;--off:#FB7185;--g:linear-gradient(100deg,#68428C,#8C5FB1);--sh:0 1px 2px rgba(0,0,0,.6),0 8px 24px rgba(0,0,0,.5);color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root[data-theme="light"]{--bg:#fff;--s:#fff;--s2:#F7F3FB;--ln:rgba(68,34,104,.12);--f:#1A0833;--f2:#55486B;--f3:#7A6E8F;--v:#7B519D;--vs:#442268;--vt:#F4EDFA;--ok:#059669;--idle:#B77F08;--brk:#EA7A1C;--off:#E5546B;--g:linear-gradient(100deg,#58317E,#8C5FB1);--sh:0 1px 2px rgba(68,34,104,.06),0 8px 24px rgba(68,34,104,.08);color-scheme:light}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--f);font:400 14px/1.45 Inter,system-ui,sans-serif}
+.micro{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--f3);font-weight:500}
+.mono{font-family:'JetBrains Mono';font-variant-numeric:tabular-nums}
+svg.i{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.side{background:var(--s);border-right:1px solid var(--ln);padding:22px 14px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.wm{padding:0 10px}.wm img{height:34px;display:block}.side>.micro{padding:2px 10px 20px}
+.nav a{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:10px;color:var(--f2);font-size:13px;position:relative;cursor:pointer;margin-bottom:2px}.nav a:hover{background:var(--s2)}
+.nav a.on{background:var(--vt);color:var(--vs);font-weight:500}.nav a.on::before{content:"";position:absolute;left:-14px;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--v)}
+.me{margin-top:auto;border-top:1px solid var(--ln);padding-top:14px;display:flex;align-items:center;gap:10px}
+.av{width:34px;height:34px;border-radius:50%;background:var(--vt);color:var(--vs);display:grid;place-items:center;font-weight:600;font-size:13px;flex:none}
+.me div{font-size:12px;min-width:0;flex:1}.me small{display:block;color:var(--f3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib{all:unset;cursor:pointer;width:32px;height:32px;display:grid;place-items:center;border-radius:9px;color:var(--f2)}.ib:hover{background:var(--s2);color:var(--f)}
+.main{padding:34px 40px 70px;max-width:1220px;width:100%}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:26px}
+.top h1{font:300 32px Outfit;letter-spacing:-.01em}.top p{color:var(--f2);font-size:13px}
+.rt{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sg{display:flex;background:var(--s);border:1px solid var(--ln);border-radius:11px;padding:3px}.sg button{all:unset;cursor:pointer;padding:6px 16px;border-radius:8px;font-size:13px;color:var(--f2)}.sg button.on{background:var(--vt);color:var(--vs);font-weight:500}
+.date{display:flex;align-items:center;background:var(--s);border:1px solid var(--ln);border-radius:11px;padding:3px}.date button{all:unset;cursor:pointer;padding:6px 11px;border-radius:8px;color:var(--f2);font-size:13px}.date button:hover:not(:disabled){background:var(--vt)}.date button:disabled{opacity:.35;cursor:default}.date b{font-weight:500;padding:0 8px;min-width:128px;text-align:center;font-size:13px}
+.gh{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--ln);border-radius:11px;font-size:13px;color:var(--f2);background:var(--s)}.gh:hover{background:var(--s2);color:var(--f)}
+.box{background:var(--s);border:1px solid var(--ln);border-radius:18px;box-shadow:var(--sh)}
+.hero{padding:30px 36px;display:flex;gap:36px;align-items:center;flex-wrap:wrap}
+.ring{position:relative;width:148px;height:148px;flex:none}.ring svg{transform:rotate(-90deg)}.ring div{position:absolute;inset:0;display:grid;place-content:center;text-align:center}#rc{color:var(--ok)}
+.ring b{font:200 26px 'JetBrains Mono';letter-spacing:-.03em}.ring small{font-size:10px;color:var(--f3);letter-spacing:.14em;text-transform:uppercase}
+.hm{flex:1;min-width:240px}.hm h2{font:300 26px Outfit}.hm p{color:var(--f2);margin:6px 0 14px}.hm p b{color:var(--f);font-weight:500}
+.chip{all:unset;display:inline-flex;align-items:center;gap:7px;background:var(--s2);color:var(--f2);padding:4px 12px;border-radius:99px;font-size:12px;margin:0 6px 6px 0}
+button.chip{cursor:pointer}.chip.w{background:color-mix(in srgb,var(--idle) 15%,transparent);color:var(--idle);font-weight:500}.chip.w:hover{background:color-mix(in srgb,var(--idle) 24%,transparent)}
+.info{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1px solid var(--ln);color:var(--f3);font:500 10px Inter;margin-left:6px;cursor:help;position:relative;vertical-align:1px}
+.info:hover::after{content:attr(data-t);position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);width:230px;background:var(--f);color:var(--bg);font:400 12px/1.4 Inter;padding:8px 11px;border-radius:9px;z-index:9}
+.stats{display:flex;margin-left:auto}.stats>div{padding:2px 28px;border-left:1px solid var(--ln)}.stats>div:first-child{border-left:0}
+.stats s{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:8px}
+.stats b{display:block;font:300 24px 'JetBrains Mono';margin-top:8px;letter-spacing:-.02em}
+.two{display:grid;grid-template-columns:1.25fr 1fr;gap:24px;margin-top:24px}
+.sec{padding:26px 28px}.sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:10px;flex-wrap:wrap}.sh h3{font:400 17px Outfit}.sh span{font-size:12px;color:var(--f3)}
+.lgd{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--f3)}.lgd i{width:12px;height:12px;border-radius:4px;display:block}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.cal .wd{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--f3);text-align:center;padding-bottom:4px;font-weight:500}
+.d{all:unset;box-sizing:border-box;position:relative;height:66px;border-radius:12px;padding:8px 9px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;transition:.15s;border:1px solid transparent;background:var(--b,transparent)}
+.d b{font:500 12px Inter;color:var(--f2)}.d span{font:300 11px 'JetBrains Mono';color:var(--f)}.d small{font-size:10px;color:var(--f3)}
+.d:hover:not(.x){border-color:var(--v)}.d.x{cursor:default}
+.d.we b,.d.fu b{color:var(--f3)}.d.fu{opacity:.55}
+.d.nr{border:1px dashed color-mix(in srgb,var(--idle) 60%,transparent);background:color-mix(in srgb,var(--idle) 7%,transparent)}.d.nr small{color:var(--idle)}
+.d.td{border-color:var(--f3)}.d.td b{color:var(--f)}
+.d.sel{border-color:var(--v);box-shadow:0 0 0 3px color-mix(in srgb,var(--v) 22%,transparent)}
+.d .fl{position:absolute;right:8px;top:8px;width:8px;height:8px;border-radius:50%;background:var(--idle)}
+.oc{position:relative;height:220px;margin-top:32px;display:flex}
+.slot{flex:1;position:relative;display:flex;justify-content:center;cursor:pointer;border-radius:99px;transition:background .2s}
+.slot:hover{background:color-mix(in srgb,var(--v) 8%,transparent)}.slot.sel{background:var(--vt)}
+.trk{width:6px;height:100%;border-radius:99px;background:var(--s2)}.slot.sel .trk{background:color-mix(in srgb,var(--v) 18%,var(--s2))}
+.trk.e::after{content:"";display:block;position:absolute;left:50%;bottom:0;width:4px;height:4px;transform:translateX(-50%);border-radius:50%;background:var(--f3);opacity:.6}
+.goal{position:absolute;left:0;right:0;border-top:1px dashed var(--ln);pointer-events:none;z-index:2}.goal span{position:absolute;right:0;top:-15px;font-size:10px;color:var(--f3)}
+.cv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.mk{position:absolute;width:16px;height:16px;border-radius:50%;border:3px solid var(--v);background:var(--s);transform:translate(-50%,-50%);pointer-events:none;transition:left .3s,top .3s;z-index:3}
+.tp{position:absolute;transform:translate(-50%,calc(-100% - 16px));background:var(--s);border:1px solid var(--ln);color:var(--f);font:500 13px Inter;padding:5px 12px;border-radius:10px;pointer-events:none;white-space:nowrap;z-index:4;box-shadow:var(--sh);transition:left .3s,top .3s}
+.ol{display:flex;margin-top:10px}.ol span{flex:1;text-align:center;font-size:10px;color:var(--f3);white-space:nowrap;overflow:visible}
+.sm{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--ln);font-size:13px}.sm span{color:var(--vs)}.sm b{font:500 15px 'JetBrains Mono'}.sm a{color:var(--v);font-size:12px;font-weight:500;cursor:pointer;margin-left:12px}
+.avg{font-size:12px;color:var(--f3);margin-top:8px}
+details.box{margin-top:24px}details summary{list-style:none;cursor:pointer;padding:18px 28px;display:flex;justify-content:space-between;align-items:center}details summary::-webkit-details-marker{display:none}
+details summary h3{font:400 17px Outfit}details summary span{color:var(--f3);font-size:12px;display:flex;align-items:center;gap:10px}details summary svg{transition:.2s}details[open] summary svg{transform:rotate(180deg)}
+.lr{display:grid;grid-template-columns:1.1fr 1.5fr .8fr 1.7fr 1fr;gap:18px;align-items:center;padding:13px 28px;border-top:1px solid var(--ln);cursor:pointer;font-size:13px}.lr:hover{background:var(--s2)}
+.lr.h{cursor:default;padding-top:10px;padding-bottom:10px}.lr.h:hover{background:none}
+.mb{display:flex;height:6px;border-radius:6px;overflow:hidden;gap:2px;background:var(--s2)}.mb i{display:block;height:100%;background:var(--c)}
+.sh2{position:fixed;inset:0;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:.25s;z-index:40}.sh2.on{opacity:1;pointer-events:auto}
+.dw{position:fixed;top:0;right:0;bottom:0;width:min(540px,100%);background:var(--s);border-left:1px solid var(--ln);z-index:41;transform:translateX(102%);transition:.3s cubic-bezier(.2,.8,.2,1);padding:24px 28px;overflow:auto}.dw.on{transform:none}
+.dh{display:flex;justify-content:space-between;align-items:flex-start}.dh h2{font:300 26px Outfit}.x{all:unset;cursor:pointer;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;color:var(--f3)}.x:hover{background:var(--s2);color:var(--f)}
+.ds{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0 6px}.ds div{background:var(--s2);border-radius:14px;padding:12px 14px}.ds s{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:7px}.ds b{display:block;font:300 22px 'JetBrains Mono';margin-top:2px}
+.tl{position:relative;height:40px;background:var(--s2);border-radius:12px;margin-top:26px;display:flex;overflow:visible}
+.tl i{display:block;height:100%;background:var(--c);position:relative;transition:filter .15s}.tl i:hover{filter:brightness(1.15)}.tl i:first-child{border-radius:12px 0 0 12px}.tl i:last-child{border-radius:0 12px 12px 0}
+.tl i.rv{box-shadow:inset 0 0 0 2px var(--idle);background:repeating-linear-gradient(45deg,var(--c),var(--c) 4px,color-mix(in srgb,var(--c) 60%,transparent) 4px,color-mix(in srgb,var(--c) 60%,transparent) 8px)}
+.ax{display:flex;justify-content:space-between;margin-top:8px;font-size:11px;color:var(--f3)}
+.rvb{margin-top:22px;border:1px solid color-mix(in srgb,var(--idle) 45%,transparent);background:color-mix(in srgb,var(--idle) 8%,transparent);border-radius:14px;padding:16px 18px}
+.rvb b{font-weight:500}.rvb p{color:var(--f2);font-size:13px;margin-top:2px}
+.rvb textarea{all:unset;box-sizing:border-box;display:block;width:100%;margin-top:12px;min-height:64px;border:1px solid var(--ln);background:var(--s);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--f)}.rvb textarea:focus{border-color:var(--v);box-shadow:0 0 0 3px color-mix(in srgb,var(--v) 20%,transparent)}
+.btn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;justify-content:center;padding:10px 20px;border-radius:11px;background:var(--g);color:#fff;font-weight:500;font-size:13px;margin-top:10px;box-shadow:0 6px 16px color-mix(in srgb,var(--v) 30%,transparent)}
+.nr2{margin-top:22px;border:1px dashed color-mix(in srgb,var(--idle) 55%,transparent);border-radius:14px;padding:18px;color:var(--f2)}
+.tip{position:fixed;z-index:60;background:var(--f);color:var(--bg);font:500 11px Inter;padding:5px 10px;border-radius:8px;pointer-events:none;opacity:0;transition:opacity .12s;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--s);border:1px solid var(--ln);box-shadow:var(--sh);padding:12px 18px;border-radius:14px;font-size:13px;opacity:0;transition:.3s;z-index:70;pointer-events:none}.toast.on{opacity:1;transform:translateX(-50%)}
+.trk.nr::after{content:"";display:block;position:absolute;left:50%;bottom:0;width:8px;height:8px;transform:translateX(-50%);border-radius:50%;border:1.5px solid var(--idle);background:var(--bg)}
+.slot .fg{position:absolute;top:2px;left:50%;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--idle);z-index:2}
+.lgd2{display:flex;gap:18px;margin-top:14px;font-size:11px;color:var(--f3)}.lgd2 span{display:inline-flex;align-items:center;gap:7px}.lgd2 s{width:8px;height:8px;border-radius:50%;background:var(--idle)}.lgd2 s.h{background:none;border:1.5px solid var(--idle)}.lgd2 u{width:16px;border-top:1px dashed var(--f3)}
+.lr .nrt{color:var(--idle);font-size:12px}
+@media(max-width:1100px){.two{grid-template-columns:1fr}.stats{margin-left:0;width:100%}.stats>div:first-child{padding-left:0}}
+@media(max-width:860px){.app{grid-template-columns:1fr}.side{display:none}.main{padding:22px 16px 60px}.hero{padding:24px}.sec{padding:20px 16px}.stats>div{padding:2px 12px}.lr{grid-template-columns:1fr 1fr;row-gap:8px}.lr.h{display:none}.d{height:54px;padding:6px}.d span{font-size:10px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.goal{display:none}
+.oc.wk .slot{border-radius:14px}.oc.wk .trk{width:10px}
+.ol.wk span{font-size:11px}.ol.wk b{display:block;font:500 12px Inter;color:var(--f2)}
+.date b{min-width:150px}
+.cr{gap:6px;padding:3px 10px;font-size:12px;color:var(--f3)}.cr label{display:flex;align-items:center;gap:6px}.cr input{all:unset;font:500 13px Inter;color:var(--f);padding:5px 6px;border-radius:8px;color-scheme:inherit}.cr input:focus{background:var(--vt)}.cr[hidden]{display:none}
+.ol.cu span{font-size:10px}
+.kp{display:grid;grid-template-columns:repeat(4,1fr)}.kp>div{padding:22px 28px;border-left:1px solid var(--ln)}.kp>div:first-child{border-left:0}
+.kp b{display:block;font:200 30px 'JetBrains Mono';letter-spacing:-.03em;margin-top:6px}.kp small{color:var(--f3);font-size:12px}
+.tbar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 28px;flex-wrap:wrap}
+.srch{display:flex;align-items:center;gap:8px;background:var(--s2);border-radius:11px;padding:8px 12px;color:var(--f3);min-width:240px}.srch input{all:unset;flex:1;color:var(--f);font-size:13px}
+.tr{display:grid;grid-template-columns:2fr .7fr 1fr 2fr .9fr 1.2fr 24px;gap:18px;align-items:center;padding:13px 28px;border-top:1px solid var(--ln);cursor:pointer;font-size:13px}.tr:hover{background:var(--s2)}
+.tr.h{cursor:default;padding-top:10px;padding-bottom:10px}.tr.h:hover{background:none}.tr.h span{cursor:pointer}.tr.h span:hover{color:var(--f)}
+.who{display:flex;align-items:center;gap:11px;min-width:0}.who small{display:block;color:var(--f3);font-size:11px}
+.dim{color:var(--f3)}
+.none{padding:14px 28px;border-top:1px solid var(--ln);color:var(--f3);font-size:12px}.none b{color:var(--f2);font-weight:500}
+.mini{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:20px}.mini i{height:34px;border-radius:8px;background:var(--s2);display:grid;place-items:center;font:500 10px Inter;color:var(--f3);font-style:normal}
+.mini i.w{background:color-mix(in srgb,var(--ok) calc(var(--p)*1%),var(--s2));color:var(--f)}.mini i.nr{border:1px dashed color-mix(in srgb,var(--idle) 60%,transparent)}.mini i.we{opacity:.4}
+.dl{margin-top:20px}.dl div{display:grid;grid-template-columns:1.2fr 1.4fr .8fr;gap:12px;padding:10px 0;border-top:1px solid var(--ln);font-size:13px}
+@media(max-width:860px){.kp{grid-template-columns:1fr 1fr}.tr{grid-template-columns:1fr 1fr}.tr.h{display:none}}
+</style>
+</head>
+<body>
+<!-- Prototype: ADMIN / LEAD team attendance, Month. Everyone in the company, not the admin's own time
+     (admins are not tracked). Replaces the old table + inline "Show days": a person opens in a right drawer.
+     Same look as my-attendance-week-month-prototype. Logo = brand/imaginet-logo.png. -->
+<div class="app">
+<aside class="side">
+ <div class="wm"><img src="../public/brand/imaginet-logo.png" alt="ImagiNET Ventures"></div>
+ <div class="micro">Tracker</div>
+ <nav class="nav">
+  <a class="on"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Attendance</a>
+  <a><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Leave &amp; Permission</a>
+  <a><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M4 12h16M4 18h10"/></svg>Work Allotment</a>
+  <a><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>EOD Reports</a>
+  <a><svg class="i" viewBox="0 0 24 24"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg>Ticketing System</a>
+ </nav>
+ <div class="me"><div class="av">A</div><div><b style="font-weight:500">Admin</b><small>Administrator</small></div><button class="ib" id="th" title="Theme"><svg class="i" id="thi" viewBox="0 0 24 24"></svg></button></div>
+</aside>
+
+<main class="main">
+ <div class="top"><div><h1>Attendance</h1><p id="sub"></p></div>
+  <div class="rt"><div class="sg" id="mode"><button data-t="Day opens today’s team view">Day</button><button class="on">Month</button></div>
+   <div class="date"><button id="pv" aria-label="Previous month">‹</button><b id="rl"></b><button id="nx" aria-label="Next month" disabled>›</button></div>
+   <button class="gh" data-t="Downloading the team report for this month (.xlsx)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Excel</button></div></div>
+
+ <div class="box kp" id="kp"></div>
+ <div id="hc" style="margin-top:14px"></div>
+
+ <div class="box" style="margin-top:20px">
+  <div class="tbar"><h3 style="font:400 17px Outfit">Everyone</h3>
+   <div class="rt"><label class="srch"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Search people" aria-label="Search people"></label>
+   <div class="sg" id="flt"><button data-f="all" class="on">All</button><button data-f="rv">To review</button><button data-f="nr">No record</button></div></div></div>
+  <div class="tr h micro"><span data-s="n">Name</span><span data-s="d">Days</span><span data-s="w">Worked</span><span>Split</span><span data-s="a">Avg / day</span><span>Flags</span><span></span></div>
+  <div id="rows"></div>
+  <div id="none"></div>
+ </div>
+ <div class="lgd2" style="margin-top:14px"><span><s style="background:var(--ok)"></s>At desk</span><span><s style="background:var(--brk)"></s>Breaks</span><span><s style="background:var(--idle)"></s>Idle</span><span><s style="background:var(--off)"></s>Offline</span></div>
+</main>
+</div>
+<div class="sh2" id="sh"></div><aside class="dw" id="dw" aria-label="Person detail"></aside><div class="toast" id="ts"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+// Sample month: December 2026, today = 14 Dec. 10 working days so far.
+const WD=10;
+const P=[ // n name, r role, d days worked, w at desk, b breaks, id idle, of offline (minutes), rv days to review, nr working days with no record
+ {n:'Daniel Thomas',r:'QA / Tester',d:3,w:801,b:126,id:25,of:23,rv:1,nr:7},
+ {n:'Hemalatha',r:'Developer',d:3,w:528,b:177,id:32,of:235,rv:2,nr:7},
+ {n:'Yogesh',r:'QA / Tester',d:8,w:2710,b:410,id:88,of:61,rv:0,nr:2},
+ {n:'Priya Raman',r:'Developer',d:10,w:4120,b:540,id:120,of:30,rv:0,nr:0},
+ {n:'Arun Kumar',r:'Team lead',d:9,w:3480,b:470,id:210,of:95,rv:1,nr:1},
+ {n:'Daniel Thomas 2',r:'Developer',d:1,w:5,b:0,id:0,of:0,rv:0,nr:9},
+ {n:'Sathish',r:'Developer',d:0,w:0,b:0,id:0,of:0,rv:0,nr:10},
+ {n:'Shakina banu',r:'Designer',d:0,w:0,b:0,id:0,of:0,rv:0,nr:10},
+ {n:'Test edit',r:'Developer',d:0,w:0,b:0,id:0,of:0,rv:0,nr:10}];
+const hm=m=>m<60?m+'m':Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m';
+const ini=n=>n.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();
+let f='all',sort='w',q='';
+$('sub').textContent='Team month report · everyone in the company';$('rl').textContent='December 2026';
+
+function kpis(){const on=P.filter(p=>p.d),tw=on.reduce((a,p)=>a+p.w,0),td=on.reduce((a,p)=>a+p.d,0),rv=P.reduce((a,p)=>a+p.rv,0);
+ $('kp').innerHTML=[['Team hours',hm(tw),`${on.length} of ${P.length} people recorded time`],['Average per day',td?hm(Math.round(tw/td)):'—','per person, per worked day'],
+  ['Days to review',rv,'idle or offline needing a reason'],['Not tracked',P.length-on.length,'no attendance this month']].map(k=>`<div><span class="micro">${k[0]}</span><b>${k[1]}</b><small>${k[2]}</small></div>`).join('')
+ $('hc').innerHTML=(rv?`<button class="chip w" data-g="rv">${rv} days to review</button>`:'')+`<button class="chip w" data-g="nr">${P.filter(p=>p.nr>=5).length} people with 5+ days missing</button>`}
+
+function bar(p){return `<div class="mb">${[['w','--ok'],['b','--brk'],['id','--idle'],['of','--off']].map(x=>p[x[0]]?`<i style="flex:${p[x[0]]};--c:var(${x[1]})"></i>`:'').join('')}</div>`}
+function rows(){let L=P.filter(p=>p.d&&p.n.toLowerCase().includes(q)&&(f==='all'||(f==='rv'?p.rv:p.nr)));
+ const k={n:p=>p.n,d:p=>-p.d,w:p=>-p.w,a:p=>-(p.w/p.d)}[sort];L.sort((a,b)=>k(a)<k(b)?-1:k(a)>k(b)?1:0);
+ $('rows').innerHTML=L.length?L.map(p=>`<div class="tr" data-p="${p.n}"><div class="who"><span class="av">${ini(p.n)}</span><div>${p.n}<small>${p.r}</small></div></div>
+  <span class="mono">${p.d}<span class="dim">/${WD}</span></span><span class="mono">${hm(p.w)}</span>${bar(p)}<span class="mono">${hm(Math.round(p.w/p.d))}</span>
+  <span>${p.rv?`<span class="chip w" style="margin:0">${p.rv} to review</span>`:''}${p.nr?`<span class="chip" style="margin:0 0 0 4px">${p.nr} no record</span>`:''}</span><span class="dim">›</span></div>`).join('')
+  :`<div class="none">No one matches.</div>`;
+ const z=P.filter(p=>!p.d&&p.n.toLowerCase().includes(q));
+ $('none').innerHTML=z.length&&f!=='rv'?`<div class="none"><b>${z.length} with no attendance this month:</b> ${z.map(p=>p.n).join(', ')}</div>`:''}
+
+function drawer(n){const p=P.find(x=>x.n===n),days=[...Array(31)].map((_,i)=>i+1);let left=p.d;
+ // sample spread of the person's days across the month
+ const cal=days.map(d=>{const dow=(d+1)%7,we=dow===0||dow===6,past=d<=14;if(we)return `<i class="we">${d}</i>`;if(!past)return `<i style="opacity:.35">${d}</i>`;
+  if(left>0&&(d*7+p.n.length)%3){left--;return `<i class="w" style="--p:${30+((d*13)%60)}">${d}</i>`}return `<i class="nr">${d}</i>`}).join('');
+ $('dw').innerHTML=`<div class="dh"><div style="display:flex;gap:12px;align-items:center"><span class="av" style="width:44px;height:44px">${ini(p.n)}</span><div><h2>${p.n}</h2><div style="color:var(--f3);font-size:13px">${p.r} · December 2026</div></div></div><button class="x" id="dx" aria-label="Close">✕</button></div>
+  <div class="ds"><div style="--c:var(--ok)"><span class="micro"><s></s>At desk</span><b>${hm(p.w)}</b></div><div style="--c:var(--brk)"><span class="micro"><s></s>Breaks</span><b>${hm(p.b)}</b></div><div style="--c:var(--idle)"><span class="micro"><s></s>Idle</span><b>${hm(p.id)}</b></div><div style="--c:var(--off)"><span class="micro"><s></s>Offline</span><b>${hm(p.of)}</b></div></div>
+  <div class="micro" style="margin-top:18px">Days · Mon–Sun</div><div class="mini">${cal}</div>
+  <div class="dl"><div class="micro" style="border:0"><span>Date</span><span>In – out</span><span>Worked</span></div>
+   <div><span>Wed, 9 Dec</span><span class="mono">10:52 AM – 7:23 PM</span><span class="mono">6h 46m</span></div>
+   <div><span>Tue, 8 Dec</span><span class="mono">10:54 AM – 4:33 PM</span><span class="mono">4h 23m</span></div>
+   <div><span>Mon, 7 Dec</span><span class="mono">2:47 PM – 6:12 PM</span><span class="mono">3h 06m</span></div></div>
+  <button class="btn" data-t="Opens ${p.n}’s Day view for the picked date">Open day view</button>`;
+ $('sh').classList.add('on');$('dw').classList.add('on');$('dx').onclick=cd}
+const cd=()=>{$('sh').classList.remove('on');$('dw').classList.remove('on')};$('sh').onclick=cd;
+function toast(t){$('ts').textContent=t;$('ts').classList.add('on');setTimeout(()=>$('ts').classList.remove('on'),2600)}
+$('q').oninput=e=>{q=e.target.value.toLowerCase();rows()};
+$('pv').onclick=()=>toast('Shows November 2026');
+document.addEventListener('click',e=>{const t=e.target.closest('[data-t]');if(t){toast(t.dataset.t);return}
+ const g=e.target.closest('[data-g]');if(g){f=g.dataset.g;document.querySelectorAll('#flt button').forEach(b=>b.classList.toggle('on',b.dataset.f===f));rows();return}
+ const b=e.target.closest('#flt button');if(b){f=b.dataset.f;document.querySelectorAll('#flt button').forEach(x=>x.classList.toggle('on',x===b));rows();return}
+ const s=e.target.closest('[data-s]');if(s){sort=s.dataset.s;rows();return}
+ const r=e.target.closest('[data-p]');if(r)drawer(r.dataset.p)});
+const moon='<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',sun='<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+function th(l){document.documentElement.dataset.theme=l?'light':'dark';$('thi').innerHTML=l?moon:sun}
+$('th').onclick=()=>th(document.documentElement.dataset.theme!='light');th(true);
+kpis();rows();
+</script>
+</body>
+</html>
