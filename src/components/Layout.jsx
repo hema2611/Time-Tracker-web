@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket, Fingerprint, MonitorDown, Building2, Settings, ShieldCheck, ClipboardList, ListPlus, FlaskConical } from 'lucide-react'
+import { Users, Shield, FolderKanban, CalendarDays, PartyPopper, ChevronDown, ChevronLeft, Database, Sparkles, Clock, LogOut, Menu, X, CalendarOff, FolderGit2, Wallet, Briefcase, Ticket, Fingerprint, MonitorDown, Building2, Settings, ShieldCheck, ClipboardList, ListPlus, FlaskConical, Megaphone } from 'lucide-react'
 import { Modal } from './ui.jsx'
 import UpdateBanner from './UpdateBanner.jsx'
 import NotificationBell from './NotificationBell.jsx'
@@ -26,6 +26,7 @@ export const makeGroups = (user) => [
     items: [
       { to: '/holiday-calendar', label: 'Holiday Calendar', icon: CalendarDays, permission: 'holiday_calendar' },
       { to: '/events', label: 'Events', icon: PartyPopper, permission: 'events' },
+      { to: '/announcements', label: 'Announcements', icon: Megaphone, permission: 'announcements' },
     ],
   },
   {

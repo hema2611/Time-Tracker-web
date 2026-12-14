@@ -24,6 +24,7 @@ import AllotWork from './pages/AllotWork.jsx'
 import Tickets from './pages/Tickets.jsx'
 import TicketDetail from './pages/TicketDetail.jsx'
 import Download from './pages/Download.jsx'
+import Announcements from './pages/Announcements.jsx'
 
 // Opened by the desktop agent as /portal-entry?u=<agent user id>&to=<path>. Signs the browser out only when
 // a different user is signed in than the agent's user, then sends the browser to the requested in-app page.
@@ -85,6 +86,7 @@ export default function App() {
           {!client && <Route path="/project-repository" element={<ProjectRepository />} />}
           {!client && <Route path="/holiday-calendar" element={<HolidayCalendar />} />}
           {!client && <Route path="/events" element={<Events />} />}
+          {!client && <Route path="/announcements" element={<Announcements />} />}
           {user.role !== 'client' && <Route path="/attendance" element={<Attendance />} />}
           {user.role !== 'client' && <Route path="/leave" element={<LeavePermission />} />}
           <Route path="/tickets" element={<Tickets />} />
