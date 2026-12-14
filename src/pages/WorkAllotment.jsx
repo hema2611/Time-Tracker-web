@@ -9,7 +9,7 @@ import {
   CheckCircle2, Circle, AlertTriangle, Clock, ChevronDown, ChevronUp, Sparkles, RotateCcw,
 } from 'lucide-react'
 import { api, fmtDate, toDate } from '../lib/api.js'
-import { dur, clock, StatusTag } from '../lib/tickets.jsx'
+import { dur, clock, StatusTag, fmtDT } from '../lib/tickets.jsx'
 import { toast } from '../lib/toast.js'
 import { Card, Button, PageHeader, Input, Textarea, Modal, ConfirmDialog, Dropdown, MultiSelect, Avatar, DatePicker } from '../components/ui.jsx'
 import { EodForm } from '../components/EodForm.jsx'
@@ -38,6 +38,25 @@ const CarryBadge = ({ date }) => (
 
 // My Tasks (/work-allotment): everyone, admins included, sees their own tasks here.
 // The allotted-work list for allotters lives on the Work Allotment page (/allot-work, AdminView below).
+// A reopened task's time, split per round (first round, then each reopen).
+const STATUS_NAME = { completed: 'Completed', closed: 'Closed', in_progress: 'In Progress', not_started: 'Not started', returned: 'Returned', in_testing: 'In Testing', dev_completed: 'Dev Completed' }
+function TaskRounds({ rounds }) {
+  if (!rounds || rounds.length < 2) return null
+  return (
+    <div className="mt-1.5 text-xs text-fg-3 space-y-0.5">
+      <div className="font-semibold text-slate-600">Reopened {rounds.length - 1}× · time per round</div>
+      {rounds.map(r => (
+        <div key={r.n} className="flex flex-wrap gap-x-2">
+          <span className="font-medium text-slate-700">{r.n ? `Reopen ${r.n}` : 'First round'}</span>
+          <span className="tabular-nums font-semibold text-slate-700">{dur(r.seconds) || '0m'}</span>
+          {r.n > 0 && <span>{fmtDT(r.at)} · {r.by || 'Someone'} · {STATUS_NAME[r.from] || r.from} → {STATUS_NAME[r.to] || r.to}</span>}
+          {r.people.length > 0 && <span>· {r.people.map(p => `${p.name} ${dur(p.seconds) || '0m'}`).join(', ')}</span>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function WorkAllotment() {
   const { user } = useAuth()
   if (user?.role === 'admin') return <Navigate to="/allot-work" replace /> // admins allot; they have no My Tasks
@@ -633,6 +652,7 @@ function TaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
               <RotateCcw size={12} className="mt-0.5 shrink-0" /><span>Sent back: {task.returned_reason}</span>
             </div>
           )}
+          <TaskRounds rounds={task.rounds} />
         </div>
         <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
           {showTimer && state === 'idle' && <Button size="sm" variant="primary" onClick={() => setAsking('start')} disabled={busy}><Play size={12} className="mr-1" />{qaInTesting ? 'Start testing' : 'Start'}</Button>}
@@ -816,6 +836,7 @@ function OverdueTaskRow({ task, aid, pid, itemId, fetchedAt, onChanged }) {
               <RotateCcw size={12} className="mt-0.5 shrink-0" /><span>Sent back: {task.returned_reason}</span>
             </div>
           )}
+          <TaskRounds rounds={task.rounds} />
         </div>
         <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
           {showTimer && state === 'idle' && <Button size="sm" variant="primary" onClick={() => setAsking('start')} disabled={busy}><Play size={12} className="mr-1" />{qaInTesting ? 'Start testing' : 'Start'}</Button>}

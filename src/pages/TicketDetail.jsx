@@ -396,9 +396,44 @@ function Details({ d, reload, me }) {
 }
 
 /* ---------- Time Logs tab ---------- */
+// A reopen = a status change out of Completed or Closed. Each one starts a new round of work.
+// Hand-logged time is filed at 09:00 of its date, so it is placed by when it was entered: the nth
+// "manual" event of a person pairs with their nth hand log (both written in one transaction).
+function reopenRounds(activity, logs, events) {
+  const reopens = activity.filter(a => a.action === 'status' && /^(Completed|Closed) →/.test(a.detail || ''))
+  const entered = new Map()
+  const byId = (a, b) => a.id - b.id
+  for (const uid of new Set(logs.map(l => l.user_id))) {
+    const ev = events.filter(e => e.action === 'manual' && e.user_id === uid).sort(byId)
+    logs.filter(l => l.source === 'manual' && l.user_id === uid).sort(byId).forEach((l, i) => ev[i] && entered.set(l.id, ev[i].at))
+  }
+  const roundOf = l => reopens.filter(r => String(r.at).localeCompare(String(entered.get(l.id) || l.started_at)) <= 0).length
+  return [{ n: 0 }, ...reopens.map((r, i) => ({ n: i + 1, at: r.at, by: r.user_name, detail: r.detail }))]
+    .map(r => ({ ...r, logs: logs.filter(l => roundOf(l) === r.n) }))
+}
+
 function TimeLogs({ d, live, me }) {
+  const rounds = reopenRounds(d.activity, d.time_logs, d.time_events)
+  const secs = l => l.seconds + (!l.ended_at && l.user_id === me.id ? live : 0)
   return (
     <div className="space-y-6">
+      {rounds.length > 1 && (
+        <section>
+          <h3 className="text-sm font-semibold text-slate-800 mb-2">By round (reopened {rounds.length - 1} time{rounds.length > 2 ? 's' : ''})</h3>
+          <Table head={['Round', 'Started', 'Time', 'Who']} rows={rounds} render={r => {
+            const people = new Map()
+            for (const l of r.logs) people.set(l.user_name, (people.get(l.user_name) || 0) + secs(l))
+            return (
+              <tr key={r.n} className="align-top">
+                <td className="font-medium text-slate-800 whitespace-nowrap">{r.n ? `Reopen ${r.n}` : 'First round'}</td>
+                <td className="text-slate-600">{r.n ? <>{fmtDT(r.at)}<div className="text-xs text-slate-500">{r.by || 'Someone'} · {r.detail}</div></> : 'When the ticket was raised'}</td>
+                <td className="font-semibold tabular-nums text-slate-800 whitespace-nowrap">{dur(r.logs.reduce((s, l) => s + secs(l), 0))}</td>
+                <td className="text-slate-600">{people.size ? [...people].map(([n, s]) => `${n} ${dur(s)}`).join(', ') : '—'}</td>
+              </tr>
+            )
+          }} />
+        </section>
+      )}
       {d.per_user.length > 0 && (
         <section>
           <h3 className="text-sm font-semibold text-slate-800 mb-2">By person</h3>
