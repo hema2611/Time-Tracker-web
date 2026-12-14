@@ -220,14 +220,14 @@ export default function Attendance() {
   const lead = user.role === 'admin' || user.role === 'tl'
   // The Day/Week/Month/… switch is rendered ONCE here as underline tabs, above every view's title,
   // so toggling never moves or remounts it — the per-view titles, filters and buttons swap below it.
-  const items = (lead ? [['day', 'Day'], ['month', 'Month']] : MODES).map(([key, label]) => ({ key, label }))
+  const items = MODES.map(([key, label]) => ({ key, label }))
   const switcher = <ViewTabs value={tab} onChange={setTab} items={items} />
   // Staff: their own attendance. Day = today's page; Week / Month / Custom = MyRange.
   if (!lead) {
     return <>{switcher}{tab === 'day' ? <DayView /> : <MyRange mode={tab} />}</>
   }
   // Leads and admins: the team Day view and the team Month report; Site rules are admin only.
-  return <>{switcher}{tab === 'day' ? <DayView /> : tab === 'month' ? <MonthView /> : <RulesView />}</>
+  return <>{switcher}{tab === 'day' ? <DayView /> : <TeamRange key={tab} mode={tab} />}</>
 }
 
 // ---- Staff: My attendance for a week, a month or a custom range ----
@@ -419,7 +419,7 @@ function HoursChart({ dates, byDate, noRec, sel, onPick }) {
     <>
       <div className="relative h-[220px] mt-8 flex">
         {dates.map(s => (
-          <button key={s} onClick={() => onPick(s)} title={dayLabel(s)} aria-label={dayLabel(s)}
+          <button key={s} onClick={() => onPick(s)} onMouseEnter={() => onPick(s)} title={dayLabel(s)} aria-label={dayLabel(s)}
             className={`flex-1 relative flex justify-center transition ${few ? 'rounded-xl' : 'rounded-full'} ${s === sel ? 'bg-violet-tint' : 'hover:bg-violet/5'}`}>
             <span className={`${few ? 'w-2.5' : 'w-1.5'} h-full rounded-full ${s === sel ? 'bg-violet/20' : 'bg-surface-2'}`} />
             {noRec(s) && <i className="absolute bottom-0 left-1/2 -ml-1 w-2 h-2 rounded-full border-[1.5px] border-idle bg-bg" />}
@@ -476,86 +476,165 @@ function DailyLog({ dates, byDate, onOpen, unit }) {
 }
 
 // Month: totals per person and one row per day worked; downloadable as Excel.
-function MonthView() {
-  const [month, setMonth] = useState('')
+// Leads and admins: everyone's attendance for a week, a month or a custom range (design/admin-team-month-prototype.html).
+function TeamRange({ mode }) {
+  const [today, setToday] = useState(() => ymd(new Date()))
+  const [anchor, setAnchor] = useState(() => ymd(new Date()))
+  const [custom, setCustom] = useState(() => ({ from: addD(ymd(new Date()), -13), to: ymd(new Date()) }))
   const [data, setData] = useState(null)
-  const [open, setOpen] = useState(null) // person whose days are shown
-  const [err, setErr] = useState('')
   const [loading, setLoading] = useState(true)
+  const [err, setErr] = useState('')
+  const [q, setQ] = useState('')
+  const [only, setOnly] = useState('all') // all | review
+  const [sort, setSort] = useState('work')
+  const [open, setOpen] = useState(null) // person in the drawer
+  const [sel, setSel] = useState(null) // day picked on the chart
+  const [dayOf, setDayOf] = useState(null) // { date, data } the drawer drills into
+  const { user } = useAuth()
+  const openDay = date => { setDayOf({ date }); api(`/attendance/day?userId=${open}&date=${date}`).then(d => setDayOf({ date, data: d })).catch(e => { toast.error(e.message); setDayOf(null) }) }
+  const [from, to] = rangeOf(mode, anchor, custom)
+  const end = to > today ? today : to
   useEffect(() => {
     setErr(''); setLoading(true)
-    api(`/attendance/month${month ? `?month=${month}` : ''}`)
-      .then(d => { setData(d); if (!month) setMonth(d.month); if (d.people.length === 1) setOpen(d.people[0].userId) })
-      .catch(e => setErr(e.message))
-      .finally(() => setLoading(false))
-  }, [month])
-  const now = new Date()
-  const ym = month ? { y: Number(month.slice(0, 4)), m: Number(month.slice(5, 7)) - 1 } : { y: now.getFullYear(), m: now.getMonth() }
-  const pick = ({ y, m }) => {
-    const v = `${y}-${String(m + 1).padStart(2, '0')}`
-    if (data?.today && v > data.today.slice(0, 7)) return toast.error('That month has not started yet.')
-    setMonth(v)
-  }
+    api(`/attendance/month?from=${from}&to=${end}`)
+      .then(d => { setData(d); if (d.today) setToday(d.today) })
+      .catch(e => setErr(e.message)).finally(() => setLoading(false))
+  }, [from, end])
 
-  const label = month && new Date(`${month}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+  const step = n => mode === 'week' ? setAnchor(a => addD(a, 7 * n))
+    : setAnchor(a => { const d = pd(a); return ymd(new Date(d.getFullYear(), d.getMonth() + n, 1)) })
+  const setRange = (k, v) => setCustom(c => {
+    let { from: a, to: b } = { ...c, [k]: v }
+    if (b > today) b = today
+    if (a > b) [a, b] = [b, a]
+    if ((pd(b) - pd(a)) / 864e5 + 1 > MAX_RANGE) { toast.error(`Pick up to ${MAX_RANGE} days (about 3 months).`); b = addD(a, MAX_RANGE - 1) }
+    return { from: a, to: b }
+  })
+  const title = rangeTitle(mode, from, to)
+  const workdays = (() => { let n = 0; for (let s = from; s <= end; s = addD(s, 1)) if (!isWeekend(s)) n++; return n })()
+
+  const rows = data?.rows || []
+  const dates = []
+  for (let s = from; s <= to && dates.length < 400; s = addD(s, 1)) dates.push(s)
+  const teamDay = {} // date -> team total, for the chart
+  for (const r of rows) { const t = teamDay[r.date] ||= { workMinutes: 0, people: 0 }; t.workMinutes += r.workMinutes; if (r.workMinutes > 0) t.people++ }
+  const pickDay = sel && dates.includes(sel) ? sel : (dates.filter(s => teamDay[s]).pop() || dates[0])
+  const review = id => rows.filter(r => r.userId === id && r.checks > 0).length
+  const people = (data?.people || []).map(p => ({ ...p, review: review(p.userId) }))
+  const on = people.filter(p => p.daysWorked > 0), off = people.filter(p => !p.daysWorked)
+  const teamWork = on.reduce((a, p) => a + p.workMinutes, 0), teamDays = on.reduce((a, p) => a + p.daysWorked, 0)
+  const toReview = on.reduce((a, p) => a + p.review, 0)
+  const match = p => p.name.toLowerCase().includes(q.toLowerCase())
+  const key = { name: p => p.name, days: p => -p.daysWorked, work: p => -p.workMinutes, avg: p => -(p.workMinutes / p.daysWorked) }[sort]
+  const list = on.filter(p => match(p) && (only === 'all' || p.review)).sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)
+  const person = open && people.find(p => p.userId === open)
+  const cols = 'grid grid-cols-[2fr_.7fr_1fr_2fr_.9fr_1fr_16px] gap-4 items-center px-6'
+  const Head = ({ k, children }) => <button onClick={() => setSort(k)} className={`text-left uppercase hover:text-fg ${sort === k ? 'text-fg' : ''}`}>{children}</button>
+
   return (
     <>
-      <PageHeader title="Attendance" sub={`Month report${label ? ` · ${label}` : ''}`}
+      <PageHeader title="Attendance" sub={`Team ${mode === 'custom' ? 'report' : `${mode} report`} · ${mode === 'week' ? 'Week of ' : ''}${title}`}
         actions={<>
-          <MonthPicker value={ym} onChange={pick} className="rounded-md border border-line bg-surface" />
-          {month && <a href={`/api/attendance/month?month=${month}&format=xlsx`} download
-            className="grad-brand text-white font-medium rounded-md px-3.5 py-1.5 inline-flex items-center gap-1.5"><Download size={15} />Excel</a>}
+          {mode === 'custom'
+            ? <div className="flex items-center gap-2">
+                <DatePicker value={custom.from} onChange={v => v && setRange('from', v)} maxYear={Number(today.slice(0, 4))} className="w-40" />
+                <span className="text-fg-3">→</span>
+                <DatePicker value={custom.to} onChange={v => v && setRange('to', v)} maxYear={Number(today.slice(0, 4))} className="w-40" />
+              </div>
+            : <div className="flex items-center rounded-md border border-line bg-surface p-1">
+                <button onClick={() => step(-1)} className="px-2.5 py-1 rounded text-fg-2 hover:bg-violet-tint" aria-label={`Previous ${mode}`}>‹</button>
+                <b className="px-2 min-w-[150px] text-center text-sm font-medium text-fg">{title}</b>
+                <button onClick={() => step(1)} disabled={to >= today} className="px-2.5 py-1 rounded text-fg-2 hover:bg-violet-tint disabled:opacity-35 disabled:hover:bg-transparent" aria-label={`Next ${mode}`}>›</button>
+              </div>}
+          <a href={`/api/attendance/month?from=${from}&to=${end}&format=xlsx`} download
+            className="border border-line bg-surface text-fg-2 hover:text-fg rounded-md px-3.5 py-2 text-sm inline-flex items-center gap-1.5"><Download size={15} />Excel</a>
         </>} />
       {err && <p className="text-off mb-4" role="alert">{err}</p>}
-      {loading ? (
-        <Card className="p-4 space-y-3" aria-busy="true" aria-label="Loading month report">
-          <Skeleton className="h-8 w-full" />
-          {[0, 1, 2, 3, 4].map(i => <Skeleton key={i} className="h-10 w-full" />)}
+      {loading && !data ? (
+        <div className="space-y-4" aria-busy="true" aria-label="Loading team attendance"><Skeleton className="h-28 rounded-lg" /><Skeleton className="h-80 rounded-lg" /></div>
+      ) : data && !people.length ? (
+        <Card><EmptyState text="No one is tracked yet. Only tracked staff have attendance." /></Card>
+      ) : data && (<>
+        <Card className="grid grid-cols-2 lg:grid-cols-4 divide-x divide-line">
+          {[['Team hours', hm(teamWork), `${on.length} of ${people.length} people recorded time`],
+            ['Average per day', teamDays ? hm(Math.round(teamWork / teamDays)) : '–', 'per person, per worked day'],
+            ['Days to review', toReview, 'idle or offline needing a reason'],
+            ['Not tracked', off.length, `no attendance in this ${mode === 'custom' ? 'range' : mode}`]].map(([l, v, n]) => (
+            <div key={l} className="px-6 py-5"><div className="micro">{l}</div><div className="font-mono font-extralight tabular-nums text-[30px] text-fg mt-1">{v}</div><div className="text-xs text-fg-3">{n}</div></div>))}
         </Card>
-      ) : data && !data.people.length ? (
-        <Card><EmptyState text="No attendance to show for this month. Only tracked staff have attendance." /></Card>
-      ) : data && (
-        <Card>
-          <Table head={['Name', 'Days worked', 'Working (total)', 'At desk', 'Idle', 'Breaks', 'Offline', /* 'Unproductive', */ 'Avg per day', '']} filters={[p => p.name, null, null, null, null, null, null, null, null]} rows={data.people} render={p => (
-              <Fragment key={p.userId}>
-                <tr>
-                  <td className="font-medium">{p.name}</td>
-                  <td className="tabular-nums">{p.daysWorked}</td>
-                  <td className="tabular-nums">{hm(p.workMinutes)}</td>
-                  <td className="tabular-nums">{hm(p.workMinutes)}</td>
-                  <td className="tabular-nums">{hm(p.idleMinutes)}</td>
-                  <td className="tabular-nums">{hm(p.breakMinutes)}</td>
-                  <td className={`tabular-nums ${p.offlineMinutes ? 'text-amber-600' : ''}`}>{hm(p.offlineMinutes)}</td>
-                  {/* Unproductive: hidden for now
-                  <td className={`tabular-nums ${p.unproductiveMinutes ? 'text-rose-500' : ''}`}>{hm(p.unproductiveMinutes)}</td> */}
-                  <td className="tabular-nums">{p.daysWorked ? hm(p.avgWorkMinutes) : '–'}</td>
-                  <td className="text-right">
-                    {p.daysWorked > 0 && <Button variant="ghost" onClick={() => setOpen(open === p.userId ? null : p.userId)}>{open === p.userId ? 'Hide days' : 'Show days'}</Button>}
-                  </td>
-                </tr>
-                {open === p.userId && data.rows.filter(r => r.userId === p.userId).map(r => (
-                  <tr key={r.date} className="bg-surface-2 text-sm">
-                    <td className="pl-8 text-fg-2">{new Date(`${r.date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</td>
-                    <td className="text-fg-3 tabular-nums">{r.login || '–'} – {r.logout || '–'}</td>
-                    <td className="tabular-nums">{hm(r.workMinutes)}</td>
-                    <td className="tabular-nums">{hm(r.workMinutes)}</td>
-                    <td className="tabular-nums">{hm(r.idleMinutes)}</td>
-                    <td className="tabular-nums">{hm(r.breakMinutes)}</td>
-                    <td className={`tabular-nums ${r.offlineMinutes ? 'text-amber-600' : ''}`}>{hm(r.offlineMinutes)}</td>
-                    {/* Unproductive: hidden for now
-                    <td className={`tabular-nums ${r.unproductiveMinutes ? 'text-rose-500' : ''}`} title={unpTitle(r.unproductive)}>{hm(r.unproductiveMinutes)}</td> */}
-                    <td>{r.checks ? <span className="inline-flex items-center gap-1 text-amber-600"><ShieldAlert size={13} />{r.checks} to review</span> : ''}</td>
-                    <td />
-                  </tr>
-                ))}
-              </Fragment>
-            )} />
-          {!data.rows.length && <p className="p-4 text-sm text-fg-3">No activity recorded in this month yet.</p>}
+
+        <Card className="mt-5 px-6 py-5">
+          <div className="micro">Team hours worked</div>
+          <h3 className="font-display font-light text-[24px] text-fg">{mode === 'month' ? 'Overview' : 'Day by day'}</h3>
+          <HoursChart dates={dates} byDate={teamDay} noRec={() => false} sel={pickDay} onPick={setSel} />
+          {pickDay && <div className="flex justify-between items-center mt-3.5 pt-3 border-t border-line text-sm">
+            <span className="text-violet-strong">{dayLabel(pickDay)}</span>
+            <span>{teamDay[pickDay] ? <><b className="font-mono font-medium">{hm(teamDay[pickDay].workMinutes)}</b><span className="text-fg-3"> · {teamDay[pickDay].people} {teamDay[pickDay].people === 1 ? 'person' : 'people'}</span></> : <span className="text-fg-3">{isWeekend(pickDay) ? 'Weekend' : pickDay > today ? 'Upcoming' : 'No one recorded time'}</span>}</span>
+          </div>}
         </Card>
-      )}
+
+        <Card className="mt-5">
+          <div className="flex items-center justify-between gap-3 flex-wrap px-6 py-4">
+            <h3 className="font-display text-[17px]">Everyone</h3>
+            <div className="flex items-center gap-2 flex-wrap">
+              <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search people" aria-label="Search people"
+                className="bg-surface-2 rounded-md px-3 py-2 text-sm text-fg placeholder:text-fg-3 outline-none focus:ring-4 focus:ring-violet/20 w-56" />
+              <div className="flex rounded-md border border-line bg-surface p-0.5">
+                {[['all', 'All'], ['review', `To review${toReview ? ` · ${toReview}` : ''}`]].map(([k, l]) => (
+                  <button key={k} onClick={() => setOnly(k)} className={`px-3 py-1 rounded text-sm ${only === k ? 'bg-violet-tint text-violet-strong font-medium' : 'text-fg-2'}`}>{l}</button>))}
+              </div>
+            </div>
+          </div>
+          <div className={`${cols} py-2.5 border-t border-line micro`}>
+            <Head k="name">Name</Head><Head k="days">Days</Head><Head k="work">Worked</Head><span>Split</span><Head k="avg">Avg / day</Head><span>Flags</span><span />
+          </div>
+          {list.map(p => (
+            <button key={p.userId} onClick={() => setOpen(p.userId)} className={`${cols} w-full text-left py-3 border-t border-line text-sm hover:bg-surface-2`}>
+              <span className="flex items-center gap-3 min-w-0"><Avatar name={p.name} size={34} /><span className="min-w-0"><span className="block truncate text-fg">{p.name}</span><span className="block text-[11px] text-fg-3 capitalize">{p.role}</span></span></span>
+              <span className="font-mono tabular-nums">{p.daysWorked}<span className="text-fg-3">/{workdays}</span></span>
+              <span className="font-mono tabular-nums">{hm(p.workMinutes)}</span>
+              <SplitBar p={p} />
+              <span className="font-mono tabular-nums">{hm(Math.round(p.workMinutes / p.daysWorked))}</span>
+              <span>{p.review > 0 && <Chip tone="warn">{p.review} to review</Chip>}</span>
+              <span className="text-fg-3">›</span>
+            </button>))}
+          {!list.length && <p className="px-6 py-4 border-t border-line text-sm text-fg-3">{on.length ? 'No one matches.' : 'No activity recorded yet.'}</p>}
+          {off.filter(match).length > 0 && only === 'all' && <p className="px-6 py-3.5 border-t border-line text-xs text-fg-3">
+            <b className="text-fg-2 font-medium">{off.filter(match).length} with no attendance:</b> {off.filter(match).map(p => p.name).join(', ')}</p>}
+        </Card>
+        <div className="flex gap-4 mt-3 text-[11px] text-fg-3">{[['bg-ok', 'At desk'], ['bg-brk', 'Breaks'], ['bg-idle', 'Idle'], ['bg-off', 'Offline']].map(([c, l]) => <span key={l} className="inline-flex items-center gap-1.5"><i className={`w-2 h-2 rounded-full ${c}`} />{l}</span>)}</div>
+      </>)}
+
+      <Drawer open={!!person} onClose={() => { setOpen(null); setDayOf(null) }} title={person?.name} sub={person && `${person.role} · ${mode === 'week' ? 'Week of ' : ''}${title}`}>
+        {person && dayOf ? <>
+          <button onClick={() => setDayOf(null)} className="text-sm text-violet hover:underline mb-3">‹ All days</button>
+          <div className="font-display text-xl mb-3">{dayLabel(dayOf.date)}</div>
+          {dayOf.data ? <DayDetail data={dayOf.data} lead admin={user.role === 'admin'} isToday={dayOf.date === today} onChanged={() => openDay(dayOf.date)} /> : <Skeleton className="h-60 rounded-lg" />}
+        </> : person && <>
+          <div className="grid grid-cols-2 gap-2.5">
+            {[['At desk', person.workMinutes, 'bg-ok'], ['Breaks', person.breakMinutes, 'bg-brk'], ['Idle', person.idleMinutes, 'bg-idle'], ['Offline', person.offlineMinutes, 'bg-off']].map(([l, m, c]) => (
+              <div key={l} className="bg-surface-2 rounded-lg px-3.5 py-3"><div className="micro flex items-center gap-1.5"><i className={`w-2 h-2 rounded-full ${c}`} />{l}</div><div className="font-mono font-light tabular-nums text-[22px] text-fg">{hm(m)}</div></div>))}
+          </div>
+          <div className="micro mt-6 mb-1">Days</div>
+          {rows.filter(r => r.userId === person.userId).map(r => (
+            <button key={r.date} onClick={() => openDay(r.date)} className="w-full text-left grid grid-cols-[1.1fr_1.5fr_.8fr_auto_12px] gap-3 items-center py-2.5 px-1 border-t border-line text-sm hover:bg-surface-2">
+              <span>{dayLabel(r.date)}</span>
+              <span className="font-mono text-xs text-fg-2 tabular-nums">{r.login || '–'} – {r.logout || '–'}</span>
+              <span className="font-mono tabular-nums">{hm(r.workMinutes)}</span>
+              <span>{r.checks > 0 && <Chip tone="warn">{r.checks} to review</Chip>}</span>
+              <span className="text-fg-3">›</span>
+            </button>))}
+        </>}
+      </Drawer>
     </>
   )
 }
+
+const SplitBar = ({ p }) => (
+  <span className="flex h-1.5 rounded-full overflow-hidden gap-0.5 bg-surface-2">
+    {[['workMinutes', 'bg-ok'], ['breakMinutes', 'bg-brk'], ['idleMinutes', 'bg-idle'], ['offlineMinutes', 'bg-off']].map(([k, c]) => p[k] > 0 && <i key={k} className={c} style={{ flex: p[k] }} />)}
+  </span>
+)
 
 // Unproductive sites/apps on this day (from the agent + browser extension). Shown, not taken off working hours.
 const HOW = { active: 'in front', playing: 'video playing', visible: 'on screen' }
