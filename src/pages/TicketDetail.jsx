@@ -152,10 +152,14 @@ export default function TicketDetail() {
               <Field k="Project">{t.project_name}{t.client_name ? <span className="text-slate-500"> · {t.client_name}</span> : null}</Field>
               <Field k="Reported by">{REPORTERS[t.reported_by]}{t.reporter_name ? ` · ${t.reporter_name}` : ''}</Field>
               <Field k="Priority"><PriorityTag priority={t.priority} /></Field>
-              <Field k="Raised">{fmtDT(t.created_at)}{t.created_by_name ? ` by ${t.created_by_name}` : ''}</Field>
+              <Field k="Raised">{fmtDT(t.created_at)}</Field>
+              {t.created_by_name && <Field k="Raised by">{t.created_by_name}</Field>}
               {!client && <Field k="Due"><span className="inline-flex items-center gap-2 flex-wrap"><span className={dueInfo(t)?.overdue ? 'text-red-700 font-medium' : ''}>{t.due_date ? fmtDate(t.due_date) : '—'}</span><DueTag t={t} /></span></Field>}
               {t.completed_at && <Field k="Completed">{fmtDT(t.completed_at)}</Field>}
               {t.closed_at && <Field k="Closed">{fmtDT(t.closed_at)}</Field>}
+              {!client && whoDid(d.activity, /^In Testing →/) && <Field k="Tested by">{whoDid(d.activity, /^In Testing →/)}</Field>}
+              {!client && t.completed_at && whoDid(d.activity, /→ Completed/) && <Field k="Completed by">{whoDid(d.activity, /→ Completed/)}</Field>}
+              {!client && t.closed_at && whoDid(d.activity, /→ Closed/) && <Field k="Closed by">{whoDid(d.activity, /→ Closed/)}</Field>}
             </dl>
 
             {/* Status pipeline — everyone sees the stage; the actions below depend on the role. */}
@@ -259,6 +263,9 @@ export default function TicketDetail() {
     </div>
   )
 }
+
+// Name on the latest status change whose "From → To" note matches, e.g. who moved it out of testing.
+const whoDid = (activity, re) => [...(activity || [])].reverse().find(a => a.action === 'status' && re.test(a.detail || ''))?.user_name
 
 const Field = ({ k, children }) => (
   <div className="min-w-0"><dt className="text-xs text-slate-500">{k}</dt><dd className="text-slate-800 truncate">{children}</dd></div>
@@ -624,10 +631,10 @@ function TicketActions({ d, t, client, admin, isQa, setStatus, setChanging, setR
     btns = <span className="text-sm text-fg-3">Status moves as the team and client act on this ticket — admins don't change it here.</span>
   } else if (isQa) {
     btns = <>
-      {(st === 'in_testing' || (st === 'closed' && qaCanClose)) && <Button variant="danger" onClick={() => setReturning(true)}>↩ {st === 'closed' ? 'Reopen for developer' : 'Return to developer'}</Button>}
+      {(st === 'in_testing' || (['completed', 'closed'].includes(st) && qaCanClose)) && <Button variant="danger" onClick={() => setReturning(true)}>↩ {st === 'closed' ? 'Reopen for developer' : 'Return to developer'}</Button>}
       {/* Internal tickets close on pass (the API does it); client tickets wait for the client to close. */}
       {st === 'in_testing' && <Button variant="success" onClick={() => setStatus('completed')}>{qaCanClose ? '✓ Pass & close' : '✓ Mark passed'}</Button>}
-      {qaCanClose && !['closed', 'completed', 'in_testing'].includes(st) && <Button variant="default" onClick={() => setStatus('closed')}>Close (internal)</Button>}
+      {qaCanClose && !['closed', 'in_testing'].includes(st) && <Button variant="default" onClick={() => setStatus('closed')}>Close (internal)</Button>}
     </>
   } else {
     // Developer: mark their own work completed first, then hand it to testing (strict order).
