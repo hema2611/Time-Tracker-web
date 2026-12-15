@@ -20,6 +20,8 @@ window.addEventListener('unhandledrejection', ev => report('promise', ev.reason)
 // A page loaded before a deploy asks for the old CSS/JS files, which no longer exist: reload once to get the new ones.
 const reloadOnce = () => { if (sessionStorage.getItem('stale-reload')) return; sessionStorage.setItem('stale-reload', '1'); location.reload() }
 window.addEventListener('vite:preloadError', ev => { ev.preventDefault(); reloadOnce() })
+// The offline copy opens the old app first after a deploy; when the new version takes over, switch to it.
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true })
 window.addEventListener('load', () => {
   // Our own CSS with no rules = it failed (404, or an HTML page served in its place).
   const broken = [...document.querySelectorAll('link[rel="stylesheet"][href^="/assets/"]')].some(l => { try { return !l.sheet?.cssRules.length } catch { return false } })
