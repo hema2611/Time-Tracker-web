@@ -74,7 +74,9 @@ export function EodForm({ projectId, reports, onClose, onDone }) {
   // Same as Leave: "Write with AI" rewrites a project's points; then style chips and Undo.
   const rewrite = async (key, style = 'write') => {
     const b = blocks.find(x => x.key === key)
-    const pts = (b?.points || []).map(x => x.trim()).filter(Boolean)
+    // Same point pasted twice counts once.
+    const seen = new Set()
+    const pts = (b?.points || []).map(x => x.trim()).filter(x => { const k = x.toLowerCase().replace(/\s+/g, ' '); return x && !seen.has(k) && seen.add(k) })
     if (!pts.length || aiBusy) return
     setAiBusy(`${key}:${style}`)
     try {
