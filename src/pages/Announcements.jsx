@@ -1,48 +1,110 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Eye, Megaphone, Plus, RotateCw, Bold, Italic, Underline, List, ListOrdered, Link as LinkIcon, Search, Paperclip, X } from 'lucide-react'
+import { Megaphone, Plus, RotateCw, Bold, Italic, Underline, List, ListOrdered, Link as LinkIcon, Search, Paperclip, X, ArrowRight, Check } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
-import { Button, Card, Input, Modal, MultiSelect, PageHeader, Pill, Table } from '../components/ui.jsx'
+import { Button, Input, Modal, MultiSelect, PageHeader, Drawer, Skeleton } from '../components/ui.jsx'
 
 const empty = { subject: '', body: '', recipient_ids: [] }
 const plain = html => String(html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 const date = value => value ? new Date(`${String(value).replace(' ', 'T')}Z`).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Not sent'
 
-// Recipients in a table cell: up to two names, then '+N more' (all names on hover).
-const Names = ({ list = [] }) => <div className="max-w-60 text-sm" title={list.join(', ')}>{list.slice(0, 2).join(', ') || '—'}{list.length > 2 && <span className="ml-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500">+{list.length - 2} more</span>}</div>
 // Opens a stored attachment (base64) in a new tab.
 const openFile = f => { const b = Uint8Array.from(atob(f.data), c => c.charCodeAt(0)); window.open(URL.createObjectURL(new Blob([b], { type: f.type })), '_blank') }
+const when = a => a.sent_at || a.created_at
+const local = v => v ? new Date(`${String(v).replace(' ', 'T')}Z`) : null
+const ymd = d => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : ''
+// Today / Yesterday / This week / Earlier, like the inbox in the prototype.
+const group = v => { const d = local(v); if (!d) return 'Not sent yet'; const t = new Date(); t.setHours(0, 0, 0, 0); const n = Math.round((t - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : n <= 7 ? 'This week' : 'Earlier' }
+const initial = n => String(n || '?').trim()[0]?.toUpperCase() || '?'
 
+// One page for everyone. Readers see what was sent to them; managers (create / edit) see every
+// announcement, who it went to and who has read it, and can write, edit and resend.
 export default function Announcements() {
   const [rows, setRows] = useState([]), [employees, setEmployees] = useState([]), [loading, setLoading] = useState(true)
-  const [permissions, setPermissions] = useState(null), [editing, setEditing] = useState(null), [viewing, setViewing] = useState(null), [search, setSearch] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState('')
-  const load = () => Promise.all([api('/announcements'), api('/announcements/recipients')]).then(([a, e]) => { setRows(a.announcements); setEmployees(e.employees) }).catch(e => toast.error(e.message)).finally(() => setLoading(false))
+  const [permissions, setPermissions] = useState(null), [editing, setEditing] = useState(null), [openId, setOpenId] = useState(null)
+  const [search, setSearch] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''), [only, setOnly] = useState('all')
+  const load = () => Promise.all([api('/announcements'), api('/announcements/recipients').catch(() => ({ employees: [] }))]).then(([a, e]) => { setRows(a.announcements); setEmployees(e.employees) }).catch(e => toast.error(e.message)).finally(() => setLoading(false))
   useEffect(() => { load(); api('/permissions/me').then(p => setPermissions(p.modules?.announcements || {})).catch(() => {}) }, [])
   const options = useMemo(() => employees.map(e => ({ value: e.id, label: e.name, sub: [e.role_name, e.department_name].filter(Boolean).join(' · ') })), [employees])
-  const day = v => String(v || '').slice(0, 10) // created_at is UTC; close enough for a day filter
-  const shown = rows.filter(a => `${a.subject} ${a.created_by_name} ${plain(a.body)}`.toLowerCase().includes(search.toLowerCase())
-    && (!from || day(a.created_at) >= from) && (!to || day(a.created_at) <= to))
-  // View only (no create / edit): just the announcements sent to me, nothing about other recipients.
-  const viewer = !!permissions && !permissions.create && !permissions.edit
-  return <div className="space-y-4">
-    <PageHeader title={viewer ? 'My Announcements' : 'Announcements'} sub={viewer ? 'Announcements sent to you.' : 'Write a company announcement and email selected employees.'}
+  const manager = !!permissions && (permissions.create || permissions.edit)
+  const sorted = [...rows].sort((a, b) => String(when(b)).localeCompare(String(when(a))))
+  const shown = sorted.filter(a => `${a.subject} ${a.created_by_name} ${plain(a.body)}`.toLowerCase().includes(search.toLowerCase())
+    && (!from || ymd(local(when(a))) >= from) && (!to || ymd(local(when(a))) <= to)
+    && (only === 'all' || (only === 'unread' ? !a.read : !a.sent_count)))
+  const unread = rows.filter(a => !a.read).length
+  const latest = sorted[0], open = rows.find(a => a.id === openId)
+
+  const setRead = async (id, read) => {
+    setRows(rs => rs.map(a => (id === 'all' || a.id === id ? { ...a, read } : a)))
+    try { await api('/announcements/read', { method: 'POST', body: { id, read } }) } catch (e) { toast.error(e.message) }
+  }
+  const view = a => { setOpenId(a.id); if (!a.read) setRead(a.id, true) }
+  const chips = [['all', 'All'], ['unread', `Unread${unread ? ` · ${unread}` : ''}`], ...(manager ? [['unsent', 'Not sent']] : [])]
+  const groups = shown.reduce((g, a) => { const k = group(when(a)); (g[k] = g[k] || []).push(a); return g }, {})
+
+  return <div>
+    <PageHeader title={manager ? 'Announcements' : 'My Announcements'}
+      sub={manager ? `Every announcement, who it went to and who has read it${unread ? ` · ${unread} unread for you` : ''}.` : `Announcements sent to you${unread ? ` · ${unread} unread` : ''}.`}
       actions={permissions?.create && <Button variant="primary" onClick={() => setEditing({ ...empty })}><Plus size={16}/> New announcement</Button>} />
-    <div className="flex flex-wrap items-end gap-2">
-      <label className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search announcements" className="w-56 rounded-xl border border-slate-200 bg-surface py-2 pl-9 pr-3 text-sm"/></label>
-      <label className="text-xs text-slate-500">From<input type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} className="ml-2 rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm text-fg"/></label>
-      <label className="text-xs text-slate-500">To<input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} className="ml-2 rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm text-fg"/></label>
-      {(from || to) && <button onClick={() => { setFrom(''); setTo('') }} className="px-2 py-2 text-xs font-medium text-slate-500 hover:text-red-600">Clear dates</button>}
+
+    {loading ? <Skeleton className="h-48 rounded-[22px]" /> : latest && (
+      <button type="button" onClick={() => view(latest)} className="group relative block w-full overflow-hidden rounded-[22px] grad-brand p-7 text-left text-white shadow-glow mb-6">
+        <span className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10" /><span className="pointer-events-none absolute right-24 -bottom-24 h-48 w-48 rounded-full bg-white/[.07]" />
+        <span className="relative inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[11px] font-semibold tracking-wider">{latest.read ? 'LATEST' : 'NEW'}<Megaphone size={12} /></span>
+        <h2 className="relative mt-3.5 mb-2 max-w-2xl font-display text-[28px] font-light leading-tight">{latest.subject}</h2>
+        <p className="relative mb-5 max-w-xl text-[15px] leading-relaxed text-white/90 line-clamp-2">{plain(latest.body)}</p>
+        <span className="relative flex flex-wrap items-center gap-3 text-[13px]">
+          <span className="grid h-7 w-7 place-items-center rounded-full bg-white/25 text-xs font-semibold">{initial(latest.created_by_name)}</span>{latest.created_by_name} · {date(when(latest))}
+          {manager && <span className="text-white/80">· Read by {latest.read_names?.length || 0} of {latest.recipient_ids?.length || 0}</span>}
+          <span className="ml-auto inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 font-semibold text-violet-strong transition group-hover:-translate-y-px">Read now <ArrowRight size={15} /></span>
+        </span>
+      </button>)}
+
+    <div className="mb-3 flex flex-wrap items-center gap-2.5">
+      <label className="flex h-11 min-w-[240px] flex-1 items-center gap-2.5 rounded-full border border-line bg-surface px-4 text-fg-3 focus-within:border-violet"><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search announcements" aria-label="Search announcements" className="min-w-0 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-fg-3" /></label>
+      <label className="flex h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm text-fg-3">From<input type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} aria-label="From date" className="bg-transparent text-fg outline-none" /></label>
+      <label className="flex h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm text-fg-3">To<input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} aria-label="To date" className="bg-transparent text-fg outline-none" /></label>
+      {(from || to) && <button type="button" onClick={() => { setFrom(''); setTo('') }} className="px-2 text-xs font-medium text-fg-3 hover:text-fg">Clear dates</button>}
     </div>
-    <Card className="p-0 overflow-hidden">{loading ? <div className="p-8 text-center text-slate-400">Loading announcements…</div> : viewer
-      ? <Table head={['Date', 'Subject', 'From', '']} filters={[a => date(a.created_at), a => a.subject, a => a.created_by_name, null]} rows={shown} render={a => <tr key={a.id} className="hover:bg-slate-50 cursor-pointer" onClick={() => setViewing(a)}><td className="whitespace-nowrap">{date(a.sent_at || a.created_at)}</td><td className="font-medium">{a.subject}</td><td>{a.created_by_name}</td><td className="text-right"><button title="View" className="p-1.5 text-slate-400 hover:text-indigo-600"><Eye size={16}/></button></td></tr>} />
-      : <Table head={['Date', 'Subject', 'Recipients', 'Created by', 'Last sent', 'Emails sent', '']} filters={[a => date(a.created_at), a => a.subject, a => (a.recipient_names || []).join(' '), a => a.created_by_name, a => date(a.sent_at), { select: true, get: a => a.sent_count ? 'Sent' : 'Not sent' }, null]} rows={shown} render={a => <tr key={a.id} className="hover:bg-slate-50"><td className="whitespace-nowrap">{date(a.created_at)}</td><td className="font-medium">{a.subject}</td><td><Names list={a.recipient_names} /></td><td>{a.created_by_name}</td><td className="whitespace-nowrap">{date(a.sent_at)}</td><td><Pill tone={a.sent_count ? 'ok' : 'neutral'}>{a.sent_count || 0} sent</Pill></td><td className="text-right whitespace-nowrap"><button title="View" onClick={() => setViewing(a)} className="p-1.5 text-slate-400 hover:text-indigo-600"><Eye size={16}/></button>{permissions?.edit && <button title="Edit and resend" onClick={() => setEditing({ ...a, recipient_ids: a.recipient_ids.map(Number) })} className="p-1.5 text-slate-400 hover:text-indigo-600"><RotateCw size={16}/></button>}</td></tr>} />}</Card>
+    <div className="mb-2 flex flex-wrap items-center gap-2">
+      {chips.map(([k, l]) => <button key={k} type="button" aria-pressed={only === k} onClick={() => setOnly(k)}
+        className={`h-9 rounded-full border px-4 text-[13px] font-medium transition ${only === k ? 'border-violet bg-violet text-white' : 'border-line bg-surface text-fg-2 hover:border-violet hover:text-fg'}`}>{l}</button>)}
+      {unread > 0 && <button type="button" onClick={() => setRead('all', true)} className="ml-auto h-9 rounded-full px-4 text-[13px] font-medium text-fg-2 hover:text-fg">Mark all as read</button>}
+    </div>
+
+    {!loading && (shown.length ? Object.entries(groups).map(([g, list]) => <section key={g}>
+      <div className="mx-1 mt-6 mb-2.5 text-xs font-semibold uppercase tracking-wider text-fg-3">{g}</div>
+      <div className="flex flex-col gap-2.5">{list.map(a => <button key={a.id} type="button" onClick={() => view(a)}
+        className="flex w-full items-center gap-4 rounded-2xl border border-line bg-surface px-[18px] py-4 text-left transition hover:-translate-y-0.5 hover:border-violet hover:shadow-card">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-violet-tint text-violet-strong"><Megaphone size={20} /></span>
+        <span className="min-w-0 flex-1">
+          <span className={`flex items-center gap-2 text-[15px] ${a.read ? 'font-medium text-fg' : 'font-semibold text-fg'}`}>{!a.read && <span className="h-2 w-2 shrink-0 rounded-full bg-off" aria-label="Unread" />}<span className="truncate">{a.subject}</span></span>
+          <span className="mt-1 block truncate text-[13px] text-fg-3">{plain(a.body)}</span>
+        </span>
+        <span className="hidden shrink-0 text-right text-xs text-fg-3 sm:block">
+          <b className="mb-0.5 block text-[13px] font-medium text-fg">{a.created_by_name}</b>{date(when(a))}
+          {manager && <span className="mt-1 block">{a.sent_count ? `Read by ${a.read_names?.length || 0} of ${a.recipient_ids?.length || 0}` : <span className="text-away">Not sent</span>}</span>}
+        </span>
+      </button>)}</div>
+    </section>) : <div className="mt-4 rounded-2xl border-2 border-dashed border-line px-4 py-14 text-center text-sm text-fg-3">{rows.length ? 'No announcements match your filters.' : manager ? 'No announcements yet. Write the first one.' : 'No announcements for you yet.'}</div>)}
+    {!loading && shown.length > 0 && <p className="mt-5 text-[13px] text-fg-3">Showing {shown.length} of {rows.length}</p>}
+
+    <Drawer open={!!open} onClose={() => setOpenId(null)} title={open?.subject || ''} sub={open && `${open.created_by_name} · ${date(when(open))}`}>
+      {open && <div className="mt-5 flex flex-col gap-5">
+        <div className="border-t border-line pt-4 text-[15px] leading-relaxed text-fg [&_a]:text-violet-strong [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: open.body }} />
+        {!!open.attachments?.length && <div><div className="mb-1.5 text-xs font-medium text-fg-2">Attachments ({open.attachments.length})</div><div className="flex flex-wrap gap-2">{open.attachments.map((f, i) => <button key={i} type="button" onClick={() => openFile(f)} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm text-violet-strong hover:bg-violet-tint"><Paperclip size={14}/>{f.name}</button>)}</div></div>}
+        {manager && <div>
+          <div className="mb-1.5 text-xs font-medium text-fg-2">Recipients · read by {open.read_names?.length || 0} of {open.recipient_names?.length || 0} · {open.sent_count || 0} email(s) sent</div>
+          <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">{(open.recipient_names || []).map((n, i) => { const r = open.read_names?.includes(n); return <span key={i} title={r ? 'Read' : 'Not read yet'} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs ${r ? 'bg-violet-tint text-violet-strong' : 'bg-surface-2 text-fg-3'}`}>{r && <Check size={12} />}{n}</span> })}</div>
+        </div>}
+        <div className="flex flex-wrap gap-2.5 pt-2">
+          <Button variant="primary" onClick={() => setOpenId(null)}>Got it</Button>
+          {open.mine && <Button onClick={() => { setRead(open.id, false); setOpenId(null) }}>Mark as unread</Button>}
+          {permissions?.edit && <Button className="ml-auto" onClick={() => { setOpenId(null); setEditing({ ...open, recipient_ids: open.recipient_ids.map(Number) }) }}><RotateCw size={15}/> Edit &amp; resend</Button>}
+        </div>
+      </div>}
+    </Drawer>
     {editing && <AnnouncementForm announcement={editing} options={options} onClose={() => setEditing(null)} onSaved={async result => { setEditing(null); toast.success(`Announcement sent to ${result.sent} of ${result.recipients} recipients${result.failed ? ` (${result.failed} failed)` : ''}.`); await load() }} />}
-    {viewing && <Modal title="Announcement Preview" onClose={() => setViewing(null)} size="max-w-3xl"><div className="p-5 space-y-4">
-      <div><h3 className="text-lg font-semibold text-fg">{viewing.subject}</h3><p className="text-xs text-slate-500 mt-0.5">{viewer ? date(viewing.sent_at || viewing.created_at) : <>By {viewing.created_by_name} · {date(viewing.created_at)} · Sent {date(viewing.sent_at)} · {viewing.sent_count} email(s)</>}</p></div>
-      <div className="rounded-xl border border-slate-200 p-4 text-sm" dangerouslySetInnerHTML={{ __html: viewing.body }}/>
-      {!!viewing.attachments?.length && <div><div className="mb-1.5 text-xs font-medium text-slate-600">Attachments ({viewing.attachments.length})</div><div className="flex flex-wrap gap-2">{viewing.attachments.map((f, i) => <button key={i} type="button" onClick={() => openFile(f)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-violet-strong hover:bg-slate-50"><Paperclip size={14}/>{f.name}</button>)}</div></div>}
-      {!viewer && <div><div className="mb-1.5 text-xs font-medium text-slate-600">Recipients ({viewing.recipient_names?.length || 0})</div><div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">{(viewing.recipient_names || []).map((n, i) => <span key={i} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-700">{n}</span>)}</div></div>}
-    </div></Modal>}
   </div>
 }
 
