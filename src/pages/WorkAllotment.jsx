@@ -39,7 +39,7 @@ const CarryBadge = ({ date }) => (
 // My Tasks (/work-allotment): everyone, admins included, sees their own tasks here.
 // The allotted-work list for allotters lives on the Work Allotment page (/allot-work, AdminView below).
 // A reopened task's time, split per round (first round, then each reopen).
-const STATUS_NAME = { completed: 'Completed', closed: 'Closed', in_progress: 'In Progress', not_started: 'Not started', returned: 'Returned', in_testing: 'In Testing', dev_completed: 'Dev Completed' }
+const STATUS_NAME = { completed: 'Completed', closed: 'Closed', in_progress: 'In Progress', not_started: 'Not started', returned: 'Returned', in_testing: 'In Testing', dev_completed: 'Work Completed' }
 function TaskRounds({ rounds }) {
   if (!rounds || rounds.length < 2) return null
   return (
@@ -199,7 +199,7 @@ export function AdminView({ user }) {
 const TASK_STATUS = {
   not_started: { label: 'Not started', color: 'var(--t-fg-3)' },
   in_progress: { label: 'In Progress', color: 'var(--t-idle)' },
-  dev_completed: { label: 'Dev Completed', color: 'var(--t-away)' },
+  dev_completed: { label: 'Work Completed', color: 'var(--t-away)' },
   in_testing: { label: 'In Testing', color: 'var(--t-violet)' },
   returned: { label: 'Returned', color: 'var(--t-off)' },
   completed: { label: 'Completed', color: 'var(--t-ok)' },
@@ -217,7 +217,7 @@ const TASK_TABS = [
   { v: '', label: 'All', line: 'border-violet' },
   { v: 'not_started', label: 'Not started', line: 'border-slate-400' },
   { v: 'in_progress', label: 'In Progress', line: 'border-amber-500' },
-  { v: 'dev_completed', label: 'Dev Completed', line: 'border-sky-500' },
+  { v: 'dev_completed', label: 'Work Completed', line: 'border-sky-500' },
   { v: 'in_testing', label: 'In Testing', line: 'border-violet' },
   { v: 'returned', label: 'Returned', line: 'border-rose-500' },
   { v: 'completed', label: 'Completed', line: 'border-emerald-500' },
@@ -753,7 +753,7 @@ function TicketRow({ ticket, fetchedAt, onChanged }) {
 
             {/* Developer: Move to testing means done + handed over; Mark completed first is optional. */}
             {devActive && !isQa && <>
-              <Button size="sm" onClick={() => moveTo('dev_completed', 'Dev Completed')} disabled={busy}><Circle size={13} className="mr-1" />Mark completed</Button>
+              <Button size="sm" onClick={() => moveTo('dev_completed', 'Work Completed')} disabled={busy}><Circle size={13} className="mr-1" />Mark completed</Button>
               <Button size="sm" variant="primary" onClick={() => moveTo('in_testing', 'In Testing')} disabled={busy}><ClipboardCheck size={12} className="mr-1" />Move to testing</Button>
             </>}
             {status === 'dev_completed' && !isQa && <>

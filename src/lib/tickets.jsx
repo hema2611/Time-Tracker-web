@@ -5,7 +5,7 @@ import { Bug, Repeat, Sparkles, TrendingUp, CheckSquare, FilePlus } from 'lucide
 export const STATUSES = [
   { v: 'open', label: 'Open', col: 'bg-indigo-50', dot: 'bg-indigo-500', pill: 'bg-indigo-100 text-indigo-700' },
   { v: 'in_progress', label: 'In Progress', col: 'bg-amber-50', dot: 'bg-amber-600', pill: 'bg-amber-100 text-amber-700' },
-  { v: 'dev_completed', label: 'Dev Completed', col: 'bg-sky-50', dot: 'bg-sky-500', pill: 'bg-sky-100 text-sky-700' },
+  { v: 'dev_completed', label: 'Work Completed', col: 'bg-sky-50', dot: 'bg-sky-500', pill: 'bg-sky-100 text-sky-700' },
   { v: 'in_testing', label: 'In Testing', col: 'bg-green-50', dot: 'bg-green-500', pill: 'bg-green-100 text-green-700' },
   { v: 'completed', label: 'Completed', col: 'bg-slate-50', dot: 'bg-slate-500', pill: 'bg-slate-100 text-slate-700' },
   { v: 'closed', label: 'Closed', col: 'bg-slate-100', dot: 'bg-slate-800', pill: 'bg-slate-200 text-slate-800' },

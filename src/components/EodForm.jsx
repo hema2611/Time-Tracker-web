@@ -151,7 +151,7 @@ export function EodForm({ projectId, reports, onClose, onDone }) {
                             <textarea rows={2} value={x} maxLength={1000} disabled={!!aiBusy?.startsWith(`${b.key}:`)}
                               onChange={ev => { setPoint(b.key, k, ev.target.value); setErrs({}) }}
                               placeholder="e.g. Completed the leave approval email template"
-                              className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-indigo-200 disabled:opacity-60" />
+                              className="w-full [field-sizing:content] min-h-[3.75rem] max-h-72 border border-slate-200 rounded-xl px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-indigo-200 disabled:opacity-60" />
                           </div>
                           <button type="button" onClick={() => update(b.key, { points: (b.points || []).length > 1 ? b.points.filter((_, j) => j !== k) : [''] })} className="mt-2 p-1 text-slate-400 hover:text-red-600" aria-label="Remove point"><X size={15} /></button>
                         </div>
