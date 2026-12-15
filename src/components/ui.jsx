@@ -672,7 +672,7 @@ export function useTableTools(rows = [], filters = [], pageSize = 20) {
       </button>
     </div>
   )
-  const pager = rows.length > PAGE_SIZES[0] && (
+  const pager = rows.length > 0 && (
     <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-xs text-fg-2">
       <span>{all.length ? `${cur * size + 1}–${Math.min(all.length, (cur + 1) * size)} of ${all.length}` : '0 of 0'}{all.length !== rows.length && ` (filtered from ${rows.length})`}</span>
       <div className="flex items-center gap-2">
@@ -688,11 +688,12 @@ export function useTableTools(rows = [], filters = [], pageSize = 20) {
     </div>
   )
   const empty = rows.length > 0 && all.length === 0 && <div className="p-6 text-center text-sm text-fg-3">No rows match these filters.</div>
-  return { rows: all.slice(cur * size, cur * size + size), all, open: has && open, field, toolbar, pager, empty }
+  return { rows: all.slice(cur * size, cur * size + size), start: cur * size, all, open: has && open, field, toolbar, pager, empty }
 }
 
 // Table. Plain use: <Table head={[...]}>{rows.map(...)}</Table>.
 // With rows + render (+ filters) it gets the column filters and pagination from useTableTools.
+// render(row, n) also gets the row's 0-based position across all pages (for an S.No column).
 export function Table({ head, children, rows, render, filters = [], pageSize = 20 }) {
   const smart = Array.isArray(rows) && typeof render === 'function'
   const t = useTableTools(smart ? rows : [], smart ? filters : [], pageSize)
@@ -706,7 +707,7 @@ export function Table({ head, children, rows, render, filters = [], pageSize = 2
             {smart && t.open && <tr>{head.map((h, i) => <th key={h + i} className="px-3 py-1.5 border-b border-slate-200 font-normal">{t.field(i, h)}</th>)}</tr>}
           </thead>
           <tbody className="[&_td]:px-3 [&_td]:py-2.5 [&_td]:border-b [&_td]:border-slate-100">
-            {smart ? t.rows.map(render) : children}
+            {smart ? t.rows.map((r, i) => render(r, t.start + i)) : children}
           </tbody>
         </table>
         {smart && t.empty}
