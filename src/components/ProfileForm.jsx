@@ -35,6 +35,8 @@ export function ProfileForm({ onClose }) {
   const save = async e => {
     e.preventDefault()
     const errs = validateEmployee(f)
+    // Admin-only fields (locked here) can be blank for a new hire; the server skips them too.
+    for (const k of ['emp_no', 'department_id', 'role_id', 'join_date']) delete errs[k]
     if (Object.keys(errs).length) { setErrors(errs); toast.error('Please fix the highlighted fields.'); return }
     setBusy(true)
     try {
