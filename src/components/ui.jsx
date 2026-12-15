@@ -694,13 +694,14 @@ export function useTableTools(rows = [], filters = [], pageSize = 20) {
 // Table. Plain use: <Table head={[...]}>{rows.map(...)}</Table>.
 // With rows + render (+ filters) it gets the column filters and pagination from useTableTools.
 // render(row, n) also gets the row's 0-based position across all pages (for an S.No column).
-export function Table({ head, children, rows, render, filters = [], pageSize = 20 }) {
+export function Table({ head, children, rows, render, filters = [], pageSize = 20, scroll = false }) {
   const smart = Array.isArray(rows) && typeof render === 'function'
   const t = useTableTools(smart ? rows : [], smart ? filters : [], pageSize)
   return (
     <div>
       {smart && t.toolbar}
-      <div className="overflow-x-auto">
+      {/* scroll: the rows scroll inside the card (header stays put), not the whole page. */}
+      <div className={scroll ? 'overflow-auto max-h-[calc(100vh-260px)] [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-[1] [&_thead_th]:bg-surface' : 'overflow-x-auto'}>
         <table className="w-full">
           <thead>
             <tr>{head.map(h => <th key={h} className="text-left text-xs font-medium text-slate-500 px-3 py-2 border-b border-slate-200 whitespace-nowrap">{h}</th>)}</tr>

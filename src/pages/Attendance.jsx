@@ -16,6 +16,7 @@ const KIND = {
   idle: { bar: 'bg-idle', tone: 'idle', label: 'Idle' },
   break: { bar: 'bg-brk', tone: 'brk', label: 'Break' },
   offline: { bar: 'bg-off', tone: 'off', label: 'Offline' },
+  event: { bar: 'bg-violet', tone: 'none', label: 'Office event' }, // logged Fun Friday etc.: counted apart
   // Phone check-in before the PC came on (or after it went off, until phone check-out). Not work, not a break.
   checked_in: { bar: 'stripe-checkin', tone: 'none', label: 'Checked in, not at desk' },
 }
@@ -141,6 +142,7 @@ function TimeSplit({ d }) {
       tip: 'Working at the computer' },
     { key: 'idle', label: 'Idle', min: d.idleMinutes, bar: 'bg-idle', tip: 'PC on, no activity', warn: d.idleMinutes > 60 },
     { key: 'break', label: 'Breaks', min: d.breakMinutes, bar: 'bg-brk', tip: 'Locked or away', warn: d.breakMinutes > 90 },
+    { key: 'event', label: 'Event', min: d.eventMinutes || 0, bar: 'bg-violet', tip: 'Office event (Fun Friday, birthday…)' },
     { key: 'off', label: 'Offline', min: d.offlineMinutes, bar: 'bg-off', tip: 'Agent off or PC off during the day', warn: d.offlineMinutes > 0 },
   ]
   const total = parts.reduce((s, p) => s + p.min, 0)
@@ -1160,7 +1162,7 @@ function DayView() {
           {/* My own day (tracked roles): the "My day" design: hero, timeline + time away, overview. */}
           {!untracked && mine && (
             <MyDay data={data} rows={my.rows} isToday={isToday} checkedOut={checkedOut} punch={punch} saving={saving}
-              showTitle={!lead} title="My attendance" sub={isToday ? 'Today' : 'Day view'}
+              showTitle={!lead} title="My attendance" sub={isToday ? 'Today' : 'Day view'} extra={<ProjectSplit d={data.day} />}
               dateControl={!lead && <DateStepper date={date} today={data.today} onChange={setDate} />} />
           )}
 

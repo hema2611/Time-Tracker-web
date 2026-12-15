@@ -2,8 +2,8 @@
 // "Add Another Project" adds the next project in the same dialog, so everything goes in one Save / Submit.
 // Save keeps drafts (they survive signing out); Submit sends them, together with any other saved EOD of
 // the day, to the admins. Anything still saved is submitted automatically at check-out.
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Sparkles, Plus, X, Send, Save, ClipboardList, FolderKanban, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Sparkles, Plus, X, Send, Save, ClipboardList, FolderKanban, Trash2, RotateCcw } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
 import { Modal, Button, Dropdown } from './ui.jsx'
@@ -24,13 +24,11 @@ export function EodForm({ projectId, reports, onClose, onDone }) {
   const [errs, setErrs] = useState({})
   const [busy, setBusy] = useState('')
   const [confirm, setConfirm] = useState(false)
-  const [ai, setAi] = useState(() => localStorage.getItem('eod.ai') !== 'off')
-  const [busyK, setBusyK] = useState(null)
-  const polished = useMemo(() => ({ current: {} }), [])
+  const [aiBusy, setAiBusy] = useState(null) // `${block key}:${style}` while the AI rewrites a project's points
+  const [before, setBefore] = useState({})    // block key -> points as typed, for "Undo AI"
   const scroller = useRef(null)
   // A newly added project section scrolls into view.
   const addBlock = () => { setBlocks(bs => [...bs, block()]); setTimeout(() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }), 50) }
-  useEffect(() => { localStorage.setItem('eod.ai', ai ? 'on' : 'off') }, [ai])
 
   useEffect(() => {
     Promise.all([api('/eods/projects'), api('/eods')]).then(([p, e]) => {
@@ -73,17 +71,19 @@ export function EodForm({ projectId, reports, onClose, onDone }) {
   const open = projects || [] // submitted ones stay: more points can be added later the same day
   const canAdd = open.some(p => !taken.includes(String(p.project_id)))
 
-  const polish = async (key, k) => {
+  // Same as Leave: "Write with AI" rewrites a project's points; then style chips and Undo.
+  const rewrite = async (key, style = 'write') => {
     const b = blocks.find(x => x.key === key)
-    const raw = (b?.points?.[k] || '').trim()
-    const id = `${key}-${k}`
-    if (!ai || !raw || busyK !== null || polished.current[id] === raw) return
-    setBusyK(id)
+    const pts = (b?.points || []).map(x => x.trim()).filter(Boolean)
+    if (!pts.length || aiBusy) return
+    setAiBusy(`${key}:${style}`)
     try {
-      const { text } = await api('/work-allotments/polish', { method: 'POST', body: { text: raw } })
-      if (text) { setPoint(key, k, text); polished.current[id] = text } else polished.current[id] = raw
-    } catch (x) { polished.current[id] = raw; toast.error(x.message); setAi(false) } finally { setBusyK(null) }
+      const { points } = await api('/work-allotments/polish', { method: 'POST', body: { points: pts, style } })
+      setBefore(o => (key in o ? o : { ...o, [key]: b.points }))
+      update(key, { points })
+    } catch (x) { toast.error(x.message) } finally { setAiBusy(null) }
   }
+  const undoAi = key => { const p = before[key]; setBefore(({ [key]: _, ...o }) => o); if (p) update(key, { points: p }) }
 
   const items = blocks.map(b => ({ b, project_id: Number(b.pid), points: (b.points || []).map(x => x.trim()).filter(Boolean) }))
   const check = () => {
@@ -111,16 +111,7 @@ export function EodForm({ projectId, reports, onClose, onDone }) {
   return (
     <Modal title="Submit EOD" sub={`End of day report · ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`} onClose={onClose} size="max-w-4xl">
       <div className="flex flex-col h-[min(82vh,760px)]">
-        <div className="flex items-center justify-between gap-3 px-6 py-3 border-b border-slate-100 bg-slate-50/70">
-          <span className="text-sm text-slate-600">{blocks.length} project{blocks.length === 1 ? '' : 's'} in this report</span>
-          <span className="inline-flex items-center gap-2 text-xs text-slate-600">
-            <Sparkles size={14} className="text-violet" />AI Assistant: corrects each point into a clear sentence
-            <button type="button" role="switch" aria-checked={ai} aria-label="AI Assistant" onClick={() => setAi(v => !v)}
-              className={`relative inline-flex h-5 w-9 items-center rounded-full transition ${ai ? 'bg-violet-600' : 'bg-slate-300'}`}>
-              <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${ai ? 'translate-x-4' : 'translate-x-0.5'}`} />
-            </button>
-          </span>
-        </div>
+        <div className="px-6 py-3 border-b border-slate-100 bg-slate-50/70 text-sm text-slate-600">{blocks.length} project{blocks.length === 1 ? '' : 's'} in this report</div>
 
         <div ref={scroller} className="flex-1 overflow-y-auto p-6 space-y-5">
           {blocks.map((b, bi) => {
@@ -157,17 +148,18 @@ export function EodForm({ projectId, reports, onClose, onDone }) {
                         <div key={k} className="flex items-start gap-2">
                           <span className="mt-2 w-6 h-6 shrink-0 rounded-full bg-indigo-50 text-indigo-600 text-xs font-semibold grid place-items-center tabular-nums">{k + 1}</span>
                           <div className="flex-1 relative">
-                            <textarea rows={2} value={x} maxLength={1000} disabled={busyK === `${b.key}-${k}`}
-                              onChange={ev => { setPoint(b.key, k, ev.target.value); setErrs({}) }} onBlur={() => polish(b.key, k)}
+                            <textarea rows={2} value={x} maxLength={1000} disabled={!!aiBusy?.startsWith(`${b.key}:`)}
+                              onChange={ev => { setPoint(b.key, k, ev.target.value); setErrs({}) }}
                               placeholder="e.g. Completed the leave approval email template"
                               className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-indigo-200 disabled:opacity-60" />
-                            {busyK === `${b.key}-${k}` && <span className="absolute right-2 top-2 text-[11px] text-violet inline-flex items-center gap-1"><span className="w-3 h-3 rounded-full border-2 border-violet-300 border-t-violet-600 animate-spin" />Correcting…</span>}
                           </div>
                           <button type="button" onClick={() => update(b.key, { points: (b.points || []).length > 1 ? b.points.filter((_, j) => j !== k) : [''] })} className="mt-2 p-1 text-slate-400 hover:text-red-600" aria-label="Remove point"><X size={15} /></button>
                         </div>
                       ))}
                     </div>
                     <button type="button" onClick={() => update(b.key, { points: [...(b.points || ['']), ''] })} className="mt-2 ml-8 text-sm font-medium text-indigo-600 hover:underline inline-flex items-center gap-1"><Plus size={14} />Add Point</button>
+                    <AiBar written={b.key in before} busy={aiBusy?.startsWith(`${b.key}:`) ? aiBusy.split(':')[1] : aiBusy ? 'other' : null}
+                      enough={(b.points || []).some(x => x.trim())} onWrite={st => rewrite(b.key, st)} onUndo={() => undoAi(b.key)} />
                     {proj?.tasks?.length > 0 && rep?.status !== 'saved' && bi === 0 && <p className="mt-2 ml-8 text-xs text-slate-400">Your tasks for today are filled in. Edit them to describe what you actually did.</p>}
                   </div>
                 )}
@@ -212,5 +204,30 @@ export function SubmitPreview({ items = [], busy, onConfirm, onClose }) {
         </Button>
       </div>
     </Modal>
+  )
+}
+
+// "Write with AI" for one project's points, then the same style chips as the Leave letter.
+const STYLES = [['polish', 'Polish'], ['formal', 'More formal'], ['shorter', 'Shorter'], ['simpler', 'Simpler'], ['write', 'Rewrite']]
+function AiBar({ written, busy, enough, onWrite, onUndo }) {
+  const spin = c => <span className={`w-3 h-3 rounded-full border-2 animate-spin ${c}`} />
+  return written ? (
+    <div className="mt-3 ml-8 flex flex-wrap items-center gap-1.5">
+      <span className="inline-flex items-center gap-1 text-xs text-fg-3 mr-1"><Sparkles size={13} className="text-violet" />Make it</span>
+      {STYLES.map(([k, l]) => (
+        <button key={k} type="button" onClick={() => onWrite(k)} disabled={!enough || !!busy}
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition disabled:opacity-40 ${busy === k ? 'border-violet bg-violet-tint text-violet-strong' : 'border-line text-fg-2 hover:border-violet hover:text-fg'}`}>
+          {busy === k && spin('border-violet/40 border-t-violet')}{l}
+        </button>))}
+      {!busy && <button type="button" onClick={onUndo} className="ml-auto inline-flex items-center gap-1 text-xs text-fg-3 hover:text-fg"><RotateCcw size={12} />Undo AI</button>}
+    </div>
+  ) : (
+    <div className="mt-3 ml-8 flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2">
+      <span className="text-xs text-fg-3">{busy && busy !== 'other' ? 'Rewriting your points…' : enough ? 'Type rough notes; the AI turns them into clear points.' : 'Type a point first.'}</span>
+      <button type="button" onClick={() => onWrite('write')} disabled={!enough || !!busy}
+        className="inline-flex items-center gap-1.5 rounded-lg grad-brand px-3 py-1.5 text-xs font-medium text-white shadow-glow transition hover:-translate-y-px disabled:opacity-40 disabled:hover:translate-y-0 disabled:shadow-none">
+        {busy && busy !== 'other' ? spin('border-white/40 border-t-white') : <Sparkles size={13} />}Write with AI
+      </button>
+    </div>
   )
 }

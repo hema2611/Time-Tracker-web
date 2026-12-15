@@ -14,7 +14,7 @@ const iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
 // Status colours come from theme.css (--t-*), the same as the legend everywhere else.
 const KIND = {
   work: ['--t-ok', 'At desk'], idle: ['--t-idle', 'Idle'],
-  break: ['--t-brk', 'Break'], offline: ['--t-off', 'Offline'], checked_in: ['--t-fg-3', 'Checked in, not at desk'],
+  break: ['--t-brk', 'Break'], offline: ['--t-off', 'Offline'], event: ['--t-violet', 'Office event'], checked_in: ['--t-fg-3', 'Checked in, not at desk'],
 }
 const c = v => `var(${v})`
 // A stretch paused by a check-out is shown grey (not the red of "PC off").
@@ -63,6 +63,7 @@ function Hero({ d, isToday, checkedOut }) {
     ['--t-ok', 'At desk', d.workMinutes],
     ['--t-brk', 'Breaks', d.breakMinutes],
     ['--t-idle', 'Idle', d.idleMinutes],
+    ...(d.eventMinutes ? [['--t-violet', 'Event', d.eventMinutes]] : []),
   ]
   return (
     <section className="rounded-[18px] border border-line bg-surface shadow-card px-6 py-7 md:px-10 md:py-8 flex flex-wrap items-center gap-8 xl:gap-10">
@@ -258,7 +259,7 @@ function Overview({ rows, today, d }) {
 }
 
 // The whole "My day" block. punch(kind) checks out / in; dateControl is the date stepper.
-export default function MyDay({ data, rows, isToday, checkedOut, punch, saving, dateControl, showTitle = true, tabs = null, title = 'My day', sub = '' }) {
+export default function MyDay({ data, rows, isToday, checkedOut, punch, saving, dateControl, showTitle = true, tabs = null, title = 'My day', sub = '', extra = null }) {
   const d = data.day
   const [askOut, setAskOut] = useState(false) // the confirm dialog
   const [undo, setUndo] = useState(false)     // "Checked out · Undo" toast, 10 seconds
@@ -306,6 +307,7 @@ export default function MyDay({ data, rows, isToday, checkedOut, punch, saving, 
           </div>
           <Timeline pieces={d.pieces || []} isToday={isToday} />
           <AwayGroups pieces={d.pieces || []} />
+          {extra}
           {tools.length > 0 && <p className="text-xs text-fg-3 mt-5">Tools today: {tools.join(' · ')}</p>}
         </section>
         <Overview rows={rows} today={data.date} d={d} />
