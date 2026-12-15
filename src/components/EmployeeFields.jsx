@@ -16,7 +16,7 @@ export const BLOOD = [
 ].map(([value, label]) => ({ value, label }))
 const opts = list => list.map(([value, label]) => ({ value, label }))
 const GENDER = opts([['male', 'Male'], ['female', 'Female'], ['other', 'Other']])
-const MARITAL = opts([['single', 'Unmarried'], ['married', 'Married'], ['divorced', 'Divorced'], ['widowed', 'Widowed']])
+const MARITAL = opts([['single', 'Single'], ['married', 'Married'], ['divorced', 'Divorced'], ['widowed', 'Widowed']])
 export const SYSTEMS = opts([['office', 'Office Laptop'], ['personal', 'Personal Laptop'], ['desktop', 'Desktop']])
 // What comes with each kind of system (must match the API's LAPTOP_ASSETS / DESKTOP_ASSETS).
 export const LAPTOP_ASSETS = opts([['charger', 'Charger'], ['mouse', 'Mouse'], ['keyboard', 'Keyboard'], ['laptop_bag', 'Laptop Bag'], ['headset', 'Headset']])
