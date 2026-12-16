@@ -359,7 +359,7 @@ export function ProjectForm({ project, onClose, onSaved }) {
     return init
   })
   // The abbreviation follows the project name until someone types their own.
-  const [prefixTouched, setPrefixTouched] = useState(!!project.ticket_prefix)
+  const [prefixTouched, setPrefixTouched] = useState(!!project.ticket_prefix && project.ticket_prefix !== abbreviate(project.name)) // auto prefix keeps following the name on edit
   const [showSecondary, setShowSecondary] = useState(!!(project.secondary_contact_person || project.secondary_contact_phone))
   const [types, setTypes] = useState([])
   const [newType, setNewType] = useState(null) // null = hidden, '' = typing
