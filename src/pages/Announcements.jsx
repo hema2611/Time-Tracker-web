@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Megaphone, Plus, RotateCw, Bold, Italic, Underline, List, ListOrdered, Link as LinkIcon, Search, Paperclip, X, ArrowRight, Check } from 'lucide-react'
+import { Megaphone, Plus, RotateCw, Bold, Italic, Underline, List, ListOrdered, Link as LinkIcon, Search, Paperclip, X, ArrowRight, Check, Sparkles, RotateCcw } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { toast } from '../lib/toast.js'
 import { Button, Input, Modal, MultiSelect, PageHeader, Drawer, Skeleton } from '../components/ui.jsx'
@@ -110,6 +110,20 @@ export default function Announcements() {
 
 function AnnouncementForm({ announcement, options, onClose, onSaved }) {
   const [f, setF] = useState({ subject: announcement.subject || '', body: announcement.body || '', recipient_ids: announcement.recipient_ids || [], attachments: announcement.attachments || [] }), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  // AI: rough notes in the body -> subject + a clear announcement; then style chips and Undo (like Leave).
+  const [ai, setAi] = useState(null), [before, setBefore] = useState(null)
+  const setBody = body => { const el = document.getElementById('announcement-body'); if (el) el.innerHTML = body; setF(x => ({ ...x, body })) }
+  const write = async (style = 'write') => {
+    if (plain(f.body).length < 3 || ai) return
+    setAi(style)
+    try {
+      const out = await api('/announcements/write', { method: 'POST', body: { text: plain(f.body), style } })
+      if (before == null) setBefore({ body: f.body, subject: f.subject })
+      setBody(out.body)
+      if (out.subject && (style === 'write' || !f.subject.trim())) setF(x => ({ ...x, subject: out.subject }))
+    } catch (x) { toast.error(x.message) } finally { setAi(null) }
+  }
+  const undoAi = () => { setBody(before.body); setF(x => ({ ...x, subject: before.subject })); setBefore(null) }
   const format = (command, value) => { document.execCommand(command, false, value); document.getElementById('announcement-body')?.focus() }
   const addFiles = async files => {
     const allowed = /\.(pdf|doc|docx|jpg|jpeg|png)$/i
@@ -126,8 +140,31 @@ function AnnouncementForm({ announcement, options, onClose, onSaved }) {
   return <Modal title={announcement.id ? 'Edit announcement' : 'New announcement'} sub="The selected recipients will receive an email and an in-app notification." onClose={onClose} size="max-w-4xl"><form onSubmit={submit} className="p-5 space-y-4">
     <MultiSelect label="Select Recipients" req value={f.recipient_ids} onChange={v => setF(x => ({ ...x, recipient_ids: v }))} options={options} placeholder="Select recipients" hint="Only active employees with an email address are listed." />
     <Input label="Email Subject" req value={f.subject} maxLength={200} onChange={e => setF(x => ({ ...x, subject: e.target.value }))}/>
-    <div><label className="block text-xs font-medium text-slate-600 mb-1">Email Body <span className="text-red-500">*</span></label><div className="overflow-hidden rounded-xl border border-slate-200 focus-within:ring-2 focus-within:ring-indigo-100"><div className="flex gap-1 border-b border-slate-200 p-2">{[[Bold,'bold'],[Italic,'italic'],[Underline,'underline'],[List,'insertUnorderedList'],[ListOrdered,'insertOrderedList'],[LinkIcon,'createLink']].map(([Icon, cmd]) => <button key={cmd} type="button" title={cmd} onClick={() => format(cmd, cmd === 'createLink' ? prompt('Enter link URL') : undefined)} className="rounded p-2 text-slate-600 hover:bg-slate-100"><Icon size={16}/></button>)}</div><div id="announcement-body" contentEditable suppressContentEditableWarning ref={el => { if (el && !el.dataset.ready) { el.innerHTML = f.body; el.dataset.ready = 1 } }} onInput={e => { const body = e.currentTarget.innerHTML; setF(x => ({ ...x, body })) }} style={{ minHeight: 180 }} className="max-h-[40vh] overflow-auto p-4 text-sm outline-none" data-placeholder="Write your message here…"/></div></div>
+    <div><label className="block text-xs font-medium text-slate-600 mb-1">Email Body <span className="text-red-500">*</span></label><div className="overflow-hidden rounded-xl border border-slate-200 focus-within:ring-2 focus-within:ring-indigo-100"><div className="flex gap-1 border-b border-slate-200 p-2">{[[Bold,'bold'],[Italic,'italic'],[Underline,'underline'],[List,'insertUnorderedList'],[ListOrdered,'insertOrderedList'],[LinkIcon,'createLink']].map(([Icon, cmd]) => <button key={cmd} type="button" title={cmd} onClick={() => format(cmd, cmd === 'createLink' ? prompt('Enter link URL') : undefined)} className="rounded p-2 text-slate-600 hover:bg-slate-100"><Icon size={16}/></button>)}</div><div id="announcement-body" contentEditable suppressContentEditableWarning ref={el => { if (el && !el.dataset.ready) { el.innerHTML = f.body; el.dataset.ready = 1 } }} onInput={e => { const body = e.currentTarget.innerHTML; setF(x => ({ ...x, body })) }} style={{ minHeight: 180 }} className="max-h-[40vh] overflow-auto p-4 text-sm outline-none" data-placeholder="Write your message here, or a few rough notes and use Write with AI…"/>
+      <AiBar written={before != null} busy={ai} enough={plain(f.body).length >= 3} onWrite={write} onUndo={undoAi} /></div></div>
     <div><div className="mb-1 flex items-center justify-between text-xs text-slate-500"><span className="font-medium text-slate-600">Attachments (optional)</span><span>{f.attachments.length} file(s) attached</span></div><label onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addFiles([...e.dataTransfer.files]) }} className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-slate-300 px-4 py-4 text-sm text-slate-500 hover:bg-slate-50"><Paperclip size={17}/><span>Click to attach or drag files here</span><span className="text-xs">PDF, Word, JPG, PNG · 500 KB total · up to 5 files</span><input type="file" multiple accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" className="hidden" onChange={e => { addFiles([...e.target.files]); e.target.value = '' }}/></label>{!!f.attachments.length && <div className="mt-2 flex flex-wrap gap-2">{f.attachments.map((file, i) => <span key={`${file.name}-${i}`} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs">{file.name}<button type="button" aria-label={`Remove ${file.name}`} onClick={() => setF(x => ({ ...x, attachments: x.attachments.filter((_, n) => n !== i) }))}><X size={13}/></button></span>)}</div>}</div>
     {error && <p className="text-sm text-red-600">{error}</p>}<div className="flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Sending…' : <><Megaphone size={15}/> {announcement.id ? 'Save and resend' : 'Broadcast'}</>}</Button></div>
   </form></Modal>
+}
+
+// Under the body: "Write with AI", then the same style chips as the Leave letter, plus Undo.
+const STYLES = [['polish', 'Polish'], ['formal', 'More formal'], ['shorter', 'Shorter'], ['simpler', 'Simpler'], ['warmer', 'Warmer'], ['write', 'Rewrite']]
+function AiBar({ written, busy, enough, onWrite, onUndo }) {
+  const spin = c => <span className={`w-3 h-3 rounded-full border-2 animate-spin ${c}`} />
+  return written ? (
+    <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-3 py-2">
+      <span className="mr-1 inline-flex items-center gap-1 text-xs text-fg-3"><Sparkles size={13} className="text-violet" />Make it</span>
+      {STYLES.map(([k, l]) => <button key={k} type="button" onClick={() => onWrite(k)} disabled={!enough || !!busy}
+        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition disabled:opacity-40 ${busy === k ? 'border-violet bg-violet-tint text-violet-strong' : 'border-line text-fg-2 hover:border-violet hover:text-fg'}`}>{busy === k && spin('border-violet/40 border-t-violet')}{l}</button>)}
+      {!busy && <button type="button" onClick={onUndo} className="ml-auto inline-flex items-center gap-1 text-xs text-fg-3 hover:text-fg"><RotateCcw size={12} />Undo AI</button>}
+    </div>
+  ) : (
+    <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-2">
+      <span className="text-xs text-fg-3">{busy ? 'Writing your subject and announcement…' : enough ? 'Ready. The AI writes the subject and a clear message.' : 'Type a few rough notes first.'}</span>
+      <button type="button" onClick={() => onWrite('write')} disabled={!enough || !!busy}
+        className="inline-flex items-center gap-1.5 rounded-lg grad-brand px-3 py-1.5 text-xs font-medium text-white shadow-glow transition hover:-translate-y-px disabled:opacity-40 disabled:hover:translate-y-0 disabled:shadow-none">
+        {busy ? spin('border-white/40 border-t-white') : <Sparkles size={13} />}Write with AI
+      </button>
+    </div>
+  )
 }
