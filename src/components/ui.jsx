@@ -75,6 +75,7 @@ export function MultiSelect({ label, value = [], onChange, options, placeholder 
         <button type="button" ref={btnRef} onClick={openMenu}
           className={`w-full flex items-center justify-between gap-2 border rounded-xl px-3 py-2 bg-surface text-left focus:outline-none focus:ring-2 ${error ? 'border-red-300 focus:ring-red-200' : 'border-slate-200 focus:ring-indigo-200'}`}>
           <span className={selected.length ? 'text-slate-800' : 'text-slate-400'}>{selected.length ? `${selected.length} selected` : placeholder}</span>
+          {addMore && selected.length > 0 && !open && <span className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-indigo-600"><Plus size={12} /> Add more</span>}
           <ChevronDown size={16} className={`shrink-0 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
         </button>
         {open && (
@@ -121,11 +122,6 @@ export function MultiSelect({ label, value = [], onChange, options, placeholder 
               <button type="button" onClick={() => toggle(o.value)} className="rounded-full hover:bg-indigo-100 p-0.5" aria-label={`Remove ${o.label}`}><X size={12} /></button>
             </span>
           ))}
-          {addMore && !open && (
-            <button type="button" onClick={openMenu} className="inline-flex items-center gap-1 border border-dashed border-indigo-300 text-indigo-600 hover:bg-indigo-50 text-xs font-medium rounded-full px-2.5 py-0.5">
-              <Plus size={12} /> Add more
-            </button>
-          )}
         </div>
       )}
       {error ? <span className="block text-xs text-red-600 mt-1">{error}</span> : hint && <span className="block text-xs text-slate-400 mt-1">{hint}</span>}
