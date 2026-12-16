@@ -310,7 +310,7 @@ function AssignDialog({ project, onClose, onSaved }) {
   return (
     <Modal title="Assign Employees" sub={project.name} onClose={onClose} size="max-w-lg">
       <div className="p-5 space-y-4">
-        <MultiSelect inline label="Employees" value={ids} onChange={setIds} placeholder="Select employees"
+        <MultiSelect inline addMore label="Employees" value={ids} onChange={setIds} placeholder="Select employees"
           options={emps.map(e => ({ value: e.id, label: e.emp_no ? `${e.name} (${e.emp_no})` : e.name }))} />
         <p className="text-xs text-slate-500 flex items-center gap-1.5"><Users size={13} />{ids.length} selected. Newly assigned employees get an email with the project details{project.documents?.length ? ' and documents' : ''}.</p>
         <p className="text-xs text-slate-400">QA / testers are on every project automatically — no need to add them here.</p>
